@@ -1,0 +1,207 @@
+extends Node
+## Automatischer Testlauf (Start: --test-shots <Ordner>): Menü, Autopilot-Runde, Lieferungen,
+## Ergebnisbild. Speichert Screenshots und schreibt [WH]-Zeilen ins Log.
+
+var _dir: String
+var _arena: Node
+var _fps_sum: float = 0.0
+var _fps_n: int = 0
+
+
+func _ready() -> void:
+	_dir = App.test_dir if App.test_dir != "" else "user://shots"
+	DirAccess.make_dir_recursive_absolute(_dir)
+	_run()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _phys(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _shot(shot_name: String) -> void:
+	await _frames(3)
+	var img := get_viewport().get_texture().get_image()
+	img.save_png("%s/%s.png" % [_dir, shot_name])
+	print("[WH] screenshot ", shot_name)
+
+
+func _perf() -> void:
+	App.goto_arena()
+	await get_tree().create_timer(6.0).timeout
+	var n := 0
+	var sum := 0.0
+	for i in 300:
+		await get_tree().process_frame
+		sum += Engine.get_frames_per_second()
+		n += 1
+	print("[WH] perf quality=%d fps=%.1f" % [Settings.quality, sum / float(n)])
+	get_tree().quit(0)
+
+
+func _run() -> void:
+	if App.perf_only:
+		await _perf()
+		return
+	await get_tree().create_timer(2.5).timeout
+	await _shot("01_menu")
+	App.goto_arena()
+	await get_tree().create_timer(3.0).timeout
+	_arena = get_tree().current_scene
+	var guard := 0
+	while _arena.get("game") == null and guard < 600:
+		await get_tree().process_frame
+		guard += 1
+	var game: DeliveryGame = _arena.game
+	var cart: Cart = _arena.cart
+	print("[WH] arena bereit, parcels=", game.parcels.size(), " stations=", game.stations.size())
+	await _shot("02_countdown")
+	while game.state != DeliveryGame.State.RUNNING:
+		await get_tree().physics_frame
+	await _shot("03_go")
+
+	cart.use_player_input = false
+	await _physics_sheet(cart, game)
+
+	# --- Autopilot: echtes Fahren zum Ziel ---
+	var t := 0
+	var stuck := 0
+	var shots := {600: "04_drive_a", 1500: "05_drive_b"}
+	while t < 2400 and game.state == DeliveryGame.State.RUNNING:
+		var target := game.get_target()
+		if not target.is_empty():
+			_steer_to(cart, target["pos"])
+		if cart.linear_velocity.length() < 0.6 and t > 240:
+			stuck += 1
+			if stuck > 240:
+				cart.want_reset = true
+				stuck = 0
+		else:
+			stuck = max(stuck - 2, 0)
+		t += 1
+		_fps_sum += Engine.get_frames_per_second()
+		_fps_n += 1
+		if shots.has(t):
+			await _shot(shots[t])
+		if t % 600 == 0:
+			var ds := cart.debug_state()
+			print("[WH] t=%ds geliefert=%d punkte=%d speed=%.1f lean=%.1f fps=%.0f" % [
+				t / 120, game.delivered, game.points, ds["speed"], ds["lean_deg"], _fps_sum / maxf(_fps_n, 1)])
+		await get_tree().physics_frame
+	print("[WH] autopilot: geliefert=%d, mittlere FPS=%.1f" % [game.delivered, _fps_sum / maxf(_fps_n, 1)])
+
+	# --- Regel-Test per Teleport: Aufheben, falsche Station, Lieferung, Serie ---
+	cart.input_locked = true
+	for i in 7:
+		if game.state != DeliveryGame.State.RUNNING:
+			break
+		var tgt := game.get_target()
+		if tgt.is_empty():
+			break
+		cart.teleport(Vector3(tgt["pos"].x, 0.0, tgt["pos"].z), 0.0)
+		await _phys(60)
+		if game.carrying != null:
+			var carried_num := game.carrying.number
+			if i == 2:
+				# falsche Station: eine andere als die richtige anfahren
+				for st in game.stations:
+					if st.number != carried_num:
+						cart.teleport(Vector3(st.position.x, 0.0, st.position.z), 0.0)
+						break
+				await _phys(40)
+				print("[WH] falsche Station getestet, traegt noch=", game.carrying != null)
+			var tgt2 := game.get_target()
+			cart.teleport(Vector3(tgt2["pos"].x, 0.0, tgt2["pos"].z), 0.0)
+			await _phys(60)
+			if i == 3:
+				await _shot("06_delivered")
+		print("[WH] test %d: geliefert=%d punkte=%d serie=%d" % [i, game.delivered, game.points, game.streak])
+
+	# --- Ende ---
+	game.time_left = 0.5
+	await get_tree().create_timer(1.5).timeout
+	await _shot("07_time_up")
+	await get_tree().create_timer(2.6).timeout
+	await _shot("08_result")
+	print("[WH] ende: geliefert=%d punkte=%d beste serie=%d rekord=%s" % [
+		game.delivered, game.points, game.best_streak, str(game.new_record)])
+	get_tree().quit(0)
+
+
+## Einfache Zielsteuerung für den Autopiloten.
+func _steer_to(cart: Cart, target: Vector3) -> void:
+	var f := cart.get_forward()
+	var fv := Vector2(f.x, f.z).normalized()
+	var to := Vector2(target.x - cart.global_position.x, target.z - cart.global_position.z)
+	var d := to.length()
+	var tv := to.normalized()
+	var right := Vector2(-fv.y, fv.x)
+	var a := atan2(tv.dot(right), tv.dot(fv))
+	cart.steer = clampf(a * 1.8, -1.0, 1.0)
+	cart.throttle = 1.0 if absf(a) < 0.7 else 0.35
+	if d < 8.0:
+		cart.throttle = 0.45
+	cart.want_jump = false
+
+
+## Messwerte der Fahrphysik auf einer freien Gasse: Beschleunigung, Kurve, Bremsen, Sprung, Drehen.
+func _physics_sheet(cart: Cart, game: DeliveryGame) -> void:
+	for pad in _arena.info["pads"]:
+		pad.queue_free()
+	cart.teleport(Vector3(-42.0, 0.0, 27.0), 0.0)
+	await _phys(120)
+	cart.throttle = 1.0
+	cart.steer = 0.0
+	var top := 0.0
+	for i in 600:
+		await get_tree().physics_frame
+		top = maxf(top, cart.forward_speed)
+		if i % 120 == 119:
+			print("[WH] gas t=%ds v=%.1f m/s (%.0f km/h) z=%.1f" % [(i + 1) / 120, cart.forward_speed, cart.forward_speed * 3.6, cart.global_position.z])
+		if cart.global_position.z < -24.0:
+			break
+	print("[WH] hoechsttempo=%.1f m/s (%.0f km/h)" % [top, top * 3.6])
+	# Kurve mit vollem Einschlag
+	cart.steer = 1.0
+	var max_lean := 0.0
+	var slid := false
+	for i in 90:
+		await get_tree().physics_frame
+		max_lean = maxf(max_lean, absf(cart.lean))
+		slid = slid or cart.sliding
+	print("[WH] kurve: lean=%.1f grad, rutscht=%s, yaw=%.2f rad/s, seitlich=%.1f m/s" % [rad_to_deg(max_lean), str(slid), cart.yaw_rate, cart.side_speed])
+	await _shot("04a_kurve")
+	cart.steer = 0.0
+	cart.throttle = -1.0
+	var brake_ticks := 0
+	while cart.forward_speed > 0.8 and brake_ticks < 600:
+		await get_tree().physics_frame
+		brake_ticks += 1
+	print("[WH] bremsen: %.2f s bis Stillstand" % (float(brake_ticks) / 120.0))
+	cart.throttle = 0.0
+	await _phys(120)
+	# Sprung aus dem Stand
+	var y0 := cart.global_position.y
+	var apex := y0
+	cart.want_jump = true
+	await _phys(2)
+	cart.want_jump = false
+	for i in 300:
+		await get_tree().physics_frame
+		apex = maxf(apex, cart.global_position.y)
+	print("[WH] sprung: %.2f m hoch" % (apex - y0))
+	await _shot("04b_nach_sprung")
+	# Drehen auf der Stelle
+	await _phys(60)
+	cart.steer = 1.0
+	await _phys(30)
+	print("[WH] drehen im Stand: %.2f rad/s bei v=%.2f" % [cart.yaw_rate, cart.linear_velocity.length()])
+	cart.steer = 0.0
+	cart.throttle = 0.0
+	cart.teleport(Vector3(0.0, 0.0, 34.0), 0.0)
+	await _phys(60)

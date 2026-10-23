@@ -1,0 +1,299 @@
+class_name HallBuilder
+extends RefCounted
+## Baut die Hochregal-Lagerhalle: Betonboden, Wände, Dach mit Oberlichtern und Stahlträgern,
+## Hochregale (MultiMesh: Pfosten, Traversen, Paletten, Kartons) samt einfachen Kollisionsquadern.
+## Nur ein Aufruf: HallBuilder.build({...}).
+
+const RACK_H := 10.0
+const LEVELS := 5
+const BAY_LEN := 2.7
+const ROOF_Y := 14.0
+
+static var _pallet_mesh: ArrayMesh
+
+
+## cfg: half_x, half_z, rows (x-Mitten der Regalreihen), row_len, colliders, quality, seed, density
+static func build(cfg: Dictionary) -> Node3D:
+	var half_x: float = cfg.get("half_x", 45.0)
+	var half_z: float = cfg.get("half_z", 32.0)
+	var rows: Array = cfg.get("rows", [-39.0, -33.0, -27.0, -21.0, 21.0, 27.0, 33.0, 39.0])
+	var row_len: float = cfg.get("row_len", 52.0)
+	var colliders: bool = cfg.get("colliders", true)
+	var quality: int = cfg.get("quality", 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(cfg.get("seed", 1234))
+
+	var root := Node3D.new()
+	root.name = "Hall"
+	_add_floor(root, half_x, half_z, rows, row_len, colliders, cfg.get("paint", []))
+	_add_walls(root, half_x, half_z, colliders)
+	_add_roof(root, half_x, half_z)
+	_add_racks(root, rows, row_len, colliders, rng, float(cfg.get("density", 0.86)), quality)
+	return root
+
+
+static func noise_tex(freq: float, octaves: int, normal: bool, seed_v: int = 1, size: int = 512) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = freq
+	n.fractal_octaves = octaves
+	n.seed = seed_v
+	var t := NoiseTexture2D.new()
+	t.noise = n
+	t.width = size
+	t.height = size
+	t.seamless = true
+	t.as_normal_map = normal
+	if normal:
+		t.bump_strength = 4.0
+	return t
+
+
+# --- Boden -------------------------------------------------------------------
+
+static func _add_floor(root: Node3D, hx: float, hz: float, rows: Array, row_len: float, colliders: bool,
+		extra: Array = []) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = "Floor"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(hx * 2.0, hz * 2.0)
+	mi.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/concrete_floor.gdshader")
+	sm.set_shader_parameter("noise_a", noise_tex(0.012, 3, false, 11))
+	sm.set_shader_parameter("noise_b", noise_tex(0.03, 4, false, 23))
+	sm.set_shader_parameter("noise_n", noise_tex(0.045, 4, true, 37))
+
+	# Markierungen: gelbe Linien an den Regalgängen, weißer Fußweg an den Wänden
+	var rects := PackedVector4Array()
+	var cols := PackedVector4Array()
+	var yellow := Color(0.95, 0.72, 0.05).srgb_to_linear()
+	var white := Color(0.88, 0.88, 0.86).srgb_to_linear()
+	for cx in rows:
+		for s in [-1.0, 1.0]:
+			var x0: float = cx + s * 1.6
+			rects.push_back(Vector4(minf(x0, x0 + s * 0.14), -row_len * 0.5 - 0.5, maxf(x0, x0 + s * 0.14), row_len * 0.5 + 0.5))
+			cols.push_back(Vector4(yellow.r, yellow.g, yellow.b, 1.0))
+	var m := 3.9
+	rects.push_back(Vector4(-hx + m, -hz + m, hx - m, -hz + m + 0.15))
+	rects.push_back(Vector4(-hx + m, hz - m - 0.15, hx - m, hz - m))
+	rects.push_back(Vector4(-hx + m, -hz + m, -hx + m + 0.15, hz - m))
+	rects.push_back(Vector4(hx - m - 0.15, -hz + m, hx - m, hz - m))
+	for i in 4:
+		cols.push_back(Vector4(white.r, white.g, white.b, 0.9))
+	# zusätzliche Markierungen von außen: [Vector4(minx, minz, maxx, maxz), Color]
+	for e in extra:
+		var ec: Color = (e[1] as Color).srgb_to_linear()
+		rects.push_back(e[0])
+		cols.push_back(Vector4(ec.r, ec.g, ec.b, ec.a))
+	var n_paint := mini(rects.size(), 64)
+	rects.resize(64)
+	cols.resize(64)
+	sm.set_shader_parameter("paint_rects", rects)
+	sm.set_shader_parameter("paint_colors", cols)
+	sm.set_shader_parameter("paint_count", n_paint)
+	mi.material_override = sm
+	root.add_child(mi)
+
+	if colliders:
+		_static_box(root, "FloorBody", Vector3(0.0, -1.0, 0.0), Vector3(hx * 2.0 + 4.0, 2.0, hz * 2.0 + 4.0))
+
+
+static func _static_box(root: Node3D, node_name: String, pos: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = pos
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	body.add_child(cs)
+	root.add_child(body)
+	return body
+
+
+# --- Wände & Dach ------------------------------------------------------------
+
+static func _add_walls(root: Node3D, hx: float, hz: float, colliders: bool) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/cladding.gdshader")
+	var specs: Array = [
+		[Vector3(0.0, 7.5, -hz - 0.5), Vector3(hx * 2.0 + 2.0, 15.0, 1.0)],
+		[Vector3(0.0, 7.5, hz + 0.5), Vector3(hx * 2.0 + 2.0, 15.0, 1.0)],
+		[Vector3(-hx - 0.5, 7.5, 0.0), Vector3(1.0, 15.0, hz * 2.0)],
+		[Vector3(hx + 0.5, 7.5, 0.0), Vector3(1.0, 15.0, hz * 2.0)],
+	]
+	var i := 0
+	for s in specs:
+		var mi := MeshInstance3D.new()
+		mi.name = "Wall%d" % i
+		var bm := BoxMesh.new()
+		bm.size = s[1]
+		mi.mesh = bm
+		mi.position = s[0]
+		mi.material_override = mat
+		root.add_child(mi)
+		if colliders:
+			_static_box(root, "WallBody%d" % i, s[0], s[1])
+		i += 1
+
+
+static func _add_roof(root: Node3D, hx: float, hz: float) -> void:
+	# Dachhaut (wirft keinen Schatten, damit die Sonne durch die "Oberlichter" fällt)
+	var deck := MeshInstance3D.new()
+	deck.name = "RoofDeck"
+	var bm := BoxMesh.new()
+	bm.size = Vector3(hx * 2.0 + 2.0, 0.4, hz * 2.0 + 2.0)
+	deck.mesh = bm
+	deck.position = Vector3(0.0, ROOF_Y + 0.4, 0.0)
+	deck.material_override = Mats.std(Color(0.2, 0.21, 0.23), 0.6, 0.5)
+	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(deck)
+
+	# Stahlbinder (quer) und Pfetten (längs): werfen Schattenmuster auf den Boden
+	var steel := Mats.std(Color(0.16, 0.17, 0.19), 0.5, 0.7)
+	var trusses: Array[Transform3D] = []
+	var z := -hz + 3.0
+	while z < hz:
+		trusses.append(Transform3D(Basis.from_scale(Vector3(hx * 2.0, 0.5, 0.22)), Vector3(0.0, ROOF_Y - 0.5, z)))
+		z += 7.5
+	var x := -hx + 4.0
+	while x < hx:
+		trusses.append(Transform3D(Basis.from_scale(Vector3(0.2, 0.32, hz * 2.0)), Vector3(x, ROOF_Y - 0.2, 0.0)))
+		x += 11.25
+	_mm(root, "Trusses", BoxMesh.new(), steel, trusses)
+
+	# Leuchtbänder
+	var lights: Array[Transform3D] = []
+	var lx := -hx + 8.0
+	while lx < hx - 4.0:
+		var lz := -hz + 5.0
+		while lz < hz - 5.0:
+			lights.append(Transform3D(Basis.from_scale(Vector3(0.55, 0.1, 7.5)), Vector3(lx, ROOF_Y - 0.05, lz)))
+			lz += 10.0
+		lx += 9.0
+	var lamp := Mats.glow(Color(0.86, 0.93, 1.0), 3.2)
+	_mm(root, "Lights", BoxMesh.new(), lamp, lights, PackedColorArray(), false)
+
+
+# --- Regale ------------------------------------------------------------------
+
+static func _add_racks(root: Node3D, rows: Array, row_len: float, colliders: bool,
+		rng: RandomNumberGenerator, density: float, quality: int = 1) -> void:
+	var bays := int(floor(row_len / BAY_LEN))
+	var length := float(bays) * BAY_LEN
+	var carton: Array[Color] = [
+		Color(0.64, 0.47, 0.31), Color(0.58, 0.42, 0.27), Color(0.70, 0.53, 0.35),
+		Color(0.52, 0.38, 0.25), Color(0.74, 0.60, 0.42)]
+
+	var post_mat := Mats.std(Color(0.04, 0.17, 0.58), 0.45, 0.3)
+	var beam_mat := Mats.std(Color(0.95, 0.36, 0.04), 0.42, 0.3)
+	var wood := Mats.std(Color(0.5, 0.36, 0.21), 0.92, 0.0)
+	var carton_mat := ShaderMaterial.new()
+	carton_mat.shader = load("res://shaders/cardboard.gdshader")
+	carton_mat.set_shader_parameter("grain", noise_tex(0.05, 3, false, 5, 256))
+	var hazard := ShaderMaterial.new()
+	hazard.shader = load("res://shaders/hazard.gdshader")
+	var box_material: Material = carton_mat
+	if OS.get_environment("DC_DEBUG").contains("simplebox"):
+		var sm := StandardMaterial3D.new()
+		sm.vertex_color_use_as_albedo = true
+		sm.roughness = 0.9
+		box_material = sm
+
+	var rack_node := Node3D.new()
+	rack_node.name = "Racks"
+	root.add_child(rack_node)
+
+	# Jede Reihe bekommt eigene MultiMeshes: so kann die Engine ganze Reihen ausblenden (Culling).
+	for cx in rows:
+		var posts: Array[Transform3D] = []
+		var beams: Array[Transform3D] = []
+		var pallets: Array[Transform3D] = []
+		var boxes: Array[Transform3D] = []
+		var box_cols := PackedColorArray()
+		var guards: Array[Transform3D] = []
+		var z0 := -length * 0.5
+		for k in bays + 1:
+			var z := z0 + float(k) * BAY_LEN
+			for px in [-1.15, -0.04, 0.04, 1.15]:
+				posts.append(Transform3D(Basis.from_scale(Vector3(0.1, RACK_H, 0.1)), Vector3(cx + px, RACK_H * 0.5, z)))
+			for px in [-1.15, 1.15]:
+				guards.append(Transform3D(Basis.from_scale(Vector3(0.22, 0.45, 0.22)), Vector3(cx + px, 0.225, z)))
+		for side in [-1.0, 1.0]:
+			for lv in LEVELS:
+				var y := 0.35 + float(lv) * 1.95
+				for b in bays:
+					var zc := z0 + (float(b) + 0.5) * BAY_LEN
+					for bx in [side * 1.1, side * 0.09]:
+						beams.append(Transform3D(Basis.from_scale(Vector3(0.06, 0.14, BAY_LEN - 0.1)), Vector3(cx + bx, y, zc)))
+					for slot in 2:
+						if rng.randf() > density:
+							continue
+						var pz := zc + (float(slot) - 0.5) * 1.3
+						var px: float = cx + side * 0.6
+						pallets.append(Transform3D(Basis.IDENTITY, Vector3(px, y + 0.07, pz)))
+						var top := y + 0.07 + 0.14
+						var layers := rng.randi_range(1, 3 if quality >= 2 else 2)
+						for l in layers:
+							var h := rng.randf_range(0.36, 0.56)
+							var c: Color = carton[rng.randi() % carton.size()]
+							c = c.lightened(rng.randf_range(-0.06, 0.08))
+							if quality < 2 or rng.randf() < 0.45:
+								boxes.append(Transform3D(Basis.from_scale(Vector3(0.76, h, 1.12)), Vector3(px, top + h * 0.5, pz)))
+								box_cols.push_back(c)
+							else:
+								for half in [-1.0, 1.0]:
+									var cc := c.lightened(rng.randf_range(-0.04, 0.04))
+									boxes.append(Transform3D(Basis.from_scale(Vector3(0.76, h, 0.55)), Vector3(px, top + h * 0.5, pz + half * 0.29)))
+									box_cols.push_back(cc)
+							top += h
+		var row_node := Node3D.new()
+		row_node.name = "Row"
+		rack_node.add_child(row_node)
+		var small_shadow := quality >= 2
+		_mm(row_node, "Posts", BoxMesh.new(), post_mat, posts, PackedColorArray(), true, 150.0)
+		_mm(row_node, "Beams", BoxMesh.new(), beam_mat, beams, PackedColorArray(), quality >= 2, 110.0)
+		_mm(row_node, "Guards", BoxMesh.new(), hazard, guards, PackedColorArray(), false, 60.0)
+		_mm(row_node, "Pallets", get_pallet_mesh(), wood, pallets, PackedColorArray(), small_shadow, 70.0)
+		_mm(row_node, "Boxes", BoxMesh.new(), box_material, boxes, box_cols, small_shadow, 70.0 if quality < 3 else 110.0)
+		if colliders:
+			_static_box(root, "RackBody", Vector3(cx, RACK_H * 0.5, 0.0), Vector3(2.5, RACK_H, length + 0.2))
+
+
+static func get_pallet_mesh() -> ArrayMesh:
+	if _pallet_mesh == null:
+		var b := MeshBuilder.new()
+		for z in [-0.54, -0.27, 0.0, 0.27, 0.54]:
+			b.add_box(Vector3(0.0, 0.129, z), Vector3(0.8, 0.022, 0.1))
+		for z in [-0.5, 0.0, 0.5]:
+			b.add_box(Vector3(0.0, 0.011, z), Vector3(0.8, 0.022, 0.1))
+			for x in [-0.35, 0.0, 0.35]:
+				b.add_box(Vector3(x, 0.07, z), Vector3(0.1, 0.096, 0.1))
+		# Mesh-Ursprung = Unterkante Palette; Instanz sitzt auf Traversenoberkante (y + 0.07)
+		_pallet_mesh = b.build()
+	return _pallet_mesh
+
+
+static func _mm(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, xfs: Array[Transform3D],
+		colors: PackedColorArray = PackedColorArray(), cast_shadow: bool = true, view_range: float = 0.0) -> void:
+	if xfs.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = not colors.is_empty()
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		if mm.use_colors:
+			mm.set_instance_color(i, colors[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.name = node_name
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow \
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)

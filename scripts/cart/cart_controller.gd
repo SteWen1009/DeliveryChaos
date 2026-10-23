@@ -1,0 +1,420 @@
+class_name Cart
+extends RigidBody3D
+## Einkaufswagen mit Eigenbau-Fahrwerk (kein VehicleBody3D):
+##  - vier Raycast-Federbeine (Feder + Dämpfer + Anschlagpuffer) halten das Chassis schwebend,
+##  - Collider-Reibung = 0, Seitenführung und Rollwiderstand kommen aus eigenem Code,
+##  - Lenken auch im Stand (Drehung auf der Stelle), Driften bei hohem Tempo und vollem Einschlag,
+##  - Springen, Boost, Zurücksetzen, Aufprall-Ereignis (für Paketverlust / Kamerawackeln),
+##  - Kurvenneigung nur optisch: der ganze sichtbare Wagen samt Figur kippt um den Boden-Drehpunkt.
+## Vorwärts = -Z. Der Ursprung des Körpers liegt in Ruhe RIDE_H über dem Boden.
+
+signal impact(strength: float)
+signal jumped
+signal landed(strength: float)
+signal boosted
+
+const WHEEL_R := 0.10
+const RIDE_H := 0.32  ## Höhe des Körper-Ursprungs über dem Boden in Ruhe
+const SPRING_LEN := 0.31  ## ausgefederter Weg Montagepunkt -> Radmitte
+const RAY_LEN := SPRING_LEN + WHEEL_R
+const BUMP_START := 0.20  ## ab dieser Einfederung steigt die Federrate stark an (Puffer)
+const COM := Vector3(0.0, -0.07, -0.04)
+const MOUNTS: Array[Vector3] = [
+	Vector3(-0.25, 0.0, -0.50), Vector3(0.25, 0.0, -0.50),
+	Vector3(-0.25, 0.0, 0.42), Vector3(0.25, 0.0, 0.42),
+]
+const GROUND_MASK := 1
+
+# --- Fahrwerte (Vorbild: funktionierende Werte der Unity-Version) ---
+var max_speed: float = 21.0  ## m/s, ca. 75 km/h
+var max_reverse: float = 5.55  ## m/s, ca. 20 km/h
+var engine_force: float = 260.0  ## Spitzenkraft in N
+var launch_floor: float = 0.4  ## Anteil der Kraft im Stand: träge am Anfang, dann kräftig
+var brake_decel: float = 14.0
+var coast_decel: float = 1.7
+var jump_height: float = 1.98
+var grav_scale: float = 1.35
+var lat_grip: float = 15.0  ## 1/s: wie schnell Seitenrutschen weggedämpft wird
+var lat_max_accel: float = 13.5  ## m/s²: Haftgrenze, darüber rutscht der Wagen
+var yaw_accel: float = 16.0
+var lean_max: float = deg_to_rad(20.0)
+var boost_duration: float = 1.5
+
+# Eingabe (vom Spieler, Bot oder Test gesetzt)
+var throttle: float = 0.0
+var steer: float = 0.0
+var want_jump: bool = false
+var want_reset: bool = false
+var use_player_input: bool = true
+var input_locked: bool = false
+
+# Zustand zum Auslesen
+var grounded_count: int = 0
+var forward_speed: float = 0.0
+var side_speed: float = 0.0
+var yaw_rate: float = 0.0
+var steer_smooth: float = 0.0
+var sliding: bool = false
+var air_time: float = 0.0
+var boost_left: float = 0.0
+var lean: float = 0.0
+var is_braking: bool = false
+
+var model: CartModel
+var rider: Rider
+var visual: Node3D
+
+var _spring_k: float
+var _bump_k: float = 26000.0
+var _damp_comp: float = 95.0
+var _damp_reb: float = 140.0
+var _wheel_len: Array[float] = [SPRING_LEN, SPRING_LEN, SPRING_LEN, SPRING_LEN]
+var _wheel_spin: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _wheel_yaw: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _thr_smooth: float = 0.0
+var _lean_vel: float = 0.0
+var _pitch: float = 0.0
+var _pitch_vel: float = 0.0
+var _prev_hvel: Vector3 = Vector3.ZERO
+var _expected_dv: Vector3 = Vector3.ZERO
+var _prev_vf: float = 0.0
+var _long_acc: float = 0.0
+var _jump_cd: float = 0.0
+var _coyote: float = 0.0
+var _slide_t: float = 0.0
+var _jump_held: bool = false
+var _prev_grounded: bool = true
+var _prev_vy: float = 0.0
+var _color: Color = Color(0.14, 0.4, 0.9)
+
+
+func _ready() -> void:
+	mass = 25.0
+	gravity_scale = grav_scale
+	can_sleep = false
+	continuous_cd = true
+	linear_damp = 0.0
+	angular_damp = 0.0
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = COM
+	collision_layer = 2
+	collision_mask = 1 | 2 | 4
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.0  # wichtig: sonst blockiert die Physik das Lenken
+	pm.bounce = 0.0
+	physics_material_override = pm
+
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.72, 0.66, 1.12)
+	shape.shape = box
+	shape.position = Vector3(0.0, 0.21, -0.10)
+	add_child(shape)
+	var handle := CollisionShape3D.new()
+	var hbox := BoxShape3D.new()
+	hbox.size = Vector3(0.7, 0.1, 0.1)
+	handle.shape = hbox
+	handle.position = Vector3(0.0, 0.665, 0.56)
+	add_child(handle)
+
+	# Federrate so wählen, dass der Wagen in Ruhe genau auf RIDE_H steht
+	var g := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)) * grav_scale
+	_spring_k = (mass * g * 0.25) / (RAY_LEN - RIDE_H)
+
+	visual = Node3D.new()
+	visual.name = "Visual"
+	visual.position = Vector3(0.0, -RIDE_H, 0.0)
+	add_child(visual)
+	model = CartModel.new()
+	visual.add_child(model)
+	rider = Rider.new()
+	rider.position = Vector3(0.0, 0.0, CartModel.STANCE_Z)
+	rider.model = model
+	visual.add_child(rider)
+	set_color(_color)
+
+
+func set_color(c: Color) -> void:
+	_color = c
+	if model != null:
+		model.set_color(c)
+	if rider != null:
+		rider.set_color(c)
+
+
+## Spielerfarbe als Index (PlayerColors).
+func set_color_index(i: int) -> void:
+	set_color(PlayerColors.color(i))
+
+
+func get_forward() -> Vector3:
+	return -global_transform.basis.z
+
+
+func speed_ratio() -> float:
+	return clampf(absf(forward_speed) / max_speed, 0.0, 1.5)
+
+
+## Schub in Fahrtrichtung (Boost-Feld).
+func boost(strength: float = 9.0) -> void:
+	var fwd := get_forward()
+	fwd.y = 0.0
+	if fwd.length() < 0.01:
+		return
+	fwd = fwd.normalized()
+	linear_velocity += fwd * strength
+	_prev_hvel = Vector3(linear_velocity.x, 0.0, linear_velocity.z)  # kein Aufprall melden
+	boost_left = boost_duration
+	boosted.emit()
+
+
+func teleport(pos: Vector3, yaw: float) -> void:
+	global_transform = Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0.0, RIDE_H, 0.0))
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	_prev_hvel = Vector3.ZERO
+	_lean_vel = 0.0
+	lean = 0.0
+	reset_physics_interpolation()
+
+
+func debug_state() -> Dictionary:
+	return {
+		"speed": linear_velocity.length(), "vf": forward_speed, "vr": side_speed,
+		"yaw": yaw_rate, "lean_deg": rad_to_deg(lean), "grounded": grounded_count,
+		"y": global_position.y, "slide": sliding,
+	}
+
+
+func _gather_input() -> void:
+	if not use_player_input:
+		return
+	if input_locked:
+		throttle = 0.0
+		steer = 0.0
+		want_jump = false
+		return
+	throttle = Input.get_action_strength("cart_forward") - Input.get_action_strength("cart_back")
+	steer = Input.get_axis("cart_left", "cart_right")
+	want_jump = Input.is_action_pressed("cart_jump")
+	if Input.is_action_just_pressed("cart_reset"):
+		want_reset = true
+
+
+func _yaw_rate_for(speed: float) -> float:
+	# Lenkeinschlag wird mit Tempo begrenzt: im Stand dreht sich der Wagen auf der Stelle.
+	var pts: Array[Vector2] = [Vector2(0.0, 2.6), Vector2(4.0, 2.3), Vector2(9.0, 1.55),
+		Vector2(14.0, 1.1), Vector2(21.0, 0.86), Vector2(32.0, 0.7)]
+	for i in pts.size() - 1:
+		if speed <= pts[i + 1].x:
+			var t := (speed - pts[i].x) / (pts[i + 1].x - pts[i].x)
+			return lerpf(pts[i].y, pts[i + 1].y, t)
+	return pts[pts.size() - 1].y
+
+
+func _physics_process(dt: float) -> void:
+	_gather_input()
+	if want_reset:
+		want_reset = false
+		var f := get_forward()
+		teleport(global_position - Vector3(0.0, RIDE_H, 0.0) + Vector3(0.0, 0.9, 0.0), atan2(-f.x, -f.z))
+
+	var xf := global_transform
+	var up := xf.basis.y
+	var com_w: Vector3 = xf * center_of_mass
+	var vel := linear_velocity
+	var angv := angular_velocity
+	var space := get_world_3d().direct_space_state
+
+	# --- Stoßerkennung: Geschwindigkeitsverlust, den die eigenen Kräfte nicht erklären ---
+	var cur_h := Vector3(vel.x, 0.0, vel.z)
+	var residual := (cur_h - _prev_hvel - _expected_dv).length()
+	if residual > 2.2 and _prev_hvel.length() > 2.5:
+		impact.emit(residual)
+
+	# --- Federbeine ---
+	var total_force := Vector3.ZERO
+	var total_torque := Vector3.ZERO
+	var n_sum := Vector3.ZERO
+	var grounded := 0
+	var target_len: Array[float] = [SPRING_LEN, SPRING_LEN, SPRING_LEN, SPRING_LEN]
+	for i in 4:
+		var mount_w := xf * MOUNTS[i]
+		var q := PhysicsRayQueryParameters3D.create(mount_w, mount_w - up * RAY_LEN, GROUND_MASK, [get_rid()])
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		var dist := mount_w.distance_to(hit.position as Vector3)
+		var comp := RAY_LEN - dist
+		var arm := mount_w - com_w
+		var v_up := (vel + angv.cross(arm)).dot(up)
+		var f_spring := _spring_k * comp
+		if comp > BUMP_START:
+			f_spring += _bump_k * (comp - BUMP_START)
+		var f_damp := -v_up * (_damp_comp if v_up < 0.0 else _damp_reb)
+		var f := up * maxf(f_spring + f_damp, 0.0)
+		total_force += f
+		total_torque += arm.cross(f)
+		n_sum += hit.normal as Vector3
+		grounded += 1
+		target_len[i] = dist - WHEEL_R
+	grounded_count = grounded
+	var ground_n := (n_sum / float(grounded)).normalized() if grounded > 0 else Vector3.UP
+
+	# --- Boden-Bezugssystem ---
+	var fwd := -xf.basis.z
+	var fwd_g := (fwd - ground_n * fwd.dot(ground_n)).normalized()
+	var right_g := fwd_g.cross(ground_n).normalized()
+	var v_f := vel.dot(fwd_g)
+	var v_r := vel.dot(right_g)
+	forward_speed = v_f
+	side_speed = v_r
+	var drive_auth := clampf(float(grounded) / 2.0, 0.0, 1.0)
+	var grip_auth := float(grounded) / 4.0
+
+	# --- Antrieb / Bremse ---
+	var thr := throttle
+	_thr_smooth = move_toward(_thr_smooth, thr, dt * (3.2 if absf(thr) > absf(_thr_smooth) else 7.0))
+	boost_left = maxf(boost_left - dt, 0.0)
+	var boost_k := smoothstep(0.0, 1.0, boost_left / boost_duration)
+	var vmax_eff := max_speed * (1.0 + 0.45 * boost_k)
+	var f_long := 0.0
+	is_braking = false
+	if thr > 0.05:
+		if v_f < -0.5:
+			f_long = brake_decel * mass * thr
+			is_braking = true
+		else:
+			var r := clampf(v_f / vmax_eff, 0.0, 1.0)
+			var launch := lerpf(launch_floor, 1.0, smoothstep(0.0, 6.0, v_f))
+			f_long = engine_force * maxf(_thr_smooth, 0.0) * launch * (1.0 - r * r)
+	elif thr < -0.05:
+		if v_f > 0.5:
+			f_long = -brake_decel * mass * -thr
+			is_braking = true
+		else:
+			var r := clampf(-v_f / max_reverse, 0.0, 1.0)
+			f_long = -engine_force * 0.6 * maxf(-_thr_smooth, 0.0) * (1.0 - r * r)
+	else:
+		f_long = -mass * coast_decel * clampf(v_f / 0.8, -1.0, 1.0)
+	# Tempolimit (nach Boost fällt das Tempo weich zurück)
+	if v_f > vmax_eff:
+		f_long -= mass * 5.0 * clampf((v_f - vmax_eff) / 2.0, 0.0, 1.0)
+	elif v_f < -max_reverse:
+		f_long += mass * 8.0
+	f_long *= drive_auth
+	total_force += fwd_g * f_long
+
+	# --- Seitenführung: Haftgrenze, darüber rutscht der Wagen ---
+	var a_need := -v_r * lat_grip
+	var cap := lat_max_accel * (0.8 if _slide_t > 0.0 else 1.0)
+	if absf(a_need) > cap:
+		_slide_t = 0.16
+	else:
+		_slide_t = maxf(_slide_t - dt, 0.0)
+	sliding = _slide_t > 0.0 and absf(v_r) > 1.5
+	var a_lat := clampf(a_need, -cap, cap)
+	total_force += right_g * (mass * a_lat * grip_auth)
+
+	# --- Lenken (auch im Stand) ---
+	steer_smooth = move_toward(steer_smooth, steer, dt * (6.0 if absf(steer) > absf(steer_smooth) else 9.0))
+	var rev := 1.0
+	if v_f < -0.5:
+		rev = lerpf(1.0, -1.0, smoothstep(0.5, 3.0, -v_f))
+	var yaw_target := -steer_smooth * _yaw_rate_for(absf(v_f)) * rev
+	var w := angv.dot(up)
+	if grounded > 0:
+		var new_w := move_toward(w, yaw_target, yaw_accel * dt * drive_auth)
+		angv += up * (new_w - w)
+	else:
+		var new_w := move_toward(w, yaw_target * 0.45, 4.0 * dt)
+		angv += up * (new_w - w)
+	yaw_rate = angv.dot(up)
+
+	# --- Aufrichten (Wagen kippt nicht um) ---
+	var target_up := Vector3.UP.lerp(ground_n, float(grounded) / 4.0).normalized()
+	var err := up.cross(target_up)
+	var ang_xy := angv - up * angv.dot(up)
+	total_torque += err * (130.0 if grounded > 0 else 75.0) - ang_xy * 22.0
+
+	# --- Springen ---
+	_jump_cd = maxf(_jump_cd - dt, 0.0)
+	_coyote = 0.13 if grounded >= 2 else maxf(_coyote - dt, 0.0)
+	var jump_edge := want_jump and not _jump_held
+	_jump_held = want_jump
+	var velocity_changed := false
+	if jump_edge and _coyote > 0.0 and _jump_cd <= 0.0:
+		var g := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)) * grav_scale
+		vel.y = sqrt(2.0 * g * jump_height)
+		velocity_changed = true
+		_jump_cd = 0.3
+		_coyote = 0.0
+		jumped.emit()
+	# Landung
+	var now_grounded := grounded >= 2
+	if now_grounded and not _prev_grounded and air_time > 0.18:
+		landed.emit(maxf(-_prev_vy, 0.0))
+	air_time = 0.0 if grounded >= 1 else air_time + dt
+	_prev_grounded = now_grounded
+	_prev_vy = vel.y
+
+	apply_central_force(total_force)
+	apply_torque(total_torque)
+	angular_velocity = angv
+	if velocity_changed:
+		linear_velocity = vel
+
+	_expected_dv = Vector3(total_force.x, 0.0, total_force.z) / mass * dt
+	var after := linear_velocity
+	_prev_hvel = Vector3(after.x, 0.0, after.z)
+
+	_update_visuals(dt, v_f, v_r, target_len)
+
+
+# --- Optik: Räder, Neigung, Figur -------------------------------------------
+
+func _update_visuals(dt: float, v_f: float, v_r: float, target_len: Array[float]) -> void:
+	# Neigung in die Kurve (Fliehkraft ~ Tempo x Drehgeschwindigkeit), weich nachziehend
+	var lat_acc := v_f * yaw_rate
+	var lean_target := clampf(lat_acc * lean_max / 14.0, -lean_max, lean_max)
+	_lean_vel += ((lean_target - lean) * 90.0 - _lean_vel * 13.0) * dt
+	lean += _lean_vel * dt
+	# Nicken beim Beschleunigen/Bremsen
+	var acc := (v_f - _prev_vf) / maxf(dt, 0.0001)
+	_prev_vf = v_f
+	_long_acc = lerpf(_long_acc, clampf(acc, -16.0, 16.0), 1.0 - exp(-10.0 * dt))
+	var pitch_target := clampf(_long_acc * 0.004, -0.06, 0.06)
+	_pitch_vel += ((pitch_target - _pitch) * 70.0 - _pitch_vel * 11.0) * dt
+	_pitch += _pitch_vel * dt
+	visual.rotation = Vector3(_pitch, 0.0, lean)
+
+	# Räder: Höhe aus der Federung, Rollen nach Boden-Tempo, Schwenkrollen folgen der Bewegung
+	for i in 4:
+		_wheel_len[i] = lerpf(_wheel_len[i], target_len[i], 1.0 - exp(-28.0 * dt))
+		model.wheel_roots[i].position.y = RIDE_H - _wheel_len[i]
+		var px := MOUNTS[i].x
+		var pz := MOUNTS[i].z
+		var v_right_w := v_r + yaw_rate * pz
+		var v_fwd_w := v_f + yaw_rate * px
+		var yaw_goal := 0.0
+		var roll_speed := v_fwd_w
+		if i < 2:
+			if Vector2(v_right_w, v_fwd_w).length() > 0.25:
+				var a := atan2(v_right_w, v_fwd_w)
+				if a > PI * 0.5:
+					a -= PI
+				elif a < -PI * 0.5:
+					a += PI
+				yaw_goal = -a
+				roll_speed = v_fwd_w * cos(a) + v_right_w * sin(a)
+			else:
+				yaw_goal = _wheel_yaw[i]
+			_wheel_yaw[i] = lerp_angle(_wheel_yaw[i], clampf(yaw_goal, -1.2, 1.2), 1.0 - exp(-16.0 * dt))
+			model.wheel_swivels[i].rotation.y = _wheel_yaw[i]
+		if grounded_count > 0:
+			_wheel_spin[i] -= roll_speed * dt / WHEEL_R
+		else:
+			_wheel_spin[i] -= (_prev_vf) * dt / WHEEL_R * 0.9
+		model.wheel_spins[i].rotation.x = fposmod(_wheel_spin[i], TAU)
+
+	rider.update_pose(dt, v_f, grounded_count >= 2 or air_time < 0.08, steer_smooth, is_braking)
