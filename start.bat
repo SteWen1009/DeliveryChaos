@@ -8,6 +8,8 @@ rem  Sucht Godot 4.7 automatisch (auch im Ordner "Downloads").
 rem ============================================================
 
 set "PROJECT_DIR=%~dp0"
+rem Pfad ohne abschliessendes Backslash (sonst frisst es das Anfuehrungszeichen)
+set "PROJECT_ARG=%PROJECT_DIR:~0,-1%"
 set "GODOT="
 
 rem 1) Godot direkt im Projektordner oder im Unterordner godot\
@@ -43,8 +45,8 @@ if not defined GODOT (
 rem Beim ersten Start (oder nach einem frischen Download) Projekt einmal importieren
 if not exist "%PROJECT_DIR%.godot\global_script_class_cache.cfg" (
     echo Erster Start: Projekt wird eingerichtet, das dauert kurz ...
-    "%GODOT%" --headless --path "%PROJECT_DIR%" --import >nul 2>nul
+    "%GODOT%" --headless --path "%PROJECT_ARG%" --import >nul 2>nul
 )
 
-start "Delivery Chaos" "%GODOT%" --path "%PROJECT_DIR%"
+start "Delivery Chaos" "%GODOT%" --path "%PROJECT_ARG%"
 exit /b 0

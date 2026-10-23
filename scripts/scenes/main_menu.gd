@@ -9,6 +9,9 @@ var _accent: Color
 var _camera: Camera3D
 var _showcase: Node3D
 var _rider: Rider
+var _cart_model: CartModel
+var _profile: Label
+var _swatches: Array[Button] = []
 var _notice: Label
 var _settings_overlay: ColorRect
 var _menu_time := 0.0
@@ -50,6 +53,7 @@ func _build_world() -> void:
 	cart.set_color(_accent)
 	cart.set_flag_visible(true)
 	_showcase.add_child(cart)
+	_cart_model = cart
 	_rider = Rider.new()
 	_rider.position = Vector3(0.0, 0.0, CartModel.STANCE_Z)
 	_rider.model = cart
@@ -146,6 +150,7 @@ func _build_interface() -> void:
 	layer.add_child(_notice)
 
 	var profile := Label.new()
+	_profile = profile
 	profile.text = "%s  •  %s" % [Settings.player_name.to_upper(), PlayerColors.color_name(Settings.color_index)]
 	profile.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	profile.position = Vector2(-310.0, 56.0)
@@ -154,6 +159,7 @@ func _build_interface() -> void:
 	profile.add_theme_color_override("font_color", PAPER)
 	profile.add_theme_font_size_override("font_size", 14)
 	layer.add_child(profile)
+	_build_customizer(layer)
 
 
 func _menu_button(title: String, detail: String, primary: bool, action: Callable) -> Button:
@@ -318,3 +324,70 @@ func _close_settings() -> void:
 
 func _quit_game() -> void:
 	App.quit_game()
+
+
+# --- Figur anpassen: Name und Farbe --------------------------------------------
+
+func _build_customizer(layer: CanvasLayer) -> void:
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	panel.position = Vector2(62.0, -250.0)
+	panel.size = Vector2(392.0, 168.0)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.015, 0.034, 0.055, 0.78), 8, 1, Color(0.65, 0.78, 0.86, 0.18)))
+	layer.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	box.add_child(_setting_label("DEIN NAME"))
+	var name_edit := LineEdit.new()
+	name_edit.text = Settings.player_name
+	name_edit.max_length = 14
+	name_edit.custom_minimum_size = Vector2(0.0, 36.0)
+	name_edit.text_changed.connect(func(t: String) -> void:
+		Settings.player_name = t
+		_update_profile())
+	name_edit.focus_exited.connect(Settings.save_settings)
+	name_edit.text_submitted.connect(func(_t: String) -> void:
+		Settings.save_settings()
+		name_edit.release_focus())
+	box.add_child(name_edit)
+	box.add_child(_setting_label("FARBE"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	for i in PlayerColors.COUNT:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(36.0, 36.0)
+		b.tooltip_text = PlayerColors.color_name(i)
+		b.focus_mode = Control.FOCUS_ALL
+		b.pressed.connect(_pick_color.bind(i))
+		b.mouse_entered.connect(Audio.ui_hover)
+		row.add_child(b)
+		_swatches.append(b)
+	_update_swatches()
+
+
+func _pick_color(i: int) -> void:
+	Settings.color_index = i
+	Settings.save_settings()
+	Audio.ui_click()
+	_accent = PlayerColors.color(i)
+	var c := _accent
+	_cart_model.set_color(c)
+	_rider.set_color(c)
+	_update_swatches()
+	_update_profile()
+
+
+func _update_swatches() -> void:
+	for i in _swatches.size():
+		var col := PlayerColors.color(i)
+		var sel := i == Settings.color_index
+		_swatches[i].add_theme_stylebox_override("normal", _panel_style(col, 6, 3 if sel else 0, Color.WHITE))
+		_swatches[i].add_theme_stylebox_override("hover", _panel_style(col.lightened(0.2), 6, 2, Color.WHITE))
+		_swatches[i].add_theme_stylebox_override("pressed", _panel_style(col.darkened(0.2), 6, 3, Color.WHITE))
+		_swatches[i].add_theme_stylebox_override("focus", _panel_style(col, 6, 3, Color.WHITE))
+
+
+func _update_profile() -> void:
+	_profile.text = "%s  •  %s" % [Settings.player_name.to_upper(), PlayerColors.color_name(Settings.color_index)]

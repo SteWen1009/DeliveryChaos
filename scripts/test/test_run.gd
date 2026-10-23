@@ -50,6 +50,12 @@ func _run() -> void:
 		return
 	await get_tree().create_timer(2.5).timeout
 	await _shot("01_menu")
+	var menu := get_tree().current_scene
+	if menu.has_method("_pick_color"):
+		menu._pick_color(3)
+		await get_tree().create_timer(0.8).timeout
+		await _shot("01b_menu_gruen")
+		menu._pick_color(0)
 	App.goto_arena()
 	await get_tree().create_timer(3.0).timeout
 	_arena = get_tree().current_scene
