@@ -1,0 +1,44 @@
+# --- Unity: wird beim Oeffnen automatisch neu erzeugt ---
+/[Ll]ibrary/
+/Library_ALT_kann_weg/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# --- IDE-Dateien (Unity erzeugt sie selbst) ---
+/.vs/
+/.idea/
+/.vscode/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# --- Build-Ausgaben und Testmitschnitte ---
+*.apk
+*.aab
+*.unitypackage
+*.app
+crashlytics-build.properties
+sysinfo.txt
+
+# --- Musik: nicht oeffentlich verteilen (Rechte unklar). Eigene Datei einfach als
+#     Assets/_Project/Resources/Audio/Music.mp3 ablegen, dann spielt sie im Spiel. ---
+Assets/_Project/Resources/Audio/Music.*
+
+# --- Windows ---
+Thumbs.db
+Desktop.ini
