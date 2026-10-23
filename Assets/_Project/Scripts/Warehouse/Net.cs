@@ -26,7 +26,8 @@ namespace DeliveryChaos.Warehouse
         ToLobby = 9,    // Host -> alle: zurueck in die Wartelobby
         Full = 10,      // Host -> Mitspieler: abgelehnt (voll / Runde laeuft)
         Ping = 11,      // Mitspieler -> Host: "ich bin noch da" (ohne Verbindungsabbruch-Erkennung, z.B. ueber den Vermittlungsserver)
-        Bye = 12        // beide Richtungen: ich gehe
+        Bye = 12,       // beide Richtungen: ich gehe
+        Profile = 13    // Mitspieler -> Host: ich moechte diese Farbe
     }
 
     // --- Nachrichteninhalt ---
@@ -36,7 +37,8 @@ namespace DeliveryChaos.Warehouse
         public int Cart;
         public bool IsBot;
         public string Name;
-        /// <summary>0 = Host, 1..3 = Mitspieler, 255 = Computer.</summary>
+        public int Color;
+        /// <summary>0 = Host, 1..4 = Mitspieler, 255 = Computer.</summary>
         public int ClientId;
     }
 
@@ -46,10 +48,18 @@ namespace DeliveryChaos.Warehouse
         public List<ParticipantInfo> Participants = new List<ParticipantInfo>();
     }
 
+    /// <summary>Ein Platz in der Wartelobby: Name, Farbe, Art (0 = am Host-PC, 1 = Mitspieler im Netz, 2 = Computer).</summary>
+    public class LobbyEntryInfo
+    {
+        public string Name;
+        public int Color;
+        public int Kind;
+        public int ClientId = 255;
+    }
+
     public class LobbyInfo
     {
-        public List<string> Names = new List<string>();
-        public int Bots;
+        public List<LobbyEntryInfo> Entries = new List<LobbyEntryInfo>();
         public float Duration;
     }
 
@@ -72,6 +82,8 @@ namespace DeliveryChaos.Warehouse
         public int Id;
         public int Number;
         public int Points;
+        /// <summary>Wem das Paket gehoert (Nummer des Wagens): Nur der Besitzer darf es aufheben.</summary>
+        public int Owner;
         public bool Free;
         public Vector3 Position;
     }
@@ -146,6 +158,7 @@ namespace DeliveryChaos.Warehouse
                 w.Write((short)p.Id);
                 w.Write((byte)p.Number);
                 w.Write((byte)p.Points);
+                w.Write((byte)p.Owner);
                 w.Write(p.Free);
                 Write(w, p.Position);
             }
@@ -186,6 +199,7 @@ namespace DeliveryChaos.Warehouse
                     Id = r.ReadInt16(),
                     Number = r.ReadByte(),
                     Points = r.ReadByte(),
+                    Owner = r.ReadByte(),
                     Free = r.ReadBoolean(),
                     Position = ReadVector3(r)
                 });

@@ -285,7 +285,10 @@ namespace DeliveryChaos.Warehouse
     {
         private const float Timeout = 10f;
 
-        private readonly MqttConnection _mqtt;
+        private const int MaxAttempts = 3;
+
+        private MqttConnection _mqtt;
+        private readonly int _broker;
         private readonly string _code;
         private readonly uint _sid;
         private readonly string _downTopic;
@@ -294,6 +297,8 @@ namespace DeliveryChaos.Warehouse
         private float _lastHeard;
         private bool _heardAnything;
         private bool _closed;
+        private int _attempt = 1;
+        private float _retryAt;
 
         public bool Ready { get; private set; }
         public bool Failed { get; private set; }
@@ -307,9 +312,16 @@ namespace DeliveryChaos.Warehouse
 
             _upTopic = RoomCodes.UpTopic(code);
             _downTopic = RoomCodes.DownTopic(code, _sid);
+            _broker = broker;
 
-            _mqtt = new MqttConnection(RoomCodes.Brokers[broker], RoomCodes.BrokerPort);
-            _mqtt.Subscribe(_downTopic);
+            _mqtt = Connect();
+        }
+
+        private MqttConnection Connect()
+        {
+            var connection = new MqttConnection(RoomCodes.Brokers[_broker], RoomCodes.BrokerPort);
+            connection.Subscribe(_downTopic);
+            return connection;
         }
 
         public override bool Closed => _closed || Failed;
@@ -329,10 +341,28 @@ namespace DeliveryChaos.Warehouse
         {
             if (Closed) return;
 
+            // Kurz vor dem naechsten Verbindungsversuch warten.
+            if (_retryAt > 0f)
+            {
+                if (Time.unscaledTime < _retryAt) return;
+
+                _retryAt = 0f;
+                _mqtt = Connect();
+            }
+
             _mqtt.Update();
 
             if (_mqtt.Status == MqttConnection.Phase.Failed)
             {
+                // Der oeffentliche Server antwortet manchmal nicht: Noch einmal probieren, solange wir nicht verbunden waren.
+                if (!Ready && _attempt < MaxAttempts)
+                {
+                    Debug.LogWarning("[Relay] Beitritt, Versuch " + _attempt + " fehlgeschlagen: " + _mqtt.Error);
+                    _attempt++;
+                    _retryAt = Time.unscaledTime + 1f;
+                    return;
+                }
+
                 Failed = true;
                 Error = "Vermittlungsserver nicht erreichbar (" + _mqtt.Error + ")";
                 return;
@@ -376,6 +406,7 @@ namespace DeliveryChaos.Warehouse
             if (_closed) return;
 
             _closed = true;
+            _retryAt = 0f;
             _mqtt.Close();
         }
     }
@@ -401,8 +432,13 @@ namespace DeliveryChaos.Warehouse
     {
         private const float Fresh = 20f;
 
+        private const int MaxAttempts = 4;
+
         private readonly Dictionary<string, RoomInfo> _rooms = new Dictionary<string, RoomInfo>();
         private readonly List<MqttConnection> _connections = new List<MqttConnection>();
+        private readonly Dictionary<MqttConnection, string> _brokerOf = new Dictionary<MqttConnection, string>();
+        private readonly Dictionary<string, int> _attempts = new Dictionary<string, int>();
+        private readonly List<KeyValuePair<float, string>> _retries = new List<KeyValuePair<float, string>>();
         private bool _running;
         private int _failed;
 
@@ -419,18 +455,30 @@ namespace DeliveryChaos.Warehouse
             Rooms.Clear();
             Status = "suche Spiele ...";
 
-            foreach (string broker in RoomCodes.Brokers)
-            {
-                var connection = new MqttConnection(broker, RoomCodes.BrokerPort);
-                connection.Subscribe(RoomCodes.RoomFilter);
-                _connections.Add(connection);
-            }
+            _brokerOf.Clear();
+            _attempts.Clear();
+            _retries.Clear();
+
+            foreach (string broker in RoomCodes.Brokers) Connect(broker);
+        }
+
+        private void Connect(string broker)
+        {
+            var connection = new MqttConnection(broker, RoomCodes.BrokerPort);
+            connection.Subscribe(RoomCodes.RoomFilter);
+
+            _connections.Add(connection);
+            _brokerOf[connection] = broker;
+            _attempts[broker] = (_attempts.TryGetValue(broker, out int n) ? n : 0) + 1;
         }
 
         public void Stop()
         {
             foreach (var connection in _connections) connection.Close();
             _connections.Clear();
+            _brokerOf.Clear();
+            _attempts.Clear();
+            _retries.Clear();
             _running = false;
             _rooms.Clear();
             Rooms.Clear();
@@ -451,7 +499,16 @@ namespace DeliveryChaos.Warehouse
                 {
                     Debug.LogWarning("[Relay] Spieleliste: " + connection.Error);
                     _connections.RemoveAt(i);
-                    _failed++;
+
+                    // Die oeffentlichen Server antworten manchmal nicht: nach kurzer Pause nochmal versuchen.
+                    string broker = _brokerOf.TryGetValue(connection, out string known) ? known : null;
+                    _brokerOf.Remove(connection);
+
+                    if (broker != null && _attempts.TryGetValue(broker, out int tries) && tries < MaxAttempts)
+                        _retries.Add(new KeyValuePair<float, string>(Time.unscaledTime + 2.5f, broker));
+                    else
+                        _failed++;
+
                     continue;
                 }
 
@@ -461,6 +518,16 @@ namespace DeliveryChaos.Warehouse
                     Handle(connection.Incoming.Dequeue());
             }
 
+            // Wiederholungsversuche, deren Pause vorbei ist.
+            for (int i = _retries.Count - 1; i >= 0; i--)
+            {
+                if (Time.unscaledTime < _retries[i].Key) continue;
+
+                string broker = _retries[i].Value;
+                _retries.RemoveAt(i);
+                Connect(broker);
+            }
+
             // Eintraege, die schon lange nicht mehr aufgefrischt wurden, gelten als verwaist.
             Rooms.Clear();
             foreach (var room in _rooms.Values)
@@ -468,7 +535,7 @@ namespace DeliveryChaos.Warehouse
 
             Rooms.Sort((a, b) => string.CompareOrdinal(a.Code, b.Code));
 
-            if (_connections.Count == 0)
+            if (_connections.Count == 0 && _retries.Count == 0)
                 Status = "Spieleliste nicht erreichbar - Spielcode oder IP eingeben geht trotzdem";
             else
                 Status = Rooms.Count > 0 ? "" : (anyReady ? "Keine offenen Spiele gefunden." : "suche Spiele ...");

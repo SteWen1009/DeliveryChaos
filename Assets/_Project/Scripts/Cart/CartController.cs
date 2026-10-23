@@ -188,6 +188,9 @@ namespace DeliveryChaos.Cart
             _rb = GetComponent<Rigidbody>();
             _rb.centerOfMass = new Vector3(0f, _centerOfMassHeight, 0f);
 
+            // Optische Kurvenlage: der Wagen legt sich in die Kurve (siehe CartLean).
+            if (GetComponent<CartLean>() == null) gameObject.AddComponent<CartLean>();
+
             BuildWheelAnchors();
 
             ResolveActions();

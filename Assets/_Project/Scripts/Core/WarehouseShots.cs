@@ -31,7 +31,7 @@ namespace DeliveryChaos.Core
                     ? args[i + 1]
                     : Path.GetFullPath(Path.Combine(Application.dataPath, "..", "shots"));
                 if (i + 2 < args.Length && int.TryParse(args[i + 2], out int n)) shots._players = Mathf.Clamp(n, 1, 4);
-                if (i + 3 < args.Length && int.TryParse(args[i + 3], out int b)) shots._bots = Mathf.Clamp(b, 0, 3);
+                if (i + 3 < args.Length && int.TryParse(args[i + 3], out int b)) shots._bots = Mathf.Clamp(b, 0, 4);
 
                 PlayerSlot.DebugMinimumSlots = 4;
                 return;
@@ -57,10 +57,18 @@ namespace DeliveryChaos.Core
 
             yield return Shot("w1_lobby");
 
-            game.ChangePlayerCount(10);
-            game.ChangePlayerCount(-(game.SelectedPlayers - _players));
-            game.ChangeBots(-10);
-            game.ChangeBots(_bots);
+            // Lobby einrichten: erst alles abbauen, dann so viele weitere Spieler am PC und Computergegner wie gewuenscht.
+            while (game.CountOf(EntryKind.Bot) > 0) game.ChangeBots(-1);
+            while (game.CountOf(EntryKind.Local) > 1) game.ChangeExtraLocals(-1);
+            while (game.CountOf(EntryKind.Local) < _players) game.ChangeExtraLocals(1);
+            for (int i = 0; i < _bots; i++) game.ChangeBots(1);
+
+            string lobby = "";
+            foreach (var e in game.Entries) lobby += e.Name + "(" + e.Kind + ", Farbe " + e.Color + ") ";
+            Debug.Log("[WH] Lobby: " + lobby);
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Shot("w1b_lobby_voll");
+
             game.BeginRound();
             Debug.Log("[WH] Runde gestartet mit " + game.Players.Count + " Spielern");
 
@@ -71,6 +79,40 @@ namespace DeliveryChaos.Core
 
             // Spieler 1 faehrt los.
             var first = game.Players[0];
+
+            // Steht die Figur hinter dem Wagen (und nicht im Korb)? Seitenansicht.
+            var figure = first.Cart.transform.Find("Player");
+            if (figure == null) foreach (var t in first.Cart.GetComponentsInChildren<Transform>()) if (t.name == "Player") figure = t;
+            if (figure != null)
+            {
+                Vector3 local = first.Cart.transform.InverseTransformPoint(figure.position);
+                Debug.Log("[WH] Figur im Wagen-Raum: " + local.ToString("0.00") + " (z < 0 = hinter dem Wagen)");
+            }
+
+            var sideRig = first.Cart.GetComponentInChildren<DeliveryChaos.Cart.CartCameraRig>();
+            sideRig.DebugLook = new Vector2(90f, 25f);
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("w3a_seite");
+            sideRig.DebugLook = new Vector2(0f, 0f);
+            yield return new WaitForSecondsRealtime(0.8f);
+            sideRig.DebugLook = null;
+
+            // Kurve: auf einer freien Bahn (x = 3) erst Tempo holen, dann einlenken - der Wagen soll sich in die Kurve legen.
+            Teleport(first, new Vector3(3f, 0.6f, -31f));
+            first.Body.rotation = Quaternion.identity;
+            first.Cart.transform.rotation = Quaternion.identity;
+            yield return new WaitForSecondsRealtime(0.5f);
+            first.Cart.DebugInputOverride = new Vector2(0f, 1f);
+            yield return new WaitForSecondsRealtime(2.4f);
+            first.Cart.DebugInputOverride = new Vector2(1f, 1f);
+            yield return new WaitForSecondsRealtime(0.8f);
+            var lean = first.Cart.GetComponent<DeliveryChaos.Cart.CartLean>();
+            float roll = lean != null && lean.Pivot != null ? Mathf.DeltaAngle(0f, lean.Pivot.localEulerAngles.z) : 0f;
+            Debug.Log("[WH] Kurve: Tempo " + first.Body.linearVelocity.magnitude.ToString("0.0") + " m/s, Neigung " + roll.ToString("0.0") + " Grad");
+            yield return Shot("w3b_kurve");
+            first.Cart.DebugInputOverride = new Vector2(0f, 0f);
+            yield return new WaitForSecondsRealtime(0.5f);
+
             first.Cart.DebugInputOverride = new Vector2(0f, 1f);
             int frames0 = Time.frameCount;
             float real0 = Time.realtimeSinceStartup;
@@ -80,7 +122,7 @@ namespace DeliveryChaos.Core
             yield return Shot("w3_spiel");
 
             // Paket aufheben: Wagen zum naechsten freien Paket versetzen.
-            WarehousePackage package = Nearest(first.Cart.transform.position);
+            WarehousePackage package = game.NearestOwnPackage(first);
             if (package != null)
             {
                 Teleport(first, package.transform.position + Vector3.up * 0.55f);
@@ -127,8 +169,10 @@ namespace DeliveryChaos.Core
                     int before = first.Points;
                     var station = DeliveryStation.Find(first.Carrying.Number);
                     Teleport(first, station.transform.position + Vector3.up * 0.55f);
-                    yield return new WaitForSecondsRealtime(1.2f);
-                    Debug.Log("[WH] Express geliefert: +" + (first.Points - before) + " Punkte");
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    yield return Shot("w6c_popup");
+                    yield return new WaitForSecondsRealtime(0.7f);
+                    Debug.Log("[WH] Express geliefert: +" + (first.Points - before) + " Punkte, Serie " + first.Streak);
                 }
             }
 
@@ -159,18 +203,23 @@ namespace DeliveryChaos.Core
                 yield return Shot("w7_bots");
             }
 
-            // Runde sofort beenden: Ranking.
+            // Runde sofort beenden: Zeit abgelaufen, dann das Siegerpodest.
             game.DebugSetTimeLeft(0.5f);
-            yield return new WaitForSecondsRealtime(3.2f);
-            yield return Shot("w8_ranking");
+            yield return new WaitForSecondsRealtime(1.6f);
+            yield return Shot("w8_zeit_abgelaufen");
+            yield return new WaitForSecondsRealtime(3.0f);
+            Debug.Log("[WH] Podest aktiv: " + game.PodiumActive);
+            yield return Shot("w9_podest");
+            yield return new WaitForSecondsRealtime(3.5f);
+            yield return Shot("w9b_podest");
 
             Application.Quit();
         }
 
         private IEnumerator MeasurePeak(PlayerData player, float x, System.Action<float> result)
         {
-            // Feld bei (0, -30) mit Blick nach +z: von weiter hinten losfahren, gleiches Gas.
-            Teleport(player, new Vector3(x, 0.6f, -42f));
+            // Feld bei (0, -26) mit Blick nach +z: von weiter hinten losfahren, gleiches Gas.
+            Teleport(player, new Vector3(x, 0.6f, -31f));
             player.Body.rotation = Quaternion.identity;
             player.Cart.transform.rotation = Quaternion.identity;
             yield return new WaitForSecondsRealtime(1.2f);

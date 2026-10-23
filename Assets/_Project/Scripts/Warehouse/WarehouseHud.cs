@@ -5,22 +5,36 @@ using UnityEngine.InputSystem;
 namespace DeliveryChaos.Warehouse
 {
     /// <summary>
-    /// Die gesamte Oberflaeche der Lagerhalle (OnGUI): Lobby mit Einstellungen, Online-Menues,
-    /// die Anzeigen in jedem Spielerbild, Punktetafel, Countdown, Pause und die Rangliste am Ende.
-    /// Bedienung der Menues: Maus, Pfeiltasten/WASD + Enter, Controller (Steuerkreuz, A) - Esc/B zurueck.
-    /// F3 zeigt die Bildrate.
+    /// Die gesamte Oberflaeche der Lagerhalle (OnGUI): Wartelobby (offline, als Host, als Mitspieler) mit
+    /// Namen, Farben und Teilnehmerliste, die Anzeigen in jedem Spielerbild, Punktetafel, Countdown, Pause
+    /// und das Siegerpodest am Ende. Bedienung der Menues: Maus, Pfeiltasten/WASD + Enter,
+    /// Controller (Steuerkreuz, A) - Esc/B zurueck. F3 zeigt die Bildrate.
     /// </summary>
     public class WarehouseHud : MonoBehaviour
     {
         private enum Mode { None, Lobby, OnlineChoose, OnlineJoin, HostRoom, ClientRoom, Pause, Finished }
         private enum OnlinePage { None, Choose, Join }
 
-        private const float RankingDelay = 1.6f;
+        // Zeilen der Wartelobby (Tastatur / Controller waehlen sie der Reihe nach).
+        private const int LobbyName = 0, LobbyColor = 1, LobbyLocals = 2, LobbyBots = 3, LobbyTime = 4, LobbyStart = 5, LobbyOnline = 6, LobbyBack = 7;
+        private const int HostColor = 0, HostBots = 1, HostTime = 2, HostStart = 3, HostEnd = 4;
+        private const int ClientColor = 0, ClientLeave = 1;
+
+        private const float PodiumFallbackDelay = 4.5f;
         private const int MaxRoomRows = 5;
         private const string PrefsName = "DeliveryChaos.Name";
         private const string PrefsIp = "DeliveryChaos.WH.Ip";
         private const string NameField = "nameField";
         private const string IpField = "ipField";
+
+        private class Card
+        {
+            public string Name;
+            public int Color;
+            public string Tag;
+            public bool IsYou;
+            public LobbyEntry Entry;
+        }
 
         private Mode _lastMode = Mode.None;
         private OnlinePage _onlinePage = OnlinePage.None;
@@ -35,6 +49,14 @@ namespace DeliveryChaos.Warehouse
         private string _focusedField = "";
         private string _lastFocusedField = "";
         private GUIStyle _field;
+        private GUIStyle _rowLabel;
+        private GUIStyle _rowValue;
+        private GUIStyle _tagStyle;
+
+        private readonly List<Card> _cards = new List<Card>();
+        private LobbyEntry _pendingRemove;
+        private LobbyEntry _pendingRecolor;
+        private int _pendingPick = -1;
 
         private static WarehouseGame Game => WarehouseGame.Instance;
 
@@ -65,7 +87,10 @@ namespace DeliveryChaos.Warehouse
                 return Mode.Lobby;
             }
 
-            if (game.State == RoundState.Finished && Time.unscaledTime - game.FinishedAt > RankingDelay) return Mode.Finished;
+            // Das Siegerpodest erscheint kurz nach Rundenende; ohne Podest-Kamera gibt es die Rangliste auf dunklem Grund.
+            if (game.State == RoundState.Finished && (game.PodiumActive || Time.unscaledTime - game.FinishedAt > PodiumFallbackDelay))
+                return Mode.Finished;
+
             return Mode.None;
         }
 
@@ -75,11 +100,11 @@ namespace DeliveryChaos.Warehouse
         {
             switch (mode)
             {
-                case Mode.Lobby: return 6;          // Spieler, Computergegner, Rundenzeit, Start, Online, Zurueck
+                case Mode.Lobby: return 8;          // Name, Farbe, weitere Spieler, Computergegner, Rundenzeit, Start, Online, Zurueck
                 case Mode.OnlineChoose: return 5;   // Name, Steuerung, Hosten, Beitreten, Zurueck
                 case Mode.OnlineJoin: return 3 + Mathf.Min(MaxRoomRows, game.Net.Browser.Rooms.Count);   // Code/IP, Verbinden, Zurueck, offene Spiele
-                case Mode.HostRoom: return 4;       // Computergegner, Rundenzeit, Start, Beenden
-                case Mode.ClientRoom: return 1;     // Verlassen
+                case Mode.HostRoom: return 5;       // Farbe, Computergegner, Rundenzeit, Start, Beenden
+                case Mode.ClientRoom: return 2;     // Farbe, Verlassen
                 case Mode.Pause: return 2;
                 case Mode.Finished: return IsClient(game) ? 1 : 3;
                 default: return 0;
@@ -88,7 +113,7 @@ namespace DeliveryChaos.Warehouse
 
         private static string FieldFor(Mode mode, int index)
         {
-            if (mode == Mode.OnlineChoose && index == 0) return NameField;
+            if ((mode == Mode.OnlineChoose || mode == Mode.Lobby) && index == 0) return NameField;
             if (mode == Mode.OnlineJoin && index == 0) return IpField;
             return "";
         }
@@ -158,6 +183,15 @@ namespace DeliveryChaos.Warehouse
                 return;
             }
 
+            // Die Knoepfe am Ende der Runde stehen nebeneinander: links/rechts wie hoch/runter.
+            if (mode == Mode.Finished)
+            {
+                up |= left;
+                down |= right;
+                left = false;
+                right = false;
+            }
+
             int count = ItemCount(game, mode);
             if (up) { SelectIndex(mode, (_selected + count - 1) % count); _mouseActive = false; }
             if (down) { SelectIndex(mode, (_selected + 1) % count); _mouseActive = false; }
@@ -176,10 +210,10 @@ namespace DeliveryChaos.Warehouse
         {
             switch (mode)
             {
-                case Mode.Lobby: return 3;
+                case Mode.Lobby: return LobbyStart;
                 case Mode.OnlineChoose: return 2;
                 case Mode.OnlineJoin: return 0;
-                case Mode.HostRoom: return 2;
+                case Mode.HostRoom: return HostStart;
                 default: return 0;
             }
         }
@@ -198,9 +232,10 @@ namespace DeliveryChaos.Warehouse
             switch (mode)
             {
                 case Mode.Lobby:
-                    if (index == 0) game.ChangePlayerCount(delta);
-                    else if (index == 1) game.ChangeBots(delta);
-                    else if (index == 2) game.ChangeDuration(delta);
+                    if (index == LobbyColor) game.CycleColor(game.Main, delta);
+                    else if (index == LobbyLocals) game.ChangeExtraLocals(delta);
+                    else if (index == LobbyBots) game.ChangeBots(delta);
+                    else if (index == LobbyTime) game.ChangeDuration(delta);
                     break;
 
                 case Mode.OnlineChoose:
@@ -208,8 +243,13 @@ namespace DeliveryChaos.Warehouse
                     break;
 
                 case Mode.HostRoom:
-                    if (index == 0) game.ChangeBots(delta);
-                    else if (index == 1) game.ChangeDuration(delta);
+                    if (index == HostColor) game.CycleColor(game.Main, delta);
+                    else if (index == HostBots) game.ChangeBots(delta);
+                    else if (index == HostTime) game.ChangeDuration(delta);
+                    break;
+
+                case Mode.ClientRoom:
+                    if (index == ClientColor && game.Net.Phase == NetPhase.Connected) game.CycleOwnColorOnline(delta);
                     break;
             }
         }
@@ -222,11 +262,25 @@ namespace DeliveryChaos.Warehouse
             {
                 case Mode.Lobby:
                     // Auswahlzeilen: Enter schaltet eins weiter und springt am Ende wieder an den Anfang.
-                    if (index == 0) game.ChangePlayerCount(game.SelectedPlayers >= game.MaxPlayers ? -game.MaxPlayers : 1);
-                    else if (index == 1) game.ChangeBots(game.SelectedBots >= game.MaxBots ? -game.MaxBots : 1);
-                    else if (index == 2) game.ChangeDuration(1);
-                    else if (index == 3) game.BeginRound();
-                    else if (index == 4) { _onlinePage = OnlinePage.Choose; }
+                    if (index == LobbyName) SelectIndex(mode, LobbyStart);
+                    else if (index == LobbyColor) game.CycleColor(game.Main, 1);
+                    else if (index == LobbyLocals)
+                    {
+                        if (game.Entries.Count >= WarehouseGame.MaxParticipants || game.CountOf(EntryKind.Local) >= 4)
+                            while (game.CountOf(EntryKind.Local) > 1) game.ChangeExtraLocals(-1);
+                        else
+                            game.ChangeExtraLocals(1);
+                    }
+                    else if (index == LobbyBots)
+                    {
+                        if (game.Entries.Count >= WarehouseGame.MaxParticipants)
+                            while (game.CountOf(EntryKind.Bot) > 0) game.ChangeBots(-1);
+                        else
+                            game.ChangeBots(1);
+                    }
+                    else if (index == LobbyTime) game.ChangeDuration(1);
+                    else if (index == LobbyStart) game.BeginRound();
+                    else if (index == LobbyOnline) { SaveName(); _onlinePage = OnlinePage.Choose; }
                     else game.LoadMainMenu();
                     break;
 
@@ -234,7 +288,7 @@ namespace DeliveryChaos.Warehouse
                     if (index == 0) { SelectIndex(mode, 2); }
                     else if (index == 1) Adjust(game, mode, 1, 1);
                     else if (index == 2) StartHosting(game);
-                    else if (index == 3) { _onlinePage = OnlinePage.Join; }
+                    else if (index == 3) { SaveName(); _onlinePage = OnlinePage.Join; }
                     else _onlinePage = OnlinePage.None;
                     break;
 
@@ -245,15 +299,29 @@ namespace DeliveryChaos.Warehouse
                     break;
 
                 case Mode.HostRoom:
-                    if (index == 0) game.ChangeBots(game.SelectedBots >= game.MaxBots ? -game.MaxBots : 1);
-                    else if (index == 1) game.ChangeDuration(1);
-                    else if (index == 2) game.BeginRound();
+                    if (index == HostColor) game.CycleColor(game.Main, 1);
+                    else if (index == HostBots)
+                    {
+                        if (game.Entries.Count >= WarehouseGame.MaxParticipants)
+                            while (game.CountOf(EntryKind.Bot) > 0) game.ChangeBots(-1);
+                        else
+                            game.ChangeBots(1);
+                    }
+                    else if (index == HostTime) game.ChangeDuration(1);
+                    else if (index == HostStart) game.BeginRound();
                     else { game.LeaveOnline(); _onlinePage = OnlinePage.Choose; }
                     break;
 
                 case Mode.ClientRoom:
-                    game.LeaveOnline();
-                    _onlinePage = OnlinePage.Join;
+                    if (index == ClientColor)
+                    {
+                        if (game.Net.Phase == NetPhase.Connected) game.CycleOwnColorOnline(1);
+                    }
+                    else
+                    {
+                        game.LeaveOnline();
+                        _onlinePage = OnlinePage.Join;
+                    }
                     break;
 
                 case Mode.Pause:
@@ -291,6 +359,9 @@ namespace DeliveryChaos.Warehouse
         {
             _name = string.IsNullOrWhiteSpace(_name) ? "Spieler" : _name.Trim();
             PlayerPrefs.SetString(PrefsName, _name);
+
+            var game = Game;
+            if (game != null && game.Entries.Count > 0 && game.Role == NetRole.Offline) game.SetMainName(_name);
         }
 
         private void StartHosting(WarehouseGame game)
@@ -326,7 +397,7 @@ namespace DeliveryChaos.Warehouse
             if (game == null) return;
 
             UiKit.Ensure();
-            EnsureFieldStyle();
+            EnsureStyles();
             GUI.depth = -50;
 
             // Tastaturfokus fuer die Textfelder (wird in Update angefordert, gilt hier im Layout-Durchlauf).
@@ -347,17 +418,20 @@ namespace DeliveryChaos.Warehouse
                 {
                     case Mode.OnlineChoose: DrawOnlineChoose(game); break;
                     case Mode.OnlineJoin: DrawOnlineJoin(game); break;
-                    case Mode.HostRoom: DrawHostRoom(game); break;
-                    case Mode.ClientRoom: DrawClientRoom(game); break;
-                    default: DrawLobby(game); break;
+                    case Mode.HostRoom:
+                    case Mode.ClientRoom:
+                    default: DrawWaitingRoom(game, mode); break;
                 }
+            }
+            else if (mode == Mode.Finished)
+            {
+                DrawPodium(game);
             }
             else
             {
                 DrawRound(game);
             }
 
-            if (mode == Mode.Finished) DrawRanking(game);
             if (mode == Mode.Pause) DrawPause(game);
 
             if (_showFps) DrawFps();
@@ -372,9 +446,9 @@ namespace DeliveryChaos.Warehouse
             GUI.color = previousColor;
         }
 
-        private void EnsureFieldStyle()
+        private void EnsureStyles()
         {
-            if (_field != null) return;
+            if (_field != null && _rowLabel != null) return;
 
             _field = new GUIStyle(GUI.skin.textField)
             {
@@ -392,6 +466,10 @@ namespace DeliveryChaos.Warehouse
             _field.normal.textColor = Color.white;
             _field.hover.textColor = Color.white;
             _field.focused.textColor = new Color(0.04f, 0.08f, 0.14f);
+
+            _rowLabel = new GUIStyle(UiKit.Heading) { fontSize = 24 };
+            _rowValue = new GUIStyle(UiKit.Heading) { alignment = TextAnchor.MiddleCenter, fontSize = 24 };
+            _tagStyle = new GUIStyle(UiKit.Small) { alignment = TextAnchor.MiddleLeft, fontSize = 15 };
         }
 
         private void DrawFps()
@@ -440,101 +518,341 @@ namespace DeliveryChaos.Warehouse
             return _selected == index;
         }
 
-        // --- Lobby (lokal) ---
+        // --- Wartelobby (offline, Host, Mitspieler) ---
 
-        private void DrawLobby(WarehouseGame game)
+        private void BuildCards(WarehouseGame game, Mode mode)
         {
-            PushMenuMatrix(out float w, out float h);
-            Backdrop(w, h, 0.38f);
+            _cards.Clear();
 
-            float cx = w * 0.5f;
-
-            Header(w, "D E R   L A G E R - W E T T S T R E I T", "PAKET-RUSH");
-
-            UiKit.Tint(new Color(1f, 1f, 1f, 0.82f));
-            GUI.Label(new Rect(0f, 176f, w, 30f),
-                "Hol ein Paket und bring es zur Station mit derselben Zahl. Wer die meisten liefert, gewinnt.",
-                UiKit.BodyCenter);
-
-            if (!string.IsNullOrEmpty(game.Net.LastError))
+            if (mode == Mode.ClientRoom)
             {
-                UiKit.Tint(new Color(1f, 0.55f, 0.5f));
-                GUI.Label(new Rect(0f, 204f, w, 26f), game.Net.LastError, UiKit.BodyCenter);
-            }
+                var net = game.Net;
+                var entries = net.LobbyView.Entries;
 
-            // --- Einstellungen und Knoepfe ---
-            const float bw = 560f, bh = 50f, gap = 11f;
-            float top = 234f;
-            float x = cx - bw * 0.5f;
-            int clickedItem = -1;
-            int adjustPlayers = 0, adjustBots = 0, adjustTime = 0;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    var e = entries[i];
+                    bool you = e.Kind == 1 && e.ClientId == net.MyId;
+                    string tag = e.Kind == 2 ? "Computer" : you ? "Du" : i == 0 ? "Host" : "Mitspieler";
+                    _cards.Add(new Card { Name = e.Name, Color = e.Color, Tag = tag, IsYou = you });
+                }
 
-            DrawSelectorRow(Mode.Lobby, new Rect(x, top, bw, bh), 0, "Spieler",
-                game.SelectedPlayers + " von " + game.MaxPlayers, ref adjustPlayers, ref clickedItem);
-
-            DrawSelectorRow(Mode.Lobby, new Rect(x, top + (bh + gap), bw, bh), 1, "Computergegner",
-                game.SelectedBots == 0 ? "keine" : game.SelectedBots.ToString(), ref adjustBots, ref clickedItem);
-
-            DrawSelectorRow(Mode.Lobby, new Rect(x, top + 2 * (bh + gap), bw, bh), 2, "Rundenzeit",
-                Mathf.RoundToInt(game.DurationSeconds / 60f) + " Minuten", ref adjustTime, ref clickedItem);
-
-            var start = new Rect(x, top + 3 * (bh + gap), bw, bh);
-            if (UiKit.DrawButton(start, "Runde starten", HoverSelect(Mode.Lobby, start, 3))) clickedItem = 3;
-
-            var online = new Rect(x, top + 4 * (bh + gap), bw, bh);
-            if (UiKit.DrawButton(online, "Online spielen", HoverSelect(Mode.Lobby, online, 4))) clickedItem = 4;
-
-            var backRect = new Rect(x, top + 5 * (bh + gap), bw, bh);
-            if (UiKit.DrawButton(backRect, "Zurück zum Hauptmenü", HoverSelect(Mode.Lobby, backRect, 5))) clickedItem = 5;
-
-            // Klicks erst nach dem Zeichnen auswerten - sie koennen Szene oder Zustand wechseln.
-            if (adjustPlayers != 0) game.ChangePlayerCount(adjustPlayers);
-            if (adjustBots != 0) game.ChangeBots(adjustBots);
-            if (adjustTime != 0) game.ChangeDuration(adjustTime);
-            if (clickedItem >= 3)
-            {
-                _selected = clickedItem;
-                Activate(game, Mode.Lobby, clickedItem);
                 return;
             }
 
-            // --- Wer spielt womit ---
-            float listTop = top + 6 * (bh + gap) + 10f;
-            float listWidth = 1240f;
-            float lx = cx - listWidth * 0.5f;
-
-            for (int i = 0; i < game.SelectedPlayers && i < game.Slots.Count; i++)
+            foreach (var entry in game.Entries)
             {
-                var slot = game.Slots[i];
-                float y = listTop + i * 34f;
+                string tag;
+                switch (entry.Kind)
+                {
+                    case EntryKind.Bot: tag = "Computer"; break;
+                    case EntryKind.Remote: tag = "Mitspieler im Netz"; break;
+                    default:
+                        string input = entry.Slot != null ? entry.Slot.Label : "";
+                        if (entry == game.Main)
+                            tag = (game.Role == NetRole.Host ? "Du (Host)" : "Du") + (input.Length > 0 ? " - " + input : "");
+                        else
+                            tag = input;
+                        break;
+                }
 
-                UiKit.Fill(new Rect(lx, y + 4f, 8f, 24f), WarehouseColors.PlayerColors[i]);
+                _cards.Add(new Card { Name = entry.Name, Color = entry.Color, Tag = tag, IsYou = entry == game.Main, Entry = entry });
+            }
+        }
 
-                UiKit.Tint(Color.white);
-                GUI.Label(new Rect(lx + 18f, y, 150f, 32f), "Spieler " + (i + 1), UiKit.Heading);
-                UiKit.Tint(UiKit.Accent);
-                GUI.Label(new Rect(lx + 150f, y, 190f, 32f), slot.Label, UiKit.Heading);
-                UiKit.Tint(new Color(1f, 1f, 1f, 0.75f));
-                GUI.Label(new Rect(lx + 340f, y, listWidth - 340f, 32f), slot.Help, UiKit.Body);
+        private void DrawWaitingRoom(WarehouseGame game, Mode mode)
+        {
+            PushMenuMatrix(out float w, out float h);
+            Backdrop(w, h, 0.42f);
+
+            float cx = w * 0.5f;
+            var net = game.Net;
+            bool lobby = mode == Mode.Lobby;
+            bool host = mode == Mode.HostRoom;
+            bool client = mode == Mode.ClientRoom;
+            bool connecting = client && net.Phase == NetPhase.Connecting;
+
+            Header(w,
+                lobby ? "D E R   L A G E R - W E T T S T R E I T" : host ? "D E I N   S P I E L   L A E U F T" : "O N L I N E",
+                connecting ? "VERBINDE ..." : lobby ? "PAKET-RUSH" : "WARTERAUM");
+
+            float top = 240f;
+
+            if (lobby)
+            {
+                UiKit.Tint(new Color(1f, 1f, 1f, 0.82f));
+                GUI.Label(new Rect(0f, 176f, w, 30f),
+                    "Jeder hat seine eigenen Pakete (Farbe!). Hol sie und bring sie zur Station mit derselben Zahl.", UiKit.BodyCenter);
+
+                if (!string.IsNullOrEmpty(net.LastError))
+                {
+                    UiKit.Tint(new Color(1f, 0.55f, 0.5f));
+                    GUI.Label(new Rect(0f, 204f, w, 26f), net.LastError, UiKit.BodyCenter);
+                }
+            }
+            else if (host)
+            {
+                // Spielcode: Den sagt man den Mitspielern. Sie finden das Spiel damit (oder in der Liste) in jedem Netzwerk.
+                string code = net.RoomCode;
+                var codeStyle = new GUIStyle(UiKit.Title) { fontSize = 54 };
+                UiKit.Shadowed(new Rect(0f, 168f, w, 66f), code != null ? "Spielcode:  " + RoomCodes.Pretty(code) : "Spielcode ...", codeStyle, UiKit.Gold);
+
+                UiKit.Tint(code != null ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.85f, 0.5f));
+                GUI.Label(new Rect(0f, 232f, w, 22f),
+                    code != null
+                        ? "Sag ihn deinen Mitspielern - das Spiel steht auch in der Liste \"Spiel beitreten\"."
+                        : "Verbindung zum Vermittlungsserver: " + net.RelayStatus, UiKit.Small);
+
+                var addresses = OnlineSession.LocalAddresses();
+                if (net.DirectJoinPossible && addresses.Count > 0)
+                {
+                    UiKit.Tint(new Color(1f, 1f, 1f, 0.5f));
+                    GUI.Label(new Rect(0f, 252f, w, 22f),
+                        "Im selben WLAN geht auch die IP:  " + string.Join("  |  ", addresses), UiKit.Small);
+                }
+
+                top = 290f;
+            }
+            else
+            {
+                UiKit.Tint(connecting ? new Color(1f, 1f, 1f, 0.82f) : new Color(0.6f, 1f, 0.6f));
+                GUI.Label(new Rect(0f, 176f, w, 30f),
+                    connecting ? "Verbinde mit " + net.HostAddress + " ..." : "Verbunden! Der Host startet die Runde.", UiKit.BodyCenter);
+
+                if (!string.IsNullOrEmpty(net.LastError))
+                {
+                    UiKit.Tint(new Color(1f, 0.55f, 0.5f));
+                    GUI.Label(new Rect(0f, 204f, w, 26f), net.LastError, UiKit.BodyCenter);
+                }
             }
 
-            for (int b = 0; b < game.SelectedBots; b++)
-            {
-                int index = game.SelectedPlayers + b;
-                float y = listTop + index * 34f;
+            const float leftWidth = 600f, rightWidth = 560f, between = 24f;
+            float leftX = cx - (leftWidth + between + rightWidth) * 0.5f;
+            float rightX = leftX + leftWidth + between;
 
-                UiKit.Fill(new Rect(lx, y + 4f, 8f, 24f), WarehouseColors.PlayerColors[index % WarehouseColors.PlayerColors.Length]);
-                UiKit.Tint(Color.white);
-                GUI.Label(new Rect(lx + 18f, y, 150f, 32f), "Bot " + (b + 1), UiKit.Heading);
-                UiKit.Tint(UiKit.Accent);
-                GUI.Label(new Rect(lx + 150f, y, 190f, 32f), "Computer", UiKit.Heading);
+            _pendingRemove = null;
+            _pendingRecolor = null;
+            _pendingPick = -1;
+
+            DrawCards(game, mode, leftX, top, leftWidth);
+
+            // --- Rechte Spalte: Einstellungen und Knoepfe ---
+            const float bh = 50f, gap = 10f;
+            float y = top;
+            int clickedItem = -1;
+            int adjustLocals = 0, adjustBots = 0, adjustTime = 0;
+
+            if (lobby)
+            {
                 UiKit.Tint(new Color(1f, 1f, 1f, 0.75f));
-                GUI.Label(new Rect(lx + 340f, y, listWidth - 340f, 32f), "fährt selbstständig und sucht sich Pakete", UiKit.Body);
+                GUI.Label(new Rect(rightX, y - 26f, rightWidth, 24f), "DEIN NAME", new GUIStyle(UiKit.Small) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold });
+                DrawTextField(Mode.Lobby, new Rect(rightX, y, rightWidth, bh), LobbyName, NameField, ref _name, 14);
+
+                if (Event.current.type == EventType.Repaint && !string.IsNullOrWhiteSpace(_name) && _name.Trim() != game.Main.Name)
+                    game.SetMainName(_name);
+
+                y += bh + gap + 4f;
+            }
+
+            if (!connecting)
+            {
+                int colorIndex = lobby ? LobbyColor : host ? HostColor : ClientColor;
+                int current;
+                System.Func<int, bool> free;
+
+                if (client)
+                {
+                    current = net.MyColor;
+                    foreach (var c in _cards) if (c.IsYou) current = c.Color;
+
+                    free = color =>
+                    {
+                        foreach (var c in _cards) if (!c.IsYou && c.Color == color) return false;
+                        return true;
+                    };
+                }
+                else
+                {
+                    current = game.Main.Color;
+                    free = color => game.IsColorFree(color, game.Main);
+                }
+
+                int picked = DrawColorRow(mode, new Rect(rightX, y, rightWidth, bh), colorIndex, current, free);
+                if (picked >= 0) _pendingPick = picked;
+                y += bh + gap;
+            }
+
+            if (lobby)
+            {
+                DrawSelectorRow(mode, new Rect(rightX, y, rightWidth, bh), LobbyLocals, "Mitspieler am PC",
+                    (game.CountOf(EntryKind.Local) - 1).ToString(), ref adjustLocals, ref clickedItem);
+                y += bh + gap;
+            }
+
+            if (!client)
+            {
+                int botsIndex = lobby ? LobbyBots : HostBots;
+                int timeIndex = lobby ? LobbyTime : HostTime;
+
+                DrawSelectorRow(mode, new Rect(rightX, y, rightWidth, bh), botsIndex, "Computergegner",
+                    game.CountOf(EntryKind.Bot) == 0 ? "keine" : game.CountOf(EntryKind.Bot).ToString(), ref adjustBots, ref clickedItem);
+                y += bh + gap;
+
+                DrawSelectorRow(mode, new Rect(rightX, y, rightWidth, bh), timeIndex, "Rundenzeit",
+                    Mathf.RoundToInt(game.DurationSeconds / 60f) + " Minuten", ref adjustTime, ref clickedItem);
+                y += bh + gap + 6f;
+
+                int startIndex = lobby ? LobbyStart : HostStart;
+                var start = new Rect(rightX, y, rightWidth, bh + 6f);
+                if (UiKit.DrawButton(start, "Runde starten", HoverSelect(mode, start, startIndex))) clickedItem = startIndex;
+                y += bh + 6f + gap;
+            }
+            else
+            {
+                UiKit.Tint(new Color(1f, 1f, 1f, 0.75f));
+                GUI.Label(new Rect(rightX, y, rightWidth, 32f),
+                    "Rundenzeit:  " + Mathf.RoundToInt(net.LobbyView.Duration / 60f) + " Minuten", UiKit.Body);
+                y += 44f;
+            }
+
+            if (lobby)
+            {
+                var online = new Rect(rightX, y, rightWidth, bh);
+                if (UiKit.DrawButton(online, "Online spielen", HoverSelect(mode, online, LobbyOnline))) clickedItem = LobbyOnline;
+                y += bh + gap;
+
+                var back = new Rect(rightX, y, rightWidth, bh);
+                if (UiKit.DrawButton(back, "Zurück zum Hauptmenü", HoverSelect(mode, back, LobbyBack))) clickedItem = LobbyBack;
+            }
+            else if (host)
+            {
+                var end = new Rect(rightX, y, rightWidth, bh);
+                if (UiKit.DrawButton(end, "Spiel beenden", HoverSelect(mode, end, HostEnd))) clickedItem = HostEnd;
+            }
+            else
+            {
+                var leave = new Rect(rightX, y, rightWidth, bh + 6f);
+                if (UiKit.DrawButton(leave, connecting ? "Abbrechen" : "Verlassen", HoverSelect(mode, leave, ClientLeave))) clickedItem = ClientLeave;
             }
 
             UiKit.Tint(new Color(1f, 1f, 1f, 0.5f));
-            GUI.Label(new Rect(0f, h - 50f, w, 26f),
-                "W / S wählen     A / D ändern     Enter / A bestätigen     Esc zurück     F3 Bildrate", UiKit.Small);
+            string hint = lobby
+                ? "Nach oben/unten wählen     links/rechts ändern     Enter bestätigen     Esc zurück     F3 Bildrate"
+                : host
+                    ? "Mitspieler: Hauptmenü, Mehrspieler, Online spielen, Spiel beitreten - Spielcode eintippen oder in der Liste anklicken."
+                    : "Mit links/rechts wechselst du deine Farbe. Der Host startet die Runde.";
+            GUI.Label(new Rect(0f, h - 44f, w, 26f), hint, UiKit.Small);
+
+            // Klicks erst nach dem Zeichnen auswerten - sie koennen Szene oder Zustand wechseln.
+            if (_pendingRemove != null) game.RemoveEntry(_pendingRemove);
+            if (_pendingRecolor != null) game.CycleColor(_pendingRecolor, 1);
+            if (_pendingPick >= 0)
+            {
+                if (client) game.RequestOwnColorOnline(_pendingPick);
+                else game.SetEntryColor(game.Main, _pendingPick);
+            }
+
+            if (adjustLocals != 0) game.ChangeExtraLocals(adjustLocals);
+            if (adjustBots != 0) game.ChangeBots(adjustBots);
+            if (adjustTime != 0) game.ChangeDuration(adjustTime);
+
+            if (clickedItem >= 0 && !(lobby && clickedItem < LobbyStart && clickedItem != LobbyName) && !(host && clickedItem < HostStart))
+            {
+                _selected = clickedItem;
+                Activate(game, mode, clickedItem);
+            }
+        }
+
+        private void DrawCards(WarehouseGame game, Mode mode, float x, float top, float width)
+        {
+            BuildCards(game, mode);
+
+            UiKit.Tint(new Color(1f, 1f, 1f, 0.75f));
+            GUI.Label(new Rect(x, top - 26f, width, 24f),
+                "SPIELER   " + _cards.Count + " / " + WarehouseGame.MaxParticipants, new GUIStyle(UiKit.Small) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold });
+
+            const float rowHeight = 62f, rowGap = 8f;
+            bool canEdit = mode != Mode.ClientRoom;
+
+            for (int i = 0; i < WarehouseGame.MaxParticipants; i++)
+            {
+                var row = new Rect(x, top + i * (rowHeight + rowGap), width, rowHeight);
+                UiKit.Card(row);
+
+                if (i >= _cards.Count)
+                {
+                    UiKit.Tint(new Color(1f, 1f, 1f, 0.28f));
+                    GUI.Label(new Rect(row.x + 22f, row.y, row.width - 40f, row.height),
+                        mode == Mode.Lobby ? "frei" : "wartet auf Mitspieler ...", UiKit.Heading);
+                    continue;
+                }
+
+                var card = _cards[i];
+                Color color = WarehouseColors.PlayerColors[Mathf.Clamp(card.Color, 0, WarehouseColors.PlayerColorCount - 1)];
+
+                // Farbfeld: dunkler Rand, darin die Spielerfarbe. Ein Klick (nur Computer / weitere Spieler am PC) wechselt die Farbe.
+                var swatch = new Rect(row.x + 12f, row.y + 9f, 44f, 44f);
+                UiKit.Fill(new Rect(swatch.x - 2f, swatch.y - 2f, swatch.width + 4f, swatch.height + 4f), card.IsYou ? Color.white : new Color(0f, 0f, 0f, 0.5f));
+                UiKit.Fill(swatch, color);
+
+                bool recolorable = canEdit && card.Entry != null && card.Entry.Kind != EntryKind.Remote && !card.IsYou;
+                if (recolorable && GUI.Button(swatch, GUIContent.none, GUIStyle.none)) _pendingRecolor = card.Entry;
+
+                UiKit.Tint(UiKit.Light(color));
+                GUI.Label(new Rect(row.x + 70f, row.y + 4f, row.width - 130f, 32f), card.Name, UiKit.Heading);
+                UiKit.Tint(new Color(1f, 1f, 1f, 0.6f));
+                GUI.Label(new Rect(row.x + 70f, row.y + 33f, row.width - 130f, 22f), card.Tag, _tagStyle);
+
+                // Entfernen: nur Computer und weitere Spieler am PC.
+                bool removable = canEdit && card.Entry != null && card.Entry != game.Main && card.Entry.Kind != EntryKind.Remote;
+                if (removable)
+                {
+                    var x2 = new Rect(row.xMax - 48f, row.y + 13f, 36f, 36f);
+                    UiKit.Tint(Color.white);
+                    if (GUI.Button(x2, "X", UiKit.Button)) _pendingRemove = card.Entry;
+                }
+            }
+        }
+
+        /// <summary>Zeile "Farbe": acht Farbfelder; vergebene sind abgedunkelt, die eigene hat einen Rahmen.</summary>
+        private int DrawColorRow(Mode mode, Rect row, int index, int current, System.Func<int, bool> free)
+        {
+            bool selected = HoverSelect(mode, row, index);
+
+            UiKit.Tint(Color.white);
+            GUI.Box(row, GUIContent.none, selected ? UiKit.ButtonSelected : UiKit.Button);
+
+            UiKit.Tint(selected ? new Color(0.04f, 0.08f, 0.14f) : Color.white);
+            GUI.Label(new Rect(row.x + 22f, row.y, 140f, row.height), "Farbe", _rowLabel);
+
+            const float size = 34f, gap = 6f;
+            int count = WarehouseColors.PlayerColorCount;
+            float startX = row.xMax - 16f - (count * size + (count - 1) * gap);
+            int picked = -1;
+
+            for (int c = 0; c < count; c++)
+            {
+                var r = new Rect(startX + c * (size + gap), row.y + (row.height - size) * 0.5f, size, size);
+                bool mine = c == current;
+                bool available = mine || free(c);
+                Color color = WarehouseColors.PlayerColors[c];
+
+                if (mine) UiKit.Fill(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), selected ? UiKit.Navy : Color.white);
+                UiKit.Fill(r, available ? color : new Color(color.r, color.g, color.b, 0.2f));
+
+                if (!available)
+                {
+                    UiKit.Tint(new Color(1f, 1f, 1f, 0.55f));
+                    GUI.Label(r, "x", UiKit.Small);
+                }
+                else if (!mine && GUI.Button(r, GUIContent.none, GUIStyle.none))
+                {
+                    picked = c;
+                }
+            }
+
+            GUI.color = Color.white;
+            return picked;
         }
 
         private void DrawSelectorRow(Mode mode, Rect row, int index, string label, string value, ref int adjust, ref int clicked)
@@ -545,15 +863,11 @@ namespace DeliveryChaos.Warehouse
             // Hintergrund in Button-Optik, aber nur Anzeige: die kleinen Knoepfe rechts sind klickbar.
             GUI.Box(row, GUIContent.none, selected ? UiKit.ButtonSelected : UiKit.Button);
 
-            var textColor = selected ? new Color(0.04f, 0.08f, 0.14f) : Color.white;
-            var left = new GUIStyle(UiKit.Heading) { fontSize = 24 };
-            UiKit.Tint(textColor);
-            GUI.Label(new Rect(row.x + 22f, row.y, 260f, row.height), label, left);
+            UiKit.Tint(selected ? new Color(0.04f, 0.08f, 0.14f) : Color.white);
+            GUI.Label(new Rect(row.x + 22f, row.y, 250f, row.height), label, _rowLabel);
+            GUI.Label(new Rect(row.xMax - 236f, row.y, 170f, row.height), value, _rowValue);
 
-            var valueStyle = new GUIStyle(UiKit.Heading) { alignment = TextAnchor.MiddleCenter, fontSize = 24 };
-            GUI.Label(new Rect(row.xMax - 270f, row.y, 160f, row.height), value, valueStyle);
-
-            var minus = new Rect(row.xMax - 320f, row.y + 8f, 44f, row.height - 16f);
+            var minus = new Rect(row.xMax - 280f, row.y + 8f, 44f, row.height - 16f);
             var plus = new Rect(row.xMax - 66f, row.y + 8f, 44f, row.height - 16f);
 
             UiKit.Tint(Color.white);
@@ -591,7 +905,7 @@ namespace DeliveryChaos.Warehouse
 
             UiKit.Tint(new Color(1f, 1f, 1f, 0.82f));
             GUI.Label(new Rect(0f, 176f, w, 30f),
-                "Einer erstellt ein Spiel, die anderen (bis zu 3) verbinden sich mit seiner Adresse.", UiKit.BodyCenter);
+                "Einer erstellt ein Spiel, die anderen (bis zu 4) verbinden sich mit dem Spielcode. Es braucht nichts einzustellen.", UiKit.BodyCenter);
 
             if (!string.IsNullOrEmpty(game.Net.LastError))
             {
@@ -612,9 +926,8 @@ namespace DeliveryChaos.Warehouse
             var control = new Rect(x, top + (bh + gap), bw, bh);
             bool selected = HoverSelect(Mode.OnlineChoose, control, 1);
             GUI.Box(control, GUIContent.none, selected ? UiKit.ButtonSelected : UiKit.Button);
-            var label = new GUIStyle(UiKit.Heading) { fontSize = 24 };
             UiKit.Tint(selected ? new Color(0.04f, 0.08f, 0.14f) : Color.white);
-            GUI.Label(new Rect(control.x + 22f, control.y, 220f, control.height), "Steuerung", label);
+            GUI.Label(new Rect(control.x + 22f, control.y, 220f, control.height), "Steuerung", _rowLabel);
             var value = new GUIStyle(UiKit.Heading) { alignment = TextAnchor.MiddleRight, fontSize = 24 };
             GUI.Label(new Rect(control.x + 200f, control.y, control.width - 224f, control.height),
                 game.OnlineUseGamepad ? "Controller" : (HasGamepad() ? "Tastatur  (A/D: Controller)" : "Tastatur"), value);
@@ -711,7 +1024,7 @@ namespace DeliveryChaos.Warehouse
                 var room = rooms[i];
                 var rect = new Rect(x, listTop + i * 50f, bw, 44f);
 
-                string text = room.HostName + "   " + room.Players + (room.Players == 1 ? " Spieler" : " Spieler")
+                string text = room.HostName + "   " + room.Players + " Spieler"
                               + (room.Bots > 0 ? " + " + room.Bots + " Bot" + (room.Bots == 1 ? "" : "s") : "")
                               + (room.InLobby ? "" : "   (läuft schon)")
                               + "   " + RoomCodes.Pretty(room.Code);
@@ -728,154 +1041,6 @@ namespace DeliveryChaos.Warehouse
 
             UiKit.Tint(new Color(1f, 1f, 1f, 0.5f));
             GUI.Label(new Rect(0f, h - 50f, w, 26f), "Hoch / Runter wählen     Enter bestätigen     Esc zurück", UiKit.Small);
-        }
-
-        private void DrawHostRoom(WarehouseGame game)
-        {
-            PushMenuMatrix(out float w, out float h);
-            Backdrop(w, h, 0.5f);
-
-            float cx = w * 0.5f;
-            var net = game.Net;
-            Header(w, "D E I N   S P I E L   L A E U F T", "WARTERAUM");
-
-            // Spielcode: Den sagt man den Mitspielern. Sie finden das Spiel damit (oder in der Liste) in jedem Netzwerk.
-            UiKit.Tint(new Color(1f, 1f, 1f, 0.82f));
-            GUI.Label(new Rect(0f, 170f, w, 28f), "Spielcode - sag ihn deinen Mitspielern:", UiKit.BodyCenter);
-
-            string code = net.RoomCode;
-            var codeStyle = new GUIStyle(UiKit.Title) { fontSize = 70 };
-            UiKit.Shadowed(new Rect(0f, 190f, w, 84f), code != null ? RoomCodes.Pretty(code) : "...", codeStyle, UiKit.Gold);
-
-            UiKit.Tint(code != null ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.85f, 0.5f));
-            GUI.Label(new Rect(0f, 272f, w, 24f),
-                code != null
-                    ? "Dein Spiel steht auch in der Liste \"Spiel beitreten\" - es braucht keine Router-Einstellung."
-                    : "Verbindung zum Vermittlungsserver: " + net.RelayStatus, UiKit.Small);
-
-            // Direkter Weg im selben Netzwerk
-            var addresses = OnlineSession.LocalAddresses();
-            if (net.DirectJoinPossible && addresses.Count > 0)
-            {
-                UiKit.Tint(new Color(1f, 1f, 1f, 0.5f));
-                GUI.Label(new Rect(0f, 294f, w, 22f),
-                    "Im selben WLAN / Netzwerk geht auch die IP:  " + string.Join("  |  ", addresses), UiKit.Small);
-            }
-
-            // Mitspieler
-            float listWidth = 560f;
-            float lx = cx - listWidth * 0.5f;
-            float y = 330f;
-
-            var names = new List<string> { net.MyName + "  (du, Host)" };
-            foreach (var client in net.Clients) if (client.Greeted) names.Add(client.Name);
-
-            for (int i = 0; i < 4; i++)
-            {
-                var row = new Rect(lx, y + i * 38f, listWidth, 32f);
-                UiKit.Card(row);
-
-                if (i < names.Count)
-                {
-                    UiKit.Fill(new Rect(row.x + 12f, row.y + 5f, 7f, 22f), WarehouseColors.PlayerColors[i]);
-                    UiKit.Tint(Color.white);
-                    GUI.Label(new Rect(row.x + 30f, row.y, row.width - 40f, row.height), names[i], UiKit.Heading);
-                }
-                else
-                {
-                    UiKit.Tint(new Color(1f, 1f, 1f, 0.35f));
-                    GUI.Label(new Rect(row.x + 30f, row.y, row.width - 40f, row.height),
-                        i - names.Count < game.SelectedBots ? "Computergegner" : "wartet auf Mitspieler ...", UiKit.Heading);
-                }
-            }
-
-            // Einstellungen und Knoepfe
-            const float bw = 560f, bh = 48f, gap = 10f;
-            float top = y + 4 * 38f + 12f;
-            float x = cx - bw * 0.5f;
-            int clickedItem = -1;
-            int adjustBots = 0, adjustTime = 0;
-
-            DrawSelectorRow(Mode.HostRoom, new Rect(x, top, bw, bh), 0, "Computergegner",
-                game.SelectedBots == 0 ? "keine" : game.SelectedBots.ToString(), ref adjustBots, ref clickedItem);
-            DrawSelectorRow(Mode.HostRoom, new Rect(x, top + (bh + gap), bw, bh), 1, "Rundenzeit",
-                Mathf.RoundToInt(game.DurationSeconds / 60f) + " Minuten", ref adjustTime, ref clickedItem);
-
-            var start = new Rect(x, top + 2 * (bh + gap), bw, bh);
-            if (UiKit.DrawButton(start, "Runde starten", HoverSelect(Mode.HostRoom, start, 2))) clickedItem = 2;
-
-            var end = new Rect(x, top + 3 * (bh + gap), bw, bh);
-            if (UiKit.DrawButton(end, "Spiel beenden", HoverSelect(Mode.HostRoom, end, 3))) clickedItem = 3;
-
-            if (adjustBots != 0) game.ChangeBots(adjustBots);
-            if (adjustTime != 0) game.ChangeDuration(adjustTime);
-            if (clickedItem >= 2)
-            {
-                _selected = clickedItem;
-                Activate(game, Mode.HostRoom, clickedItem);
-                return;
-            }
-
-            UiKit.Tint(new Color(1f, 1f, 1f, 0.5f));
-            GUI.Label(new Rect(0f, h - 44f, w, 26f),
-                "Mitspieler: Hauptmenü, Mehrspieler, Online spielen, Spiel beitreten - dann dein Spiel anklicken oder den Code eintippen.", UiKit.Small);
-        }
-
-        private void DrawClientRoom(WarehouseGame game)
-        {
-            PushMenuMatrix(out float w, out float h);
-            Backdrop(w, h, 0.5f);
-
-            float cx = w * 0.5f;
-            var net = game.Net;
-
-            Header(w, "O N L I N E", net.Phase == NetPhase.Connecting ? "VERBINDE ..." : "WARTERAUM");
-
-            if (net.Phase == NetPhase.Connecting)
-            {
-                UiKit.Tint(new Color(1f, 1f, 1f, 0.82f));
-                GUI.Label(new Rect(0f, 190f, w, 30f), "Verbinde mit " + net.HostAddress + " ...", UiKit.BodyCenter);
-            }
-            else
-            {
-                UiKit.Tint(new Color(0.6f, 1f, 0.6f));
-                GUI.Label(new Rect(0f, 184f, w, 30f), "Verbunden! Der Host startet die Runde.", UiKit.BodyCenter);
-
-                float listWidth = 560f;
-                float lx = cx - listWidth * 0.5f;
-                var names = net.LobbyView.Names;
-
-                for (int i = 0; i < 4; i++)
-                {
-                    var row = new Rect(lx, 240f + i * 40f, listWidth, 34f);
-                    UiKit.Card(row);
-
-                    if (i < names.Count)
-                    {
-                        UiKit.Fill(new Rect(row.x + 12f, row.y + 6f, 7f, 22f), WarehouseColors.PlayerColors[i]);
-                        UiKit.Tint(Color.white);
-                        string suffix = i == 0 ? "  (Host)" : (i == net.MyId ? "  (du)" : "");
-                        GUI.Label(new Rect(row.x + 30f, row.y, row.width - 40f, row.height), names[i] + suffix, UiKit.Heading);
-                    }
-                    else
-                    {
-                        UiKit.Tint(new Color(1f, 1f, 1f, 0.35f));
-                        GUI.Label(new Rect(row.x + 30f, row.y, row.width - 40f, row.height),
-                            i - names.Count < net.LobbyView.Bots ? "Computergegner" : "frei", UiKit.Heading);
-                    }
-                }
-
-                UiKit.Tint(new Color(1f, 1f, 1f, 0.75f));
-                GUI.Label(new Rect(0f, 410f, w, 28f),
-                    "Rundenzeit: " + Mathf.RoundToInt(net.LobbyView.Duration / 60f) + " Minuten", UiKit.BodyCenter);
-            }
-
-            var leave = new Rect(cx - 280f, 480f, 560f, 56f);
-            if (UiKit.DrawButton(leave, net.Phase == NetPhase.Connecting ? "Abbrechen" : "Verlassen", HoverSelect(Mode.ClientRoom, leave, 0)))
-            {
-                _selected = 0;
-                Activate(game, Mode.ClientRoom, 0);
-            }
         }
 
         // --- Runde ---
@@ -908,7 +1073,7 @@ namespace DeliveryChaos.Warehouse
             DrawTimer(game, humans);
 
             if (game.State == RoundState.Countdown) DrawCountdown(game);
-            if (game.State == RoundState.Finished && CurrentMode(game) != Mode.Finished) DrawTimeUp();
+            if (game.State == RoundState.Finished) DrawTimeUp();
         }
 
         private static Rect GuiRect(Rect viewport)
@@ -960,7 +1125,15 @@ namespace DeliveryChaos.Warehouse
             GUI.Label(new Rect(namePanel.x + 28f, namePanel.y + 6f, 190f, 30f), player.Name, UiKit.Heading);
             UiKit.Tint(Color.white);
             var points = new GUIStyle(UiKit.Big) { alignment = TextAnchor.MiddleLeft, fontSize = 30 };
-            GUI.Label(new Rect(namePanel.x + 28f, namePanel.y + 34f, 190f, 38f), "Pakete: " + player.Points, points);
+            GUI.Label(new Rect(namePanel.x + 28f, namePanel.y + 34f, 190f, 38f), "Punkte: " + player.Points, points);
+
+            // Serie: jede dritte Lieferung ohne Verlust gibt einen Bonuspunkt.
+            if (player.Streak >= 2)
+            {
+                var chip = new Rect(12f, 94f, 150f, 28f);
+                UiKit.Tint(Color.white);
+                GUI.Box(chip, "Serie x" + player.Streak, UiKit.Chip);
+            }
 
             // --- Was ich gerade trage ---
             var carryPanel = new Rect((lw - 340f) * 0.5f, 12f, 340f, 76f);
@@ -984,12 +1157,15 @@ namespace DeliveryChaos.Warehouse
             else
             {
                 UiKit.Tint(new Color(1f, 1f, 1f, 0.85f));
-                GUI.Label(carryPanel, "Hol dir ein Paket!", UiKit.BodyCenter);
+                GUI.Label(carryPanel, "Hol dir ein Paket in deiner Farbe!", UiKit.BodyCenter);
             }
 
-            // --- Pfeil zum Ziel ---
+            // --- Kleiner Kompass: Richtung und Entfernung zum Ziel (der grosse Pfeil liegt auf dem Boden) ---
             if (game.State == RoundState.Playing)
-                DrawArrow(player, r, s);
+                DrawCompass(game, player, new Rect(carryPanel.xMax + 10f, 12f, 92f, 76f));
+
+            // --- Punkte schweben nach oben ---
+            DrawPopups(game, player, r, s);
 
             // --- Meldung ---
             if (Time.unscaledTime < player.MessageUntil && !string.IsNullOrEmpty(player.Message))
@@ -1006,14 +1182,14 @@ namespace DeliveryChaos.Warehouse
             GUI.color = Color.white;
         }
 
-        /// <summary>Pfeil ueber dem eigenen Wagen: zeigt zur Station (mit Paket) oder zum naechsten Paket (ohne).</summary>
-        private static void DrawArrow(PlayerData player, Rect view, float s)
+        /// <summary>Kleiner Pfeil mit Entfernung: zeigt zur Station (mit Paket) oder zum naechsten eigenen Paket (ohne).</summary>
+        private static void DrawCompass(WarehouseGame game, PlayerData player, Rect panel)
         {
-            if (player.Camera == null) return;
+            UiKit.Card(panel);
+            if (player.Camera == null || player.Cart == null) return;
 
             Vector3 target;
             Color color;
-            string label;
 
             if (player.Carrying != null)
             {
@@ -1021,61 +1197,66 @@ namespace DeliveryChaos.Warehouse
                 if (station == null) return;
                 target = station.transform.position;
                 color = WarehouseColors.ForNumber(player.Carrying.Number);
-                label = "Station " + player.Carrying.Number;
             }
             else
             {
-                WarehousePackage nearest = null;
-                float best = float.MaxValue;
-                Vector3 from = player.Cart.transform.position;
-
-                foreach (var package in WarehousePackage.All)
-                {
-                    if (!package.IsFree) continue;
-
-                    // Ein Express-Paket zaehlt dreifach und lockt schon aus doppelter Entfernung.
-                    float d = (package.transform.position - from).sqrMagnitude * (package.IsExpress ? 0.25f : 1f);
-                    if (d < best) { best = d; nearest = package; }
-                }
-
+                WarehousePackage nearest = game.NearestOwnPackage(player);
                 if (nearest == null) return;
                 target = nearest.transform.position;
-                color = nearest.IsExpress ? WarehouseColors.Gold : WarehouseColors.ForNumber(nearest.Number);
-                label = nearest.IsExpress ? "EXPRESS-Paket" : "nächstes Paket";
+                color = nearest.IsExpress ? WarehouseColors.Gold : player.Color;
             }
 
             Vector3 toTarget = target - player.Cart.transform.position;
-            float distance = new Vector3(toTarget.x, 0f, toTarget.z).magnitude;
+            toTarget.y = 0f;
+            float distance = toTarget.magnitude;
 
             Vector3 forward = player.Camera.transform.forward;
             forward.y = 0f;
-            toTarget.y = 0f;
             if (forward.sqrMagnitude < 0.0001f || toTarget.sqrMagnitude < 0.0001f) return;
 
             float angle = Vector3.SignedAngle(forward, toTarget, Vector3.up);
-
-            // Der Pfeil schwebt ueber dem eigenen Wagen (nicht darauf), mit der Entfernung darueber.
-            Vector3 head = player.Camera.WorldToScreenPoint(player.Cart.transform.position + Vector3.up * 2.2f);
-            if (head.z <= 0f) return;
-
-            var center = new Vector2((head.x - view.x) / s, (Screen.height - head.y - view.y) / s - 44f);
-            center.x = Mathf.Clamp(center.x, 110f, view.width / s - 110f);
-            center.y = Mathf.Clamp(center.y, 215f, view.height / s - 60f);
+            var center = new Vector2(panel.center.x, panel.y + 30f);
 
             Matrix4x4 saved = GUI.matrix;
-
-            UiKit.Tint(new Color(0f, 0f, 0f, 0.5f));
-            GUIUtility.RotateAroundPivot(angle, center);
-            GUI.DrawTexture(new Rect(center.x - 34f, center.y - 34f, 68f, 68f), UiKit.Arrow);
+            GUI.matrix = RotatedAbout(saved, angle, center);
+            UiKit.Tint(new Color(0f, 0f, 0f, 0.55f));
+            GUI.DrawTexture(new Rect(center.x - 22f, center.y - 22f, 44f, 44f), UiKit.Arrow);
             UiKit.Tint(color);
-            GUI.DrawTexture(new Rect(center.x - 30f, center.y - 30f, 60f, 60f), UiKit.Arrow);
+            GUI.DrawTexture(new Rect(center.x - 19f, center.y - 19f, 38f, 38f), UiKit.Arrow);
             GUI.matrix = saved;
 
-            var panel = new Rect(center.x - 100f, center.y - 66f, 200f, 32f);
-            UiKit.Tint(new Color(0f, 0f, 0f, 0.55f));
-            GUI.DrawTexture(panel, Texture2D.whiteTexture);
             UiKit.Tint(Color.white);
-            GUI.Label(panel, label + "  " + Mathf.RoundToInt(distance) + " m", UiKit.Small);
+            GUI.Label(new Rect(panel.x, panel.y + 52f, panel.width, 22f), Mathf.RoundToInt(distance) + " m", UiKit.Small);
+        }
+
+        /// <summary>"+1" steigt nach einer Lieferung ueber dem Wagen auf und blendet aus.</summary>
+        private static void DrawPopups(WarehouseGame game, PlayerData player, Rect view, float s)
+        {
+            if (player.Camera == null || player.Cart == null) return;
+
+            foreach (var popup in game.Popups)
+            {
+                if (popup.Cart != player.Index) continue;
+
+                float age = Time.unscaledTime - popup.Start;
+                float t = Mathf.Clamp01(age / 1.5f);
+
+                Vector3 world = player.Cart.transform.position + Vector3.up * (1.9f + age * 1.3f);
+                Vector3 screen = player.Camera.WorldToScreenPoint(world);
+                if (screen.z <= 0f) continue;
+
+                float px = (screen.x - view.x) / s;
+                float py = (Screen.height - screen.y - view.y) / s;
+
+                // Kurz ueberschiessen, dann auf Normalgroesse.
+                float pop = 1f + Mathf.Sin(Mathf.Clamp01(age / 0.25f) * Mathf.PI) * 0.35f;
+                var style = new GUIStyle(UiKit.Big) { fontSize = Mathf.RoundToInt(46f * pop) };
+                float fade = 1f - Mathf.Clamp01((t - 0.55f) / 0.45f);
+
+                UiKit.Shadowed(new Rect(px - 110f, py - 34f, 220f, 68f), popup.Text, style, popup.Color, fade);
+            }
+
+            GUI.color = Color.white;
         }
 
         /// <summary>Kleine Punktetafel: allein unter der Zeit, zu mehreren unten in der Bildschirmmitte.</summary>
@@ -1084,7 +1265,7 @@ namespace DeliveryChaos.Warehouse
             GUI.matrix = Matrix4x4.identity;
 
             var ranking = game.Ranking();
-            const float rowHeight = 30f, width = 230f;
+            const float rowHeight = 30f, width = 240f;
             float height = 14f + ranking.Count * rowHeight;
 
             float x = humans == 1 ? Screen.width - width - 16f : (Screen.width - width) * 0.5f;
@@ -1104,7 +1285,7 @@ namespace DeliveryChaos.Warehouse
                 GUI.Label(new Rect(panel.x + 24f, ry, 24f, rowHeight), (i + 1) + ".", UiKit.Small);
                 UiKit.Tint(UiKit.Light(p.Color));
                 var name = new GUIStyle(UiKit.Small) { alignment = TextAnchor.MiddleLeft, fontSize = 16, fontStyle = FontStyle.Bold };
-                GUI.Label(new Rect(panel.x + 50f, ry, 120f, rowHeight), p.Name, name);
+                GUI.Label(new Rect(panel.x + 50f, ry, 130f, rowHeight), p.Name, name);
                 UiKit.Tint(Color.white);
                 var score = new GUIStyle(UiKit.Small) { alignment = TextAnchor.MiddleRight, fontSize = 18, fontStyle = FontStyle.Bold };
                 GUI.Label(new Rect(panel.xMax - 70f, ry, 56f, rowHeight), p.Points.ToString(), score);
@@ -1125,17 +1306,17 @@ namespace DeliveryChaos.Warehouse
             UiKit.Fill(new Rect(0f, 0f, lw, r.height / s), new Color(0.04f, 0.05f, 0.08f, 1f));
 
             UiKit.Tint(UiKit.Accent);
-            GUI.Label(new Rect(0f, 28f, lw, 40f), "ZWISCHENSTAND", UiKit.Big);
+            GUI.Label(new Rect(0f, 20f, lw, 40f), "ZWISCHENSTAND", UiKit.Big);
 
             var ranking = game.Ranking();
             for (int i = 0; i < ranking.Count; i++)
             {
                 var p = ranking[i];
-                float y = 90f + i * 52f;
-                var row = new Rect(lw * 0.5f - 230f, y, 460f, 46f);
+                float y = 70f + i * 50f;
+                var row = new Rect(lw * 0.5f - 230f, y, 460f, 44f);
 
                 UiKit.Card(row);
-                UiKit.Fill(new Rect(row.x + 12f, row.y + 9f, 7f, 28f), p.Color);
+                UiKit.Fill(new Rect(row.x + 12f, row.y + 8f, 7f, 28f), p.Color);
                 UiKit.Tint(Color.white);
                 GUI.Label(new Rect(row.x + 30f, row.y, 60f, row.height), (i + 1) + ".", UiKit.Heading);
                 UiKit.Tint(UiKit.Light(p.Color));
@@ -1200,83 +1381,100 @@ namespace DeliveryChaos.Warehouse
             GUI.color = Color.white;
         }
 
-        // --- Ranking ---
+        // --- Siegerpodest ---
 
-        private void DrawRanking(WarehouseGame game)
+        private void DrawPodium(WarehouseGame game)
         {
             PushMenuMatrix(out float w, out float h);
-            Backdrop(w, h, 0.72f);
-
+            float scale = MenuScale();
             float cx = w * 0.5f;
             var ranking = game.Ranking();
+            bool podium = game.PodiumActive;
 
-            UiKit.Shadowed(new Rect(0f, 40f, w, 40f), "R U N D E   V O R B E I", UiKit.Big, UiKit.Accent);
-            UiKit.Shadowed(new Rect(0f, 78f, w, 110f), "RANGLISTE", UiKit.Title, Color.white);
+            // Mit Podest: nur ein leichter Rand, die 3D-Szene bleibt zu sehen.
+            Backdrop(w, h, podium ? 0.0f : 0.72f);
 
-            if (ranking.Count > 0)
+            var winner = ranking.Count > 0 ? ranking[0] : null;
+            bool tie = winner != null && ranking.Count > 1 && ranking[1].Points == winner.Points
+                       && Mathf.Approximately(ranking[1].LastDeliveryTime, winner.LastDeliveryTime);
+            bool someoneWon = winner != null && winner.Points > 0 && !tie;
+
+            if (podium && someoneWon) DrawConfetti(w, h);
+
+            UiKit.Shadowed(new Rect(0f, 16f, w, 36f), "R U N D E   V O R B E I", UiKit.Big, UiKit.Accent);
+
+            string headline = winner == null || winner.Points == 0
+                ? "Niemand hat geliefert."
+                : tie ? "Unentschieden!" : winner.Name + " gewinnt!";
+            var headlineStyle = new GUIStyle(UiKit.Title) { fontSize = 64 };
+            Color headlineColor = someoneWon ? Color.Lerp(winner.Color, Color.white, 0.55f) : Color.white;
+            UiKit.Shadowed(new Rect(0f, 42f, w, 90f), headline, headlineStyle, headlineColor);
+
+            // Namensschilder ueber den Wagen auf dem Podest.
+            if (podium)
             {
-                var winner = ranking[0];
-                bool tie = ranking.Count > 1 && ranking[1].Points == winner.Points
-                           && Mathf.Approximately(ranking[1].LastDeliveryTime, winner.LastDeliveryTime);
+                foreach (var p in ranking)
+                {
+                    if (!game.PodiumScreenPoint(p, out Vector2 screen)) continue;
 
-                string headline = winner.Points == 0
-                    ? "Niemand hat ein Paket geliefert."
-                    : tie ? "Unentschieden!" : winner.Name + " gewinnt!";
+                    float vx = screen.x / scale;
+                    float vy = screen.y / scale;
+                    bool first = p.PodiumRank == 0 && someoneWon;
+                    var tag = new Rect(vx - 105f, vy - 58f, 210f, 58f);
 
-                UiKit.Tint(winner.Points == 0 ? Color.white : UiKit.Light(winner.Color));
-                GUI.Label(new Rect(0f, 194f, w, 36f), headline, UiKit.Big);
+                    UiKit.Card(tag);
+                    UiKit.Fill(new Rect(tag.x, tag.y + 6f, 6f, tag.height - 12f), p.Color);
+                    if (first) UiKit.Fill(new Rect(tag.x, tag.y - 3f, tag.width, 3f), UiKit.Gold);
+
+                    UiKit.Tint(first ? UiKit.Gold : new Color(1f, 1f, 1f, 0.85f));
+                    GUI.Label(new Rect(tag.x + 14f, tag.y + 2f, 40f, 34f), (p.PodiumRank + 1) + ".", UiKit.Heading);
+                    UiKit.Tint(UiKit.Light(p.Color));
+                    GUI.Label(new Rect(tag.x + 48f, tag.y + 2f, tag.width - 52f, 34f), p.Name, UiKit.Heading);
+                    UiKit.Tint(Color.white);
+                    GUI.Label(new Rect(tag.x + 14f, tag.y + 32f, tag.width - 20f, 22f),
+                        p.Points + (p.Points == 1 ? " Punkt" : " Punkte") + "   |   " + p.Delivered + " geliefert", _tagStyle);
+                }
+            }
+            else
+            {
+                // Ohne Podest: einfache Rangliste in der Mitte.
+                float rowWidth = 640f;
+                for (int i = 0; i < ranking.Count; i++)
+                {
+                    var p = ranking[i];
+                    var row = new Rect(cx - rowWidth * 0.5f, 190f + i * 72f, rowWidth, 62f);
+
+                    UiKit.Card(row);
+                    UiKit.Fill(new Rect(row.x + 14f, row.y + 12f, 8f, 38f), p.Color);
+                    UiKit.Tint(UiKit.Gold);
+                    GUI.Label(new Rect(row.x + 36f, row.y, 70f, row.height), (i + 1) + ".", new GUIStyle(UiKit.Big) { fontSize = 40 });
+                    UiKit.Tint(UiKit.Light(p.Color));
+                    GUI.Label(new Rect(row.x + 120f, row.y, 250f, row.height), p.Name, UiKit.Heading);
+                    UiKit.Tint(Color.white);
+                    GUI.Label(new Rect(row.xMax - 200f, row.y, 190f, row.height),
+                        p.Points + (p.Points == 1 ? " Punkt" : " Punkte"), UiKit.Body);
+                }
             }
 
-            Color[] medals =
-            {
-                UiKit.Gold,
-                new Color(0.80f, 0.83f, 0.88f),
-                new Color(0.80f, 0.52f, 0.30f),
-                new Color(0.55f, 0.58f, 0.65f)
-            };
-
-            float rowWidth = 640f;
-            for (int i = 0; i < ranking.Count; i++)
-            {
-                var p = ranking[i];
-                var row = new Rect(cx - rowWidth * 0.5f, 250f + i * 72f, rowWidth, 62f);
-
-                UiKit.Card(row);
-                UiKit.Fill(new Rect(row.x + 14f, row.y + 12f, 8f, 38f), p.Color);
-
-                var place = new GUIStyle(UiKit.Big) { fontSize = 40 };
-                UiKit.Tint(medals[Mathf.Min(i, medals.Length - 1)]);
-                GUI.Label(new Rect(row.x + 36f, row.y, 70f, row.height), (i + 1) + ".", place);
-
-                UiKit.Tint(UiKit.Light(p.Color));
-                GUI.Label(new Rect(row.x + 120f, row.y, 250f, row.height), p.Name, UiKit.Heading);
-
-                UiKit.Tint(Color.white);
-                var count = new GUIStyle(UiKit.Big) { alignment = TextAnchor.MiddleRight, fontSize = 38 };
-                GUI.Label(new Rect(row.xMax - 280f, row.y, 70f, row.height), p.Points.ToString(), count);
-                UiKit.Tint(new Color(1f, 1f, 1f, 0.7f));
-                GUI.Label(new Rect(row.xMax - 200f, row.y, 190f, row.height),
-                    p.Points == 1 ? "Paket" : "Pakete", UiKit.Body);
-            }
-
-            float top = 250f + ranking.Count * 72f + 22f;
+            // Knoepfe nebeneinander unten.
             string[] labels = IsClient(game)
                 ? new[] { "Verlassen" }
                 : new[] { "Nochmal", game.Role == NetRole.Host ? "Zum Warteraum" : "Zur Lobby", "Hauptmenü" };
 
-            const float bw = 460f, bh = 56f, gap = 14f;
+            const float bw = 290f, bh = 56f, gap = 16f;
+            float totalWidth = labels.Length * bw + (labels.Length - 1) * gap;
+            float by = h - bh - 36f;
             int clicked = -1;
 
             if (IsClient(game))
             {
-                UiKit.Tint(new Color(1f, 1f, 1f, 0.7f));
-                GUI.Label(new Rect(0f, top - 8f, w, 26f), "Der Host startet die nächste Runde.", UiKit.Small);
-                top += 24f;
+                UiKit.Tint(new Color(1f, 1f, 1f, 0.8f));
+                GUI.Label(new Rect(0f, by - 34f, w, 26f), "Der Host startet die nächste Runde.", UiKit.Small);
             }
 
             for (int i = 0; i < labels.Length; i++)
             {
-                var rect = new Rect(cx - bw * 0.5f, top + i * (bh + gap), bw, bh);
+                var rect = new Rect(cx - totalWidth * 0.5f + i * (bw + gap), by, bw, bh);
                 if (UiKit.DrawButton(rect, labels[i], HoverSelect(Mode.Finished, rect, i))) clicked = i;
             }
 
@@ -1285,6 +1483,50 @@ namespace DeliveryChaos.Warehouse
                 _selected = clicked;
                 Activate(game, Mode.Finished, clicked);
             }
+        }
+
+        /// <summary>Konfetti regnet bunt vom Himmel (rein rechnerisch, ohne Partikelsystem).</summary>
+        private static void DrawConfetti(float w, float h)
+        {
+            Matrix4x4 saved = GUI.matrix;
+            float t = Time.unscaledTime;
+
+            for (int i = 0; i < 110; i++)
+            {
+                float a = Hash(i * 1.37f), b = Hash(i * 7.11f + 3f), c = Hash(i * 2.93f + 9f);
+
+                float fall = (t * (0.10f + 0.14f * a) + b) % 1f;
+                float x = a * w + Mathf.Sin(t * (1.1f + c) + i) * 26f;
+                float y = fall * (h + 40f) - 20f;
+                float angle = t * (60f + 240f * c) + i * 37f;
+
+                Color color = WarehouseColors.PlayerColors[i % WarehouseColors.PlayerColorCount];
+                if (i % 5 == 0) color = UiKit.Gold;
+
+                GUI.matrix = RotatedAbout(saved, angle, new Vector2(x, y));
+                UiKit.Fill(new Rect(x - 5f, y - 8f, 10f, 16f), color);
+            }
+
+            GUI.matrix = saved;
+            GUI.color = Color.white;
+        }
+
+        /// <summary>
+        /// Drehung um einen Punkt in den Koordinaten der aktuellen Oberflaeche (vor der Skalierung).
+        /// GUIUtility.RotateAroundPivot erwartet den Punkt dagegen in Bildschirmkoordinaten und verrutscht,
+        /// sobald GUI.matrix skaliert ist.
+        /// </summary>
+        private static Matrix4x4 RotatedAbout(Matrix4x4 baseMatrix, float angle, Vector2 pivot)
+        {
+            return baseMatrix
+                   * Matrix4x4.TRS(pivot, Quaternion.Euler(0f, 0f, angle), Vector3.one)
+                   * Matrix4x4.TRS(-pivot, Quaternion.identity, Vector3.one);
+        }
+
+        private static float Hash(float x)
+        {
+            float s = Mathf.Sin(x * 12.9898f) * 43758.5453f;
+            return s - Mathf.Floor(s);
         }
 
         // --- Pause ---

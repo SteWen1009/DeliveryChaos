@@ -144,7 +144,8 @@ namespace DeliveryChaos.Warehouse
 
             foreach (var package in WarehousePackage.All)
             {
-                if (!package.IsFree) continue;
+                // Jeder hat seine eigenen Pakete: fremde fasst der Bot nicht an.
+                if (!package.IsFree || package.Owner != _data.Index) continue;
 
                 // Express-Pakete sind bis zu doppelt so weit weg noch interessant.
                 float score = (package.transform.position - from).sqrMagnitude * (package.IsExpress ? 0.25f : 1f);

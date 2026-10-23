@@ -22,13 +22,25 @@ namespace DeliveryChaos.Warehouse
         /// <summary>Express-Pakete: goldener Aufkleber, zaehlen dreifach.</summary>
         public static readonly Color Gold = new Color(1f, 0.80f, 0.16f);
 
+        /// <summary>Die acht waehlbaren Spielerfarben (Figur, Fahne, Pakete, Anzeigen). Jede nur einmal pro Runde.</summary>
         public static readonly Color[] PlayerColors =
         {
-            new Color(0.35f, 0.70f, 1.00f), // Spieler 1 hellblau
-            new Color(1.00f, 0.45f, 0.35f), // Spieler 2 rot
-            new Color(0.45f, 0.90f, 0.45f), // Spieler 3 gruen
-            new Color(1.00f, 0.85f, 0.30f), // Spieler 4 gelb
+            new Color(0.40f, 0.62f, 1.00f), // 0 Blau
+            new Color(0.95f, 0.27f, 0.25f), // 1 Rot
+            new Color(1.00f, 0.80f, 0.20f), // 2 Gelb
+            new Color(0.30f, 0.80f, 0.42f), // 3 Gruen
+            new Color(1.00f, 0.52f, 0.12f), // 4 Orange
+            new Color(0.60f, 0.40f, 0.24f), // 5 Braun
+            new Color(0.63f, 0.42f, 0.92f), // 6 Lila
+            new Color(0.95f, 0.46f, 0.78f), // 7 Pink
         };
+
+        public static readonly string[] PlayerColorNames =
+        {
+            "Blau", "Rot", "Gelb", "Gruen", "Orange", "Braun", "Lila", "Pink"
+        };
+
+        public const int PlayerColorCount = 8;
 
         public static Color ForNumber(int number)
         {
@@ -85,6 +97,60 @@ namespace DeliveryChaos.Warehouse
             }
 
             DrawDigit(pixels, size, digit, 4, Color.white, new Color(0.08f, 0.08f, 0.10f), 1);
+            return Finish(pixels, size);
+        }
+
+        /// <summary>Richtungspfeil fuer den Boden: schmaler Pfeil mit weichem Rand (weiss, wird eingefaerbt). Spitze oben.</summary>
+        public static Texture2D CreateArrowTexture()
+        {
+            const int size = 128;
+            var pixels = new Color[size * size];
+            var alphas = new float[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float fx = (x + 0.5f - size * 0.5f) / (size * 0.5f);   // -1 .. 1
+                    float fy = (y + 0.5f) / size;                          // 0 .. 1 (oben = 1)
+
+                    // Spitze oben (fy 0.45 .. 0.98), Schaft unten (fy 0.04 .. 0.5)
+                    float head = fy > 0.40f ? Mathf.Clamp01(((0.98f - fy) / 0.58f) * 0.95f - Mathf.Abs(fx) + 0.05f) : 0f;
+                    float shaft = fy > 0.04f && fy < 0.52f ? Mathf.Clamp01(0.22f - Mathf.Abs(fx)) * 6f : 0f;
+
+                    float a = Mathf.Max(Mathf.Clamp01(head * 8f), Mathf.Clamp01(shaft));
+
+                    // Kante weich auslaufen lassen
+                    a *= Mathf.Clamp01((1f - Mathf.Abs(fx)) * 3f);
+                    alphas[y * size + x] = a;
+                }
+            }
+
+            // Dunkler Rand um den Pfeil: so bleibt er auf jedem Boden lesbar (die Fuellfarbe kommt aus dem Einfaerben).
+            const int outline = 4;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float inner = alphas[y * size + x];
+                    float wide = inner;
+
+                    for (int dy = -outline; dy <= outline; dy++)
+                    {
+                        for (int dx = -outline; dx <= outline; dx++)
+                        {
+                            if (dx * dx + dy * dy > outline * outline) continue;
+                            int nx = x + dx, ny = y + dy;
+                            if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+                            wide = Mathf.Max(wide, alphas[ny * size + nx]);
+                        }
+                    }
+
+                    float shade = Mathf.Lerp(0.06f, 1f, inner);
+                    pixels[y * size + x] = new Color(shade, shade, shade, Mathf.Max(wide * 0.9f, inner));
+                }
+            }
+
             return Finish(pixels, size);
         }
 

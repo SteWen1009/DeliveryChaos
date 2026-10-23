@@ -8,7 +8,7 @@ Das Spiel hat **drei Welten**:
 |---|---|
 | **Stadt** (`CityTiles`) | Schieb den Wagen mit der Bombe durch die Stadt und liefere im hellblauen Kreis ab, bevor die Zündschnur durch ist. Jede Lieferung gibt eine neue, kürzere Schnur. |
 | **Testfeld** (`Playground`) | Das alte Fahrfeld mit Rampe – gleiches Spiel, aber ohne Lieferpunkte. |
-| **Lager** (`Warehouse`) | **Paket-Rush:** ein riesiges Lager, Pakete mit Zahlen, 8 Stationen. Hol ein Paket und bring es zur Station mit **derselben Zahl**. Wer in der Rundenzeit die meisten liefert, gewinnt. Mit Bots, Express-Paketen (zählen dreifach), Boost-Feldern und **Online-Mehrspieler**. |
+| **Lager** (`Warehouse`) | **Paket-Rush:** ein enges Hochregallager (10 m hohe Regale, schmale Gänge), 8 Stationen in der Mitte. **Jeder Spieler hat eigene Pakete** (Leuchtstrahl und Platte in seiner Farbe): Hol sie und bring sie zur Station mit **derselben Zahl**. Wer in der Rundenzeit die meisten Punkte holt, steht am Ende auf dem **Siegerpodest**. Bis zu **5 Spieler** (Menschen am selben PC, online, Computergegner), eigener Name und eigene Farbe, Express-Pakete (zählen dreifach), Serien-Bonus, Boost-Felder und **Online-Mehrspieler**. |
 
 ## Spielen ohne Unity (Windows)
 
@@ -41,13 +41,22 @@ Szenen neu erzeugen (nur nötig, wenn du am Code etwas änderst): Menü **Tools 
 | Pause | Esc | Back |
 | Musik an/aus · FPS anzeigen | M · F3 | |
 
+## Lager: Spielregeln
+
+- **Eigene Pakete:** Du kannst nur Pakete in deiner Farbe aufheben. Die der anderen bleiben liegen – jeder jagt andere Pakete.
+- **Richtung:** Ein Pfeil auf dem Boden vor dem Wagen zeigt zum nächsten Paket bzw. zur passenden Station, dazu ein kleiner Kompass mit Entfernung oben.
+- **Punkte:** normales Paket 1, **Express** (goldener Strahl, verschwindet nach einer Weile) 3, jede **dritte Lieferung in Folge** gibt einen Bonuspunkt. Wer ein Paket verliert (harter Aufprall), beginnt die Serie neu.
+- **Boost-Felder** schieben den Wagen an, der Wagen **legt sich in Kurven** in die Kurve.
+- Am Ende der Runde wechselt das Bild zum **Siegerpodest** mit Fanfare und Konfetti.
+- **Spielen an einem PC:** In der Lobby unter „Mitspieler am PC“ weitere Spieler hinzufügen (Tastatur WASD, Pfeiltasten, Controller – geteilter Bildschirm) und Computergegner dazunehmen.
+
 ## Online-Mehrspieler (Lager)
 
-Bis zu **4 Wagen** (Menschen und Bots gemischt). **Kein Router-Einstellen, keine IP nötig:**
+Bis zu **5 Teilnehmer** (Menschen und Computergegner gemischt). **Kein Router-Einstellen, keine IP nötig:**
 
 1. **Host:** Hauptmenü → **Mehrspieler** → **Online spielen** → **Spiel erstellen**. Im Warteraum steht ein **Spielcode** (z. B. `HK7-Q2D`).
 2. **Mitspieler:** Hauptmenü → Mehrspieler → Online spielen → **Spiel beitreten**. Dort erscheint das Spiel des Hosts in der **Liste offener Spiele** – anklicken. Oder den Spielcode eintippen.
-3. Der Host stellt Bots und Rundenzeit ein und startet die Runde.
+3. Im Warteraum sucht sich jeder seine **Farbe** aus (jede Farbe nur einmal). Der Host fügt Computergegner hinzu, stellt die Rundenzeit ein und drückt **Runde starten**, sobald alle da sind – eine Spielerzahl muss niemand einstellen.
 
 So funktioniert es: Ein kostenloser öffentlicher MQTT-Server (HiveMQ, ersatzweise EMQX oder Mosquitto) vermittelt die Nachrichten zwischen den Spielern. Jeder fährt seinen Wagen selbst, der Host entscheidet über Pakete und Punkte.
 Im selben WLAN geht zusätzlich der direkte Weg: im Warteraum steht die **IP-Adresse** des Hosts (Port 7777, TCP), die der Mitspieler statt des Codes eintippt – das hat die geringste Verzögerung.

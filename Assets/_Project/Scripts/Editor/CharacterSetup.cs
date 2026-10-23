@@ -59,6 +59,11 @@ namespace DeliveryChaos.EditorTools
             var clips = LoadClips(fbxPath);
 
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, cartRoot);
+
+            // Als normale Objekte in der Szene speichern, NICHT als Prefab-Instanz: Name, Groesse und Position
+            // waren sonst nur "Abweichungen" vom Modell, und beim Bauen mehrerer Wagen hintereinander (Lagerhalle)
+            // ging sie bei allen ausser einem verloren - die Figur stand dann unskaliert mitten im Korb.
+            PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             instance.name = "Player";
 
             ScaleToHeight(instance);

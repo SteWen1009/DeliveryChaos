@@ -210,6 +210,41 @@ namespace DeliveryChaos.Core
             return Create("Delivery(auto)", data);
         }
 
+        /// <summary>Kurze Siegerfanfare: aufsteigender Dreiklang, dann ein heller Schlussakkord.</summary>
+        public static AudioClip Fanfare()
+        {
+            float[] run = { 523.25f, 659.25f, 783.99f };
+            float[] chord = { 1046.5f, 783.99f, 659.25f };
+            int length = Mathf.RoundToInt(2.4f * SampleRate);
+            var data = new float[length];
+
+            // Die drei Anlauftoene: kurz und schmetternd.
+            for (int n = 0; n < run.Length; n++)
+                AddBrassNote(data, run[n], n * 0.15f, 7f);
+
+            // Der Schlussakkord klingt lange aus.
+            foreach (float hz in chord)
+                AddBrassNote(data, hz, run.Length * 0.15f, 1.5f);
+
+            Normalize(data, 0.7f);
+            return Create("Fanfare(auto)", data);
+        }
+
+        private static void AddBrassNote(float[] data, float hz, float startSeconds, float decay)
+        {
+            int start = Mathf.RoundToInt(startSeconds * SampleRate);
+
+            for (int i = start; i < data.Length; i++)
+            {
+                float t = (float)(i - start) / SampleRate;
+                float env = Mathf.Min(1f, t * 200f) * Mathf.Exp(-t * decay);
+                float tone = Mathf.Sin(Mathf.PI * 2f * hz * t)
+                             + 0.5f * Mathf.Sin(Mathf.PI * 4f * hz * t)
+                             + 0.25f * Mathf.Sin(Mathf.PI * 6f * hz * t);
+                data[i] += tone * env;
+            }
+        }
+
         /// <summary>Kurzes, trockenes Ticken.</summary>
         public static AudioClip Tick()
         {

@@ -57,6 +57,7 @@ namespace DeliveryChaos.Core
         private AudioClip _pickupClip;
         private AudioClip _wrongClip;
         private AudioClip _boostClip;
+        private AudioClip _fanfareClip;
         private static GameAudio _instance;
         private float _nextFind;
 
@@ -94,6 +95,7 @@ namespace DeliveryChaos.Core
             _pickupClip = Load("Pickup") ?? ProceduralSounds.Pickup();
             _wrongClip = Load("Wrong") ?? ProceduralSounds.Wrong();
             _boostClip = Load("Boost") ?? ProceduralSounds.Boost();
+            _fanfareClip = Load("Fanfare") ?? ProceduralSounds.Fanfare();
             _roll.clip = Load("CartRoll") ?? ProceduralSounds.Roll();
             // Das erzeugte Klappern klang nur nach Klimpern - ohne eigene Datei bleibt es still.
             _rattle.clip = Load("CartRattle");
@@ -210,6 +212,22 @@ namespace DeliveryChaos.Core
             if (_instance == null) return;
             _instance._effects.pitch = 1f;
             _instance._effects.PlayOneShot(_instance._boostClip, 0.7f * _instance._effectsVolume);
+        }
+
+        /// <summary>Siegerfanfare auf dem Podest (Lagerhalle).</summary>
+        public static void PlayFanfare()
+        {
+            if (_instance == null) return;
+            _instance._effects.pitch = 1f;
+            _instance._effects.PlayOneShot(_instance._fanfareClip, 0.85f * _instance._effectsVolume);
+        }
+
+        /// <summary>Tick fuer den Countdown (Lagerhalle); hoeher = naeher am Start.</summary>
+        public static void PlayTick(float pitch)
+        {
+            if (_instance == null) return;
+            _instance._effects.pitch = pitch;
+            _instance._effects.PlayOneShot(_instance._tickClip, 0.9f * _instance._effectsVolume);
         }
 
         public static void PlayWrong()

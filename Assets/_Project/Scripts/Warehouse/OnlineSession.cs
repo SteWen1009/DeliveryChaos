@@ -15,6 +15,7 @@ namespace DeliveryChaos.Warehouse
         public int Id;
         public NetLink Connection;
         public string Name = "Spieler";
+        public int Color;
         public bool Greeted;
     }
 
@@ -34,8 +35,8 @@ namespace DeliveryChaos.Warehouse
     public class OnlineSession : MonoBehaviour
     {
         public const int Port = 7777;
-        public const int Protocol = 1;
-        public const int MaxClients = 3;
+        public const int Protocol = 2;
+        public const int MaxClients = 4;
 
         private const float SnapshotInterval = 0.05f;
         private const float StateInterval = 0.033f;
@@ -48,6 +49,8 @@ namespace DeliveryChaos.Warehouse
         public string LastError { get; private set; }
         /// <summary>0 = Host, sonst die Nummer, die der Host diesem Mitspieler gegeben hat.</summary>
         public int MyId { get; private set; }
+        /// <summary>Die Farbe, die der Host diesem Mitspieler zugeteilt hat.</summary>
+        public int MyColor { get; private set; }
         public string MyName { get; set; } = "Spieler";
         public string HostAddress { get; private set; }
         public readonly List<RemoteClient> Clients = new List<RemoteClient>();
@@ -126,7 +129,8 @@ namespace DeliveryChaos.Warehouse
             {
                 HostAddress = RoomCodes.Pretty(code);
                 _relayLink = new RelayClientLink(broker, code);
-                _connectDeadline = Time.unscaledTime + 12f;
+                // Der oeffentliche Server antwortet manchmal nicht: Der Link versucht es bis zu dreimal.
+                _connectDeadline = Time.unscaledTime + 26f;
             }
             else
             {
@@ -197,10 +201,14 @@ namespace DeliveryChaos.Warehouse
         /// <summary>Text fuer den Eintrag in der Spieleliste: Version, Host, Spieler, Computergegner, Lobby oder Runde.</summary>
         private string RoomText()
         {
-            int humans = 1;
-            foreach (var client in Clients) if (client.Greeted) humans++;
+            int humans = 0, bots = 0;
+            foreach (var entry in _game.Entries)
+            {
+                if (entry.Kind == EntryKind.Bot) bots++;
+                else humans++;
+            }
 
-            return "v1|" + MyName + "|" + humans + "|" + _game.SelectedBots + "|" + (_game.State == RoundState.Lobby ? "L" : "R");
+            return "v1|" + MyName + "|" + humans + "|" + bots + "|" + (_game.State == RoundState.Lobby ? "L" : "R");
         }
 
         /// <summary>Die eigenen Adressen im lokalen Netz - die braucht man nur fuer den direkten Weg.</summary>
@@ -335,6 +343,7 @@ namespace DeliveryChaos.Warehouse
                     {
                         int version = reader.ReadInt32();
                         string name = Clean(reader.ReadString());
+                        int wantedColor = reader.ReadByte();
 
                         if (version != Protocol)
                         {
@@ -343,10 +352,24 @@ namespace DeliveryChaos.Warehouse
                             return;
                         }
 
-                        // Zweites Hello (z.B. wiederholt ueber den Server): nur bestaetigen.
-                        client.Name = name;
-                        client.Greeted = true;
-                        client.Connection.Send(NetIO.Build(Msg.Welcome, w => w.Write((byte)client.Id)));
+                        // Zweites Hello (z.B. wiederholt ueber den Server): nur nochmal bestaetigen.
+                        if (!client.Greeted)
+                        {
+                            int assigned = _game.OnClientJoined(client.Id, name, wantedColor);
+                            if (assigned < 0)
+                            {
+                                client.Connection.Send(NetIO.Build(Msg.Full, w => w.Write("Das Spiel ist voll (maximal 5 Spieler).")));
+                                client.Connection.Close();
+                                return;
+                            }
+
+                            client.Color = assigned;
+                            client.Name = name;
+                            client.Greeted = true;
+                        }
+
+                        int color = client.Color;
+                        client.Connection.Send(NetIO.Build(Msg.Welcome, w => { w.Write((byte)client.Id); w.Write((byte)color); }));
                         BroadcastLobby();
                         break;
                     }
@@ -361,6 +384,12 @@ namespace DeliveryChaos.Warehouse
                     case Msg.Impact:
                         if (!client.Greeted) return;
                         _game.OnRemoteImpact(client.Id, reader.ReadSingle());
+                        break;
+
+                    case Msg.Profile:
+                        if (!client.Greeted) return;
+                        _game.OnClientProfile(client.Id, reader.ReadByte());
+                        BroadcastLobby();
                         break;
 
                     case Msg.Bye:
@@ -386,17 +415,19 @@ namespace DeliveryChaos.Warehouse
         {
             if (Role != NetRole.Host) return;
 
-            var names = new List<string> { MyName };
-            foreach (var client in Clients) if (client.Greeted) names.Add(client.Name);
-
-            int bots = _game.SelectedBots;
+            var entries = _game.Entries;
             float duration = _game.DurationSeconds;
 
             SendToAll(NetIO.Build(Msg.Lobby, w =>
             {
-                w.Write((byte)names.Count);
-                foreach (var name in names) w.Write(name);
-                w.Write((byte)bots);
+                w.Write((byte)entries.Count);
+                foreach (var entry in entries)
+                {
+                    w.Write(entry.Name);
+                    w.Write((byte)entry.Color);
+                    w.Write((byte)(entry.Kind == EntryKind.Bot ? 2 : entry.Kind == EntryKind.Remote ? 1 : 0));
+                    w.Write((byte)entry.ClientId);
+                }
                 w.Write(duration);
             }));
         }
@@ -414,6 +445,7 @@ namespace DeliveryChaos.Warehouse
                     w.Write((byte)p.Cart);
                     w.Write(p.IsBot);
                     w.Write(p.Name);
+                    w.Write((byte)p.Color);
                     w.Write((byte)p.ClientId);
                 }
             }));
@@ -479,6 +511,7 @@ namespace DeliveryChaos.Warehouse
                     Id = package.NetId,
                     Number = package.Number,
                     Points = package.Points,
+                    Owner = package.Owner,
                     Free = package.IsFree,
                     Position = package.transform.position
                 });
@@ -609,7 +642,8 @@ namespace DeliveryChaos.Warehouse
             _helloSentAt = Time.unscaledTime;
 
             string name = MyName;
-            _server.Send(NetIO.Build(Msg.Hello, w => { w.Write(Protocol); w.Write(name); }));
+            int wantedColor = _game.MainColor;
+            _server.Send(NetIO.Build(Msg.Hello, w => { w.Write(Protocol); w.Write(name); w.Write((byte)wantedColor); }));
         }
 
         private void Fail(string message)
@@ -629,14 +663,24 @@ namespace DeliveryChaos.Warehouse
                 {
                     case Msg.Welcome:
                         MyId = reader.ReadByte();
+                        MyColor = reader.ReadByte();
+                        _game.OnWelcome(MyColor);
                         break;
 
                     case Msg.Lobby:
                     {
                         var info = new LobbyInfo();
                         int count = reader.ReadByte();
-                        for (int i = 0; i < count; i++) info.Names.Add(reader.ReadString());
-                        info.Bots = reader.ReadByte();
+                        for (int i = 0; i < count; i++)
+                        {
+                            info.Entries.Add(new LobbyEntryInfo
+                            {
+                                Name = reader.ReadString(),
+                                Color = reader.ReadByte(),
+                                Kind = reader.ReadByte(),
+                                ClientId = reader.ReadByte()
+                            });
+                        }
                         info.Duration = reader.ReadSingle();
                         LobbyView = info;
                         break;
@@ -653,6 +697,7 @@ namespace DeliveryChaos.Warehouse
                                 Cart = reader.ReadByte(),
                                 IsBot = reader.ReadBoolean(),
                                 Name = reader.ReadString(),
+                                Color = reader.ReadByte(),
                                 ClientId = reader.ReadByte()
                             });
                         }
@@ -714,6 +759,13 @@ namespace DeliveryChaos.Warehouse
                 w.Write(steer);
                 w.Write(grounded);
             }));
+        }
+
+        /// <summary>Mitspieler: eine andere Farbe wuenschen. Der Host prueft, ob sie noch frei ist.</summary>
+        public void RequestColor(int color)
+        {
+            if (Role != NetRole.Client || _server == null) return;
+            _server.Send(NetIO.Build(Msg.Profile, w => w.Write((byte)color)));
         }
 
         public void SendImpact(float strength)

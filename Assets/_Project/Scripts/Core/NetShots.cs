@@ -84,7 +84,11 @@ namespace DeliveryChaos.Core
             yield return new WaitForSecondsRealtime(2f);
             yield return Shot("n1_host_warteraum");
 
-            game.ChangeBots(-10);
+            string lobby = "";
+            foreach (var e in game.Entries) lobby += e.Name + "(" + e.Kind + ", Farbe " + e.Color + ") ";
+            Debug.Log("[NET] Host: Lobby = " + lobby);
+
+            while (game.CountOf(EntryKind.Bot) > 0) game.ChangeBots(-1);
             game.ChangeBots(1);
             game.BeginRound();
 
@@ -165,7 +169,12 @@ namespace DeliveryChaos.Core
             if (game.Net.Role != NetRole.Client) yield break;
 
             yield return new WaitForSecondsRealtime(1.2f);
-            Debug.Log("[NET] Mitspieler sieht in der Lobby: " + string.Join(", ", game.Net.LobbyView.Names));
+            Debug.Log("[NET] Mitspieler sieht in der Lobby: " + LobbyText(game));
+
+            // Farbe wechseln: der Host darf keine doppelte Farbe zulassen.
+            game.CycleOwnColorOnline(1);
+            yield return new WaitForSecondsRealtime(1.0f);
+            Debug.Log("[NET] Mitspieler nach Farbwechsel: " + LobbyText(game));
             yield return Shot("n1_client_warteraum");
 
             waited = 0f;
@@ -189,7 +198,7 @@ namespace DeliveryChaos.Core
             yield return Shot("n2_client_spiel");
 
             // Paket holen (der Host entscheidet, ob es aufgehoben wird).
-            WarehousePackage package = Nearest(me.Cart.transform.position);
+            WarehousePackage package = game.NearestOwnPackage(me);
             if (package != null)
             {
                 Teleport(me, package.transform.position + Vector3.up * 0.55f);
@@ -229,19 +238,12 @@ namespace DeliveryChaos.Core
             Debug.Log(text);
         }
 
-        private static WarehousePackage Nearest(Vector3 from)
+        private static string LobbyText(WarehouseGame game)
         {
-            WarehousePackage best = null;
-            float distance = float.MaxValue;
-
-            foreach (var package in WarehousePackage.All)
-            {
-                if (!package.IsFree) continue;
-                float d = (package.transform.position - from).sqrMagnitude;
-                if (d < distance) { distance = d; best = package; }
-            }
-
-            return best;
+            string text = "";
+            foreach (var e in game.Net.LobbyView.Entries)
+                text += e.Name + "(Art " + e.Kind + ", Farbe " + e.Color + ") ";
+            return text;
         }
 
         private static void Teleport(PlayerData player, Vector3 position)
