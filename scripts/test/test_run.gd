@@ -159,6 +159,18 @@ func _steer_to(cart: Cart, target: Vector3) -> void:
 func _physics_sheet(cart: Cart, game: DeliveryGame) -> void:
 	for pad in _arena.info["pads"]:
 		pad.queue_free()
+	# Boost-Test: aus 8 m/s einmal boosten, Spitzentempo messen
+	cart.teleport(Vector3(-42.0, 0.0, 27.0), 0.0)
+	await _phys(120)
+	cart.throttle = 0.6
+	await _phys(180)
+	var v_before := cart.forward_speed
+	cart.boost()
+	var v_peak := v_before
+	for i in 150:
+		await get_tree().physics_frame
+		v_peak = maxf(v_peak, cart.forward_speed)
+	print("[WH] boost: %.1f -> %.1f m/s (+%.1f)" % [v_before, v_peak, v_peak - v_before])
 	cart.teleport(Vector3(-42.0, 0.0, 27.0), 0.0)
 	await _phys(120)
 	cart.throttle = 1.0

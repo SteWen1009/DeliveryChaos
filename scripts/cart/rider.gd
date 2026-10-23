@@ -13,7 +13,7 @@ const ANKLE_Y := 0.085
 const UPPER_ARM := 0.30
 const FOREARM := 0.30
 const HIP_X := 0.095
-const SHOULDER_X := 0.19
+const SHOULDER_X := 0.185
 const SPINE_Y := 0.06  ## Wirbelsäulen-Drehpunkt über dem Becken
 const SHOULDER_Y := 0.455  ## Schulter über dem Drehpunkt
 const NECK_Y := 0.53
@@ -21,7 +21,7 @@ const HEAD_Y := 0.155
 
 signal footstep(strength: float)
 
-enum Role { JACKET, PANTS, SKIN, GLOVE, SHOE, SOLE, REFLECT, HAIR, EYE_W, IRIS, LIP, DARK, SCREEN, BROW }
+enum Role { JACKET, PANTS, SKIN, GLOVE, SHOE, SOLE, REFLECT, HAIR, EYE_W, IRIS, LIP, DARK, SCREEN, BROW, TRIM }
 
 static var _parts: Dictionary = {}
 
@@ -65,7 +65,7 @@ func _init() -> void:
 		Role.SKIN: mat_skin,
 		Role.GLOVE: Mats.fabric(Color(0.1, 0.1, 0.11), 0.55),
 		Role.SHOE: Mats.fabric(Color(0.07, 0.07, 0.08), 0.6),
-		Role.SOLE: Mats.std(Color(0.82, 0.83, 0.85), 0.55),
+		Role.SOLE: Mats.std(Color(0.3, 0.3, 0.32), 0.8),
 		Role.REFLECT: Mats.reflective(),
 		Role.HAIR: Mats.std(Color(0.1, 0.065, 0.045), 0.6),
 		Role.EYE_W: Mats.std(Color(0.93, 0.93, 0.92), 0.25),
@@ -74,6 +74,7 @@ func _init() -> void:
 		Role.DARK: Mats.plastic_dark(),
 		Role.SCREEN: Mats.glow(Color(0.55, 0.9, 1.0), 1.6),
 		Role.BROW: Mats.std(Color(0.09, 0.06, 0.045), 0.7),
+		Role.TRIM: Mats.fabric(Color(0.11, 0.115, 0.13), 0.88),
 	}
 	_idle_offset = randf() * 10.0
 	_build_rig()
@@ -134,6 +135,7 @@ func _build_rig() -> void:
 	neck = _joint(spine, "Neck", Vector3(0.0, NECK_Y, 0.0))
 	_mesh_on(neck, "neck")
 	head = _joint(neck, "Head", Vector3(0.0, HEAD_Y, 0.0))
+	head.scale = Vector3(1.08, 1.08, 1.08)
 	head_meshes.append(_mesh_on(head, "head"))
 	head_meshes.append(_mesh_on(head, "face_details"))
 	head_meshes.append(_mesh_on(head, "cap"))
@@ -330,21 +332,22 @@ static func _finish(d: Dictionary) -> Dictionary:
 
 
 static func _torso_rings() -> Array:
+	# schlanker V-Oberkörper: schmale Taille, volle Brust, abfallende Schultern
 	return [
 		Vector4(-0.1205, 0.001, 0.001, 0.0),
-		Vector4(-0.12, 0.172, 0.113, 0.0),
-		Vector4(-0.10, 0.176, 0.116, 0.0),
-		Vector4(-0.04, 0.162, 0.108, 0.0),
-		Vector4(0.06, 0.156, 0.103, 0.0),
-		Vector4(0.18, 0.170, 0.110, -0.004),
-		Vector4(0.30, 0.192, 0.121, -0.008),
-		Vector4(0.38, 0.205, 0.118, -0.004),
-		Vector4(0.45, 0.215, 0.108, 0.0),
-		Vector4(0.485, 0.190, 0.095, 0.0),
-		Vector4(0.515, 0.120, 0.080, 0.0),
-		Vector4(0.538, 0.070, 0.062, 0.0),
-		Vector4(0.548, 0.062, 0.058, 0.0),
-		Vector4(0.5485, 0.001, 0.001, 0.0),
+		Vector4(-0.12, 0.164, 0.108, 0.0),
+		Vector4(-0.10, 0.168, 0.111, 0.0),
+		Vector4(-0.04, 0.154, 0.103, 0.0),
+		Vector4(0.06, 0.147, 0.098, 0.0),
+		Vector4(0.18, 0.159, 0.106, -0.004),
+		Vector4(0.30, 0.18, 0.118, -0.010),
+		Vector4(0.38, 0.19, 0.115, -0.006),
+		Vector4(0.44, 0.194, 0.105, 0.0),
+		Vector4(0.475, 0.176, 0.094, 0.0),
+		Vector4(0.505, 0.122, 0.079, 0.0),
+		Vector4(0.53, 0.07, 0.062, 0.0),
+		Vector4(0.545, 0.062, 0.058, 0.0),
+		Vector4(0.5455, 0.001, 0.001, 0.0),
 	]
 
 
@@ -365,6 +368,24 @@ static func _skull_rings() -> Array:
 	]
 
 
+## Glied mit eigenem Radienverlauf (Muskelform): radii von oben (Gelenk) nach unten.
+static func _limb(length: float, radii: Array, flat: float = 0.93) -> Array:
+	var n := radii.size()
+	var rings: Array = []
+	var rb: float = radii[n - 1]
+	for k in 6:
+		var a := -PI * 0.5 + (PI * 0.5) * float(k) / 5.0
+		rings.append(Vector4(-length + rb * sin(a), rb * cos(a), rb * cos(a) * flat, 0.0))
+	for i in range(n - 2, 0, -1):
+		var r: float = radii[i]
+		rings.append(Vector4(-length * float(i) / float(n - 1), r, r * flat, 0.0))
+	var r0: float = radii[0]
+	for k in 6:
+		var a := (PI * 0.5) * float(k) / 5.0
+		rings.append(Vector4(r0 * sin(a), r0 * cos(a), r0 * cos(a) * flat, 0.0))
+	return rings
+
+
 static func _build_parts() -> void:
 	var R = Role
 	# --- Becken (Hose + Gürtel + Scanner) ---
@@ -372,104 +393,98 @@ static func _build_parts() -> void:
 	var pelvis_rings: Array = [
 		Vector4(-0.145, 0.001, 0.001, 0.0),
 		Vector4(-0.14, 0.07, 0.065, 0.0),
-		Vector4(-0.115, 0.14, 0.095, 0.0),
-		Vector4(-0.08, 0.164, 0.103, 0.0),
-		Vector4(-0.02, 0.166, 0.102, 0.0),
-		Vector4(0.04, 0.16, 0.098, 0.0),
+		Vector4(-0.115, 0.135, 0.092, 0.0),
+		Vector4(-0.08, 0.158, 0.101, 0.0),
+		Vector4(-0.02, 0.16, 0.1, 0.0),
+		Vector4(0.04, 0.154, 0.096, 0.0),
 		Vector4(0.065, 0.02, 0.02, 0.0),
 	]
-	_bld(d, R.PANTS).add_loft(pelvis_rings, Transform3D.IDENTITY, 22, 2.3)
-	var belt_rings: Array = MeshBuilder.band_rings(pelvis_rings, -0.07, -0.045, 0.004, 2)
-	_bld(d, R.DARK).add_loft(belt_rings, Transform3D.IDENTITY, 22, 2.3)
-	_bld(d, R.REFLECT).add_box(Vector3(0.0, -0.058, -0.106), Vector3(0.03, 0.022, 0.008))  # Schnalle
-	# Handscanner am Gürtel
-	_bld(d, R.DARK).add_box(Vector3(0.178, -0.085, -0.03), Vector3(0.028, 0.095, 0.052))
-	_bld(d, R.SCREEN).add_box(Vector3(0.1925, -0.072, -0.03), Vector3(0.0035, 0.042, 0.034))
+	_bld(d, R.PANTS).add_loft(pelvis_rings, Transform3D.IDENTITY, 32, 2.2)
+	_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(pelvis_rings, -0.07, -0.045, 0.004, 2), Transform3D.IDENTITY, 32, 2.2)
+	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.0, -0.058, -0.103), Vector3(0.018, 0.013, 0.005), Basis.IDENTITY, 12, 4)
+	_bld(d, R.DARK).add_ellipsoid(Vector3(0.172, -0.085, -0.03), Vector3(0.017, 0.05, 0.028), Basis.IDENTITY, 12, 5)
+	_bld(d, R.SCREEN).add_box(Vector3(0.188, -0.072, -0.03), Vector3(0.0035, 0.042, 0.034))
 	_parts["pelvis"] = _finish(d)
 
 	# --- Oberkörper: Jacke ---
 	d = {}
 	var torso := _torso_rings()
-	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 28, 2.5)
-	# Kragen (umgeklappter Pfad = Röhre mit Innenseite)
+	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.2)
+	# dunkler Saum und Schulterpasse (zweifarbige Arbeitsjacke)
+	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(torso, -0.12, -0.065, 0.003, 3), Transform3D.IDENTITY, 44, 2.2)
+	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(torso, 0.425, 0.5, 0.003, 4), Transform3D.IDENTITY, 44, 2.2)
 	var collar: Array = [
 		Vector4(0.50, 0.095, 0.085, 0.0),
-		Vector4(0.54, 0.084, 0.076, 0.004),
-		Vector4(0.563, 0.074, 0.068, 0.006),
-		Vector4(0.568, 0.068, 0.062, 0.006),
-		Vector4(0.558, 0.062, 0.057, 0.006),
-		Vector4(0.52, 0.060, 0.056, 0.002),
+		Vector4(0.54, 0.085, 0.077, 0.004),
+		Vector4(0.563, 0.076, 0.07, 0.006),
+		Vector4(0.568, 0.07, 0.064, 0.006),
+		Vector4(0.558, 0.064, 0.058, 0.006),
+		Vector4(0.52, 0.06, 0.056, 0.002),
 	]
-	_bld(d, R.JACKET).add_loft(collar, Transform3D.IDENTITY, 24, 2.0)
-	# Reflexstreifen
-	_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(torso, 0.085, 0.112, 0.0035, 2), Transform3D.IDENTITY, 28, 2.5)
-	_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(torso, 0.2, 0.227, 0.0035, 2), Transform3D.IDENTITY, 28, 2.5)
-	# Reißverschluss vorne
+	_bld(d, R.TRIM).add_loft(collar, Transform3D.IDENTITY, 32, 2.0)
+	_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(torso, 0.085, 0.108, 0.0035, 2), Transform3D.IDENTITY, 44, 2.2)
+	_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(torso, 0.2, 0.223, 0.0035, 2), Transform3D.IDENTITY, 44, 2.2)
 	var zip := PackedVector3Array()
-	for k in 14:
-		var y := lerpf(-0.11, 0.52, float(k) / 13.0)
+	for k in 16:
+		var y := lerpf(-0.11, 0.52, float(k) / 15.0)
 		var r := MeshBuilder.ring_at(torso, y)
 		zip.push_back(Vector3(0.0, y, r.w - r.z + 0.001))
 	_bld(d, R.DARK).add_polyline_tube(zip, 0.0045, 6)
-	# Brusttasche + Logo
-	_bld(d, R.DARK).add_box(Vector3(-0.085, 0.27, -0.1245), Vector3(0.085, 0.014, 0.006), Basis(Vector3.UP, 0.0))
-	_bld(d, R.REFLECT).add_box(Vector3(0.082, 0.3, -0.1225), Vector3(0.07, 0.034, 0.005))
-	# Schulterpolster
+	# Brusttasche (flach gewölbt) + Logo
+	_bld(d, R.TRIM).add_ellipsoid(Vector3(-0.082, 0.27, -0.121), Vector3(0.042, 0.016, 0.009), Basis.IDENTITY, 12, 4)
+	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.08, 0.3, -0.12), Vector3(0.034, 0.017, 0.005), Basis.IDENTITY, 12, 4)
+	# Seitentaschen
 	for s in [-1.0, 1.0]:
-		_bld(d, R.DARK).add_box(Vector3(s * 0.145, 0.482, 0.0), Vector3(0.1, 0.008, 0.07), Basis(Vector3(0, 0, 1), s * 0.22))
+		_bld(d, R.TRIM).add_ellipsoid(Vector3(s * 0.07, -0.02, -0.103), Vector3(0.045, 0.034, 0.009), Basis(Vector3(0, 0, 1), s * -0.15), 12, 4)
 	_parts["torso"] = _finish(d)
 
 	# --- Hals ---
 	d = {}
 	var neck_rings: Array = [
 		Vector4(-0.03, 0.001, 0.001, 0.0),
-		Vector4(-0.02, 0.05, 0.05, 0.0),
+		Vector4(-0.02, 0.052, 0.05, 0.0),
 		Vector4(0.06, 0.046, 0.048, 0.0),
 		Vector4(0.11, 0.045, 0.047, -0.004),
 		Vector4(0.112, 0.001, 0.001, -0.004),
 	]
-	_bld(d, R.SKIN).add_loft(neck_rings, Transform3D.IDENTITY, 16, 2.0)
+	_bld(d, R.SKIN).add_loft(neck_rings, Transform3D.IDENTITY, 24, 2.0)
 	_parts["neck"] = _finish(d)
 
 	# --- Kopf ---
 	d = {}
 	var skull := _skull_rings()
-	_bld(d, R.SKIN).add_loft(skull, Transform3D.IDENTITY, 30, 2.0)
+	_bld(d, R.SKIN).add_loft(skull, Transform3D.IDENTITY, 40, 2.0)
+	# Wangenknochen und Kinn plastischer
+	for s in [-1.0, 1.0]:
+		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.05, -0.03, -0.07), Vector3(0.026, 0.026, 0.02), Basis.IDENTITY, 12, 5)
+	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.1, -0.075), Vector3(0.025, 0.02, 0.022), Basis.IDENTITY, 12, 5)
 	_parts["head"] = _finish(d)
 
 	d = {}
 	for s in [-1.0, 1.0]:
-		# Augen
-		_bld(d, R.EYE_W).add_ellipsoid(Vector3(s * 0.032, 0.012, -0.0865), Vector3(0.0135, 0.0105, 0.0085), Basis.IDENTITY, 12, 5)
-		_bld(d, R.IRIS).add_ellipsoid(Vector3(s * 0.0325, 0.012, -0.0932), Vector3(0.0072, 0.0072, 0.0042), Basis.IDENTITY, 10, 4)
-		# Lidfalte als Haut-Wulst über dem Auge
-		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.032, 0.0215, -0.0855), Vector3(0.0155, 0.0055, 0.0085), Basis.IDENTITY, 10, 4)
-		# Augenbrauen
-		_bld(d, R.BROW).add_tube(Vector3(s * 0.014, 0.0365, -0.0955), Vector3(s * 0.052, 0.0395, -0.0745), 0.0042, 0.0034, 6, true)
-		# Ohren
-		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.0775, -0.006, 0.004), Vector3(0.0085, 0.026, 0.017), Basis.IDENTITY, 10, 5)
-		# Koteletten
-		_bld(d, R.HAIR).add_ellipsoid(Vector3(s * 0.0715, 0.012, -0.012), Vector3(0.008, 0.03, 0.02), Basis.IDENTITY, 8, 4)
-		# Nasenflügel
-		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.0105, -0.039, -0.0985), Vector3(0.0075, 0.0085, 0.0085), Basis.IDENTITY, 8, 4)
-	# Nase
-	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.02, -0.0985), Vector3(0.0085, 0.024, 0.0115), Basis(Vector3.RIGHT, 0.12), 10, 5)
-	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.037, -0.1055), Vector3(0.0105, 0.0095, 0.0095), Basis.IDENTITY, 10, 4)
-	# Mund
-	_bld(d, R.LIP).add_ellipsoid(Vector3(0.0, -0.0615, -0.0925), Vector3(0.0195, 0.0042, 0.0046), Basis.IDENTITY, 12, 4)
-	_bld(d, R.LIP).add_ellipsoid(Vector3(0.0, -0.0695, -0.0915), Vector3(0.0165, 0.0048, 0.0048), Basis.IDENTITY, 12, 4)
-	# Haar hinten
-	_bld(d, R.HAIR).add_ellipsoid(Vector3(0.0, 0.0, 0.032), Vector3(0.071, 0.07, 0.066), Basis.IDENTITY, 18, 7)
+		_bld(d, R.EYE_W).add_ellipsoid(Vector3(s * 0.032, 0.012, -0.0865), Vector3(0.0135, 0.0105, 0.0085), Basis.IDENTITY, 14, 6)
+		_bld(d, R.IRIS).add_ellipsoid(Vector3(s * 0.0325, 0.012, -0.0932), Vector3(0.0075, 0.0075, 0.0042), Basis.IDENTITY, 12, 5)
+		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.032, 0.0215, -0.0855), Vector3(0.0155, 0.0055, 0.0085), Basis.IDENTITY, 12, 4)
+		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.032, 0.0025, -0.0855), Vector3(0.0145, 0.0045, 0.0075), Basis.IDENTITY, 12, 4)
+		_bld(d, R.BROW).add_tube(Vector3(s * 0.014, 0.0365, -0.0955), Vector3(s * 0.052, 0.0395, -0.0745), 0.0044, 0.0034, 8, true)
+		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.0775, -0.006, 0.004), Vector3(0.0085, 0.026, 0.017), Basis.IDENTITY, 12, 6)
+		_bld(d, R.HAIR).add_ellipsoid(Vector3(s * 0.0715, 0.012, -0.012), Vector3(0.008, 0.03, 0.02), Basis.IDENTITY, 10, 5)
+		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.0105, -0.039, -0.0985), Vector3(0.0075, 0.0085, 0.0085), Basis.IDENTITY, 10, 5)
+	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.02, -0.0985), Vector3(0.0085, 0.024, 0.0115), Basis(Vector3.RIGHT, 0.12), 12, 6)
+	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.037, -0.1055), Vector3(0.0105, 0.0095, 0.0095), Basis.IDENTITY, 12, 5)
+	_bld(d, R.LIP).add_ellipsoid(Vector3(0.0, -0.0615, -0.0925), Vector3(0.0195, 0.0042, 0.0046), Basis.IDENTITY, 14, 5)
+	_bld(d, R.LIP).add_ellipsoid(Vector3(0.0, -0.0695, -0.0915), Vector3(0.0165, 0.0048, 0.0048), Basis.IDENTITY, 14, 5)
+	_bld(d, R.HAIR).add_ellipsoid(Vector3(0.0, 0.0, 0.032), Vector3(0.071, 0.07, 0.066), Basis.IDENTITY, 24, 9)
 	_parts["face_details"] = _finish(d)
 
-	# Mütze: Kuppel dicht über dem Schädel + Schirm
+	# Mütze
 	d = {}
-	var cap_rings: Array = MeshBuilder.band_rings(skull, 0.036, 0.117, 0.0065, 9)
+	var cap_rings: Array = MeshBuilder.band_rings(skull, 0.036, 0.117, 0.0065, 10)
 	cap_rings.append(Vector4(0.1255, 0.002, 0.002, 0.017))
-	_bld(d, R.JACKET).add_loft(cap_rings, Transform3D.IDENTITY, 30, 2.0)
-	_bld(d, R.JACKET).add_ellipsoid(Vector3(0.0, 0.036, -0.108), Vector3(0.064, 0.0045, 0.062), Basis(Vector3.RIGHT, -0.2), 18, 5)
-	_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(skull, 0.036, 0.046, 0.0085, 2), Transform3D.IDENTITY, 30, 2.0)
-	_bld(d, R.REFLECT).add_box(Vector3(0.0, 0.07, -0.0985), Vector3(0.038, 0.02, 0.004), Basis(Vector3.RIGHT, 0.12))
+	_bld(d, R.JACKET).add_loft(cap_rings, Transform3D.IDENTITY, 40, 2.0)
+	_bld(d, R.JACKET).add_ellipsoid(Vector3(0.0, 0.036, -0.108), Vector3(0.064, 0.0045, 0.062), Basis(Vector3.RIGHT, -0.2), 24, 6)
+	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(skull, 0.036, 0.046, 0.0085, 2), Transform3D.IDENTITY, 40, 2.0)
+	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.0, 0.07, -0.0985), Vector3(0.02, 0.011, 0.004), Basis(Vector3.RIGHT, 0.12), 12, 4)
 	_parts["cap"] = _finish(d)
 
 	# --- Arme ---
@@ -477,71 +492,73 @@ static func _build_parts() -> void:
 		var s: float = -1.0 if i == 0 else 1.0
 		var tag := "L" if i == 0 else "R"
 		d = {}
-		var up_rings := MeshBuilder.limb_rings(UPPER_ARM, 0.058, 0.05, 5)
-		_bld(d, R.JACKET).add_loft(up_rings, Transform3D.IDENTITY, 18)
-		_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(up_rings, -0.17, -0.145, 0.0035, 2), Transform3D.IDENTITY, 18)
+		var up_rings := _limb(UPPER_ARM, [0.056, 0.055, 0.05, 0.046, 0.043])
+		_bld(d, R.JACKET).add_loft(up_rings, Transform3D.IDENTITY, 28)
+		_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(up_rings, -0.185, -0.162, 0.0032, 2), Transform3D.IDENTITY, 28)
 		_parts["arm_upper_" + tag] = _finish(d)
 
 		d = {}
-		var lo_rings := MeshBuilder.limb_rings(FOREARM, 0.049, 0.041, 5)
-		_bld(d, R.JACKET).add_loft(lo_rings, Transform3D.IDENTITY, 18)
-		_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(lo_rings, -0.255, -0.215, 0.004, 2), Transform3D.IDENTITY, 18)
+		var lo_rings := _limb(FOREARM, [0.046, 0.05, 0.044, 0.038, 0.035])
+		_bld(d, R.TRIM).add_loft(lo_rings, Transform3D.IDENTITY, 28)
+		_bld(d, R.JACKET).add_loft(MeshBuilder.band_rings(lo_rings, -0.09, -0.02, 0.0035, 4), Transform3D.IDENTITY, 28)
+		_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(lo_rings, -0.262, -0.222, 0.0035, 2), Transform3D.IDENTITY, 28)
 		_parts["arm_lower_" + tag] = _finish(d)
 
-		# Handschuh: Faust um den Griff, Handgelenkstulpe, Fingerknöchel, Daumen
 		d = {}
-		_bld(d, R.GLOVE).add_ellipsoid(Vector3(0.0, -0.012, 0.0), Vector3(0.05, 0.047, 0.042), Basis.IDENTITY, 16, 7)
+		_bld(d, R.GLOVE).add_ellipsoid(Vector3(0.0, -0.012, 0.0), Vector3(0.049, 0.046, 0.04), Basis.IDENTITY, 22, 9)
 		var gauntlet: Array = [
-			Vector4(0.0, 0.043, 0.04, 0.0),
-			Vector4(0.06, 0.04, 0.037, 0.0),
-			Vector4(0.1, 0.044, 0.041, 0.0),
+			Vector4(0.0, 0.041, 0.038, 0.0),
+			Vector4(0.06, 0.037, 0.035, 0.0),
+			Vector4(0.1, 0.042, 0.039, 0.0),
 		]
-		_bld(d, R.GLOVE).add_loft(gauntlet, Transform3D.IDENTITY, 14)
+		_bld(d, R.GLOVE).add_loft(gauntlet, Transform3D.IDENTITY, 20)
 		for k in 4:
-			_bld(d, R.GLOVE).add_ellipsoid(Vector3(-0.036 + 0.024 * float(k), -0.042, -0.002), Vector3(0.0125, 0.0125, 0.0125), Basis.IDENTITY, 8, 4)
-		_bld(d, R.GLOVE).add_ellipsoid(Vector3(-s * 0.046, -0.002, 0.02), Vector3(0.014, 0.03, 0.014), Basis(Vector3(0, 0, 1), -s * 0.5), 8, 4)
-		_bld(d, R.DARK).add_ellipsoid(Vector3(0.0, 0.032, 0.0), Vector3(0.0495, 0.012, 0.0455), Basis.IDENTITY, 14, 4)
+			_bld(d, R.GLOVE).add_ellipsoid(Vector3(-0.036 + 0.024 * float(k), -0.042, -0.002), Vector3(0.0125, 0.0125, 0.0125), Basis.IDENTITY, 10, 5)
+		_bld(d, R.GLOVE).add_ellipsoid(Vector3(-s * 0.046, -0.002, 0.02), Vector3(0.014, 0.03, 0.014), Basis(Vector3(0, 0, 1), -s * 0.5), 10, 5)
+		_bld(d, R.DARK).add_ellipsoid(Vector3(0.0, 0.032, 0.0), Vector3(0.0485, 0.011, 0.0445), Basis.IDENTITY, 18, 4)
 		_parts["glove_" + tag] = _finish(d)
 
 		# --- Beine ---
 		d = {}
-		var th_rings := MeshBuilder.limb_rings(THIGH, 0.088, 0.060, 5)
-		_bld(d, R.PANTS).add_loft(th_rings, Transform3D.IDENTITY, 18)
-		_bld(d, R.PANTS).add_box(Vector3(s * 0.082, -0.2, -0.004), Vector3(0.026, 0.13, 0.095), Basis(Vector3(0, 0, 1), s * 0.04))
-		_bld(d, R.DARK).add_box(Vector3(s * 0.0955, -0.155, -0.004), Vector3(0.006, 0.014, 0.07))
+		var th_rings := _limb(THIGH, [0.095, 0.094, 0.084, 0.072, 0.064], 0.96)
+		_bld(d, R.PANTS).add_loft(th_rings, Transform3D.IDENTITY, 28)
+		_bld(d, R.PANTS).add_ellipsoid(Vector3(s * 0.082, -0.2, -0.002), Vector3(0.017, 0.066, 0.048), Basis(Vector3(0, 0, 1), s * 0.05), 14, 6)
+		_bld(d, R.DARK).add_ellipsoid(Vector3(s * 0.098, -0.15, -0.002), Vector3(0.004, 0.011, 0.034), Basis.IDENTITY, 8, 3)
 		_parts["leg_upper_" + tag] = _finish(d)
 
 		d = {}
-		var sn_rings := MeshBuilder.limb_rings(SHIN, 0.059, 0.043, 5)
-		_bld(d, R.PANTS).add_loft(sn_rings, Transform3D.IDENTITY, 18)
-		_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(sn_rings, -0.345, -0.32, 0.0035, 2), Transform3D.IDENTITY, 18)
+		var sn_rings := _limb(SHIN, [0.062, 0.062, 0.056, 0.052, 0.05], 0.96)
+		_bld(d, R.PANTS).add_loft(sn_rings, Transform3D.IDENTITY, 28)
+		_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(sn_rings, -0.345, -0.322, 0.0035, 2), Transform3D.IDENTITY, 28)
+		_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(sn_rings, -0.405, -0.37, 0.004, 3), Transform3D.IDENTITY, 28)
 		_parts["leg_lower_" + tag] = _finish(d)
 
-		# Schuh (Sohle + Oberteil), in Schuh-Raum entlang +Y modelliert und dann nach vorn (-Z) gekippt
+		# Schuh
 		d = {}
 		var rot := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO)
 		var upper_rings: Array = [
 			Vector4(-0.078, 0.002, 0.002, -0.02),
-			Vector4(-0.07, 0.033, 0.040, -0.016),
-			Vector4(-0.03, 0.038, 0.046, -0.014),
-			Vector4(0.04, 0.042, 0.038, -0.022),
-			Vector4(0.11, 0.044, 0.028, -0.032),
-			Vector4(0.17, 0.040, 0.021, -0.039),
-			Vector4(0.212, 0.027, 0.014, -0.046),
-			Vector4(0.228, 0.002, 0.003, -0.049),
+			Vector4(-0.074, 0.03, 0.034, -0.018),
+			Vector4(-0.055, 0.037, 0.043, -0.016),
+			Vector4(-0.02, 0.039, 0.046, -0.015),
+			Vector4(0.03, 0.043, 0.039, -0.021),
+			Vector4(0.09, 0.046, 0.03, -0.03),
+			Vector4(0.15, 0.043, 0.024, -0.036),
+			Vector4(0.195, 0.034, 0.018, -0.042),
+			Vector4(0.222, 0.018, 0.012, -0.047),
+			Vector4(0.23, 0.002, 0.003, -0.049),
 		]
-		_bld(d, R.SHOE).add_loft(upper_rings, rot, 20, 2.2)
+		_bld(d, R.SHOE).add_loft(upper_rings, rot, 28, 2.0)
 		var sole_rings: Array = [
 			Vector4(-0.082, 0.002, 0.002, -0.0725),
-			Vector4(-0.075, 0.036, 0.0125, -0.0725),
-			Vector4(0.0, 0.0455, 0.0125, -0.0725),
-			Vector4(0.12, 0.047, 0.0125, -0.0715),
-			Vector4(0.2, 0.037, 0.0125, -0.066),
-			Vector4(0.236, 0.016, 0.0115, -0.058),
-			Vector4(0.2385, 0.002, 0.002, -0.056),
+			Vector4(-0.077, 0.034, 0.02, -0.065),
+			Vector4(-0.02, 0.044, 0.02, -0.065),
+			Vector4(0.12, 0.048, 0.02, -0.064),
+			Vector4(0.2, 0.039, 0.02, -0.06),
+			Vector4(0.238, 0.018, 0.017, -0.054),
+			Vector4(0.2405, 0.002, 0.002, -0.052),
 		]
-		_bld(d, R.SOLE).add_loft(sole_rings, rot, 20, 2.6)
-		# Schnürung
+		_bld(d, R.SOLE).add_loft(sole_rings, rot, 28, 2.4)
 		var lace_y: Array[float] = [0.027, 0.0166, 0.0037, -0.0078]
 		for k in 4:
 			var dd := 0.045 * float(k)

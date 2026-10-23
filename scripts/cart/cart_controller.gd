@@ -38,7 +38,7 @@ var lat_grip: float = 15.0  ## 1/s: wie schnell Seitenrutschen weggedämpft wird
 var lat_max_accel: float = 13.5  ## m/s²: Haftgrenze, darüber rutscht der Wagen
 var yaw_accel: float = 16.0
 var lean_max: float = deg_to_rad(20.0)
-var boost_duration: float = 1.5
+var boost_duration: float = 0.9
 
 # Eingabe (vom Spieler, Bot oder Test gesetzt)
 var throttle: float = 0.0
@@ -156,7 +156,7 @@ func speed_ratio() -> float:
 
 
 ## Schub in Fahrtrichtung (Boost-Feld).
-func boost(strength: float = 9.0) -> void:
+func boost(strength: float = 3.5) -> void:
 	var fwd := get_forward()
 	fwd.y = 0.0
 	if fwd.length() < 0.01:
@@ -277,7 +277,7 @@ func _physics_process(dt: float) -> void:
 	_thr_smooth = move_toward(_thr_smooth, thr, dt * (3.2 if absf(thr) > absf(_thr_smooth) else 7.0))
 	boost_left = maxf(boost_left - dt, 0.0)
 	var boost_k := smoothstep(0.0, 1.0, boost_left / boost_duration)
-	var vmax_eff := max_speed * (1.0 + 0.45 * boost_k)
+	var vmax_eff := max_speed * (1.0 + 0.12 * boost_k)
 	var f_long := 0.0
 	is_braking = false
 	if thr > 0.05:

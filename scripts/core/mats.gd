@@ -57,19 +57,45 @@ static func plastic_color(c: Color) -> StandardMaterial3D:
 
 ## Stoff (Jacke, Mütze) in Spielerfarbe.
 static func fabric_color(c: Color) -> StandardMaterial3D:
-	var m := std(c, 0.82, 0.0)
+	var m := std(Color.from_hsv(c.h, c.s * 0.86, c.v * 0.8), 0.88, 0.0)
 	m.rim_enabled = true
-	m.rim = 0.35
-	m.rim_tint = 0.4
+	m.rim = 0.12
+	m.rim_tint = 0.5
+	_weave(m, 0.7)
 	return m
 
 
 static func fabric(c: Color, rough: float = 0.9) -> StandardMaterial3D:
 	var m := std(c, rough, 0.0)
 	m.rim_enabled = true
-	m.rim = 0.25
+	m.rim = 0.15
 	m.rim_tint = 0.5
+	_weave(m, 0.6)
 	return m
+
+
+## Feine Gewebestruktur und Knitter (Triplanar-Normalmap, braucht keine Tangenten).
+static func _weave(m: StandardMaterial3D, strength: float) -> void:
+	if not _cache.has("weave_tex"):
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_CELLULAR
+		n.frequency = 0.06
+		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		n.fractal_type = FastNoiseLite.FRACTAL_FBM
+		n.fractal_octaves = 3
+		var t := NoiseTexture2D.new()
+		t.noise = n
+		t.width = 256
+		t.height = 256
+		t.seamless = true
+		t.as_normal_map = true
+		t.bump_strength = 3.0
+		_cache["weave_tex"] = t
+	m.normal_enabled = true
+	m.normal_texture = _cache["weave_tex"]
+	m.normal_scale = strength
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(7.0, 7.0, 7.0)
 
 
 static func skin(c: Color = Color(0.82, 0.60, 0.47)) -> StandardMaterial3D:
