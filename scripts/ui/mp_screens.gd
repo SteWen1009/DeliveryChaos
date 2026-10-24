@@ -36,6 +36,8 @@ var _wait_label: Label
 var _code_label: Label
 var _mode_hint: Label
 var _count_label: Label
+var _copy_btn: Button
+var _copy_t: float = 0.0
 
 
 func _ready() -> void:
@@ -179,9 +181,12 @@ func _show_join() -> void:
 			_code_edit.caret_column = pos)
 	_code_edit.text_submitted.connect(func(_t: String) -> void: _join(_code_edit.text))
 	row.add_child(_code_edit)
-	var go := UiKit.button("VERBINDEN", UiKit.AUTO, 24, Vector2(260.0, 60.0))
+	var go := UiKit.button("VERBINDEN", UiKit.AUTO, 24, Vector2(220.0, 60.0))
 	go.pressed.connect(func(): _join(_code_edit.text))
 	row.add_child(go)
+	var paste := UiKit.button("EINFÜGEN", UiKit.AUTO, 20, Vector2(170.0, 60.0))
+	paste.pressed.connect(func(): _paste_code(go))
+	row.add_child(paste)
 	_status = UiKit.label("", 16, Color(1.0, 0.5, 0.45), false)
 	_page.add_child(_status)
 	# Bildschirmtastatur: der Code lässt sich auch nur mit dem Controller eintippen
@@ -293,6 +298,10 @@ func _show_lobby() -> void:
 	head.add_child(t)
 	_code_label = UiKit.label("", 40, UiKit.accent(), true, HORIZONTAL_ALIGNMENT_RIGHT)
 	head.add_child(_code_label)
+	head.add_theme_constant_override("separation", 18)
+	_copy_btn = UiKit.button("CODE KOPIEREN", UiKit.AUTO, 20, Vector2(230.0, 52.0))
+	_copy_btn.pressed.connect(_copy_code)
+	head.add_child(_copy_btn)
 	_page.add_child(_small("Gib deinen Freunden den Spielcode: Sie wählen „Spiel beitreten“ und tippen ihn ein (oder suchen dein Spiel in der Liste)."
 		if is_host else "Warte, bis der Host die Runde startet. Du kannst deine Farbe wählen."))
 
@@ -493,3 +502,47 @@ func _refresh_lobby() -> void:
 		_swatches[i].add_theme_stylebox_override("pressed", UiKit.box(col.darkened(0.2), 6, 3, Color.WHITE, 4.0))
 	if is_host:
 		_start_btn.text = "RUNDE STARTEN" if humans + bots >= 1 else "…"
+
+
+## Spielcode in die Zwischenablage kopieren (zum Einfügen in Discord & Co.).
+func _copy_code() -> void:
+	if Net.code == "":
+		return
+	DisplayServer.clipboard_set(Net.code)
+	Audio.ui_click()
+	_copy_btn.text = "KOPIERT!"
+	_copy_t = 1.8
+	var tw := create_tween()
+	tw.tween_interval(1.8)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(_copy_btn):
+			_copy_btn.text = "CODE KOPIEREN")
+
+
+## Code aus der Zwischenablage holen (z. B. aus Discord kopiert): erstes Wort aus 6 gültigen Zeichen,
+## dessen erster Buchstabe ein Server ist (H, E, M oder L).
+func _paste_code(go_button: Button) -> void:
+	Audio.ui_click()
+	var clip := DisplayServer.clipboard_get().to_upper()
+	var code := ""
+	var word := ""
+	for ch in clip + " ":
+		if (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9"):
+			word += ch
+			continue
+		if word.length() == 6 and "HEML".contains(word[0]):
+			var ok := true
+			for c in word:
+				if not Net.CODE_CHARS.contains(c):
+					ok = false
+			if ok and code == "":
+				code = word
+		word = ""
+	_code_edit.text = code
+	_code_edit.caret_column = code.length()
+	if code != "":
+		_status.text = ""
+		if go_button.is_inside_tree():
+			go_button.grab_focus()
+	else:
+		_status.text = "In der Zwischenablage ist kein Spielcode."

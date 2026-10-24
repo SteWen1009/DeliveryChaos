@@ -85,7 +85,22 @@ func _mp_ui() -> void:
 	Net.set_bots(2)
 	Net.set_mode(1)
 	await get_tree().create_timer(1.0).timeout
+	var old_clip := DisplayServer.clipboard_get()
+	mp._copy_code()
+	await get_tree().create_timer(0.3).timeout
+	print("[NET] Zwischenablage nach Kopieren: '", DisplayServer.clipboard_get(), "' | Code: '", Net.code, "' | Knopf: ", mp._copy_btn.text)
 	await _shot("mp_3_lobby")
+	# Einfügen auf der Beitreten-Seite: Text mit Zusatzwörtern
+	var code_before := Net.code
+	DisplayServer.clipboard_set("Komm ins Spiel, mein Code: %s  bis gleich!" % Net.code.to_lower())
+	Net.leave()
+	mp._show_join()
+	await get_tree().create_timer(0.5).timeout
+	var dummy := Button.new()
+	mp.add_child(dummy)
+	mp._paste_code(dummy)
+	print("[NET] Einfuegen ergibt: '", mp._code_edit.text, "' (Code war ", code_before, ")")
+	DisplayServer.clipboard_set(old_clip)
 	Net.leave()
 	get_tree().quit(0)
 
