@@ -41,6 +41,15 @@ static func detail_amount() -> float:
 	return [0.0, 1.7, 2.2, 2.8][q]
 
 
+## Karton-Material mit Foto-Textur (Helligkeit/Rauheit), Farbe kommt aus der Instanz.
+static func make_carton_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/cardboard.gdshader")
+	m.set_shader_parameter("tex_color", load("res://assets/textures/cardboard/color.jpg"))
+	m.set_shader_parameter("tex_rough", load("res://assets/textures/cardboard/rough.jpg"))
+	return m
+
+
 ## Erzeugt alle Rauschtexturen einer Stufe schon vorab (im Menü), damit die Runde ohne Wartezeit startet.
 static func warm_textures(q: int) -> void:
 	var saved := Settings.active_quality
@@ -132,6 +141,9 @@ static func _add_floor(root: Node3D, hx: float, hz: float, rows: Array, row_len:
 	sm.set_shader_parameter("noise_n2", noise_tex(0.11, 4, true, 41, 512, false, 5.0))
 	sm.set_shader_parameter("noise_c", noise_tex(0.02, 1, false, 53, 512, true))
 	sm.set_shader_parameter("detail", detail_amount())
+	sm.set_shader_parameter("tex_color", load("res://assets/textures/concrete/color.jpg"))
+	sm.set_shader_parameter("tex_normal", load("res://assets/textures/concrete/normal.jpg"))
+	sm.set_shader_parameter("tex_rough", load("res://assets/textures/concrete/rough.jpg"))
 
 	# Markierungen: gelbe Linien an den Regalgängen, weißer Fußweg an den Wänden
 	var rects := PackedVector4Array()
@@ -257,13 +269,10 @@ static func _add_racks(root: Node3D, rows: Array, row_len: float, colliders: boo
 		Color(0.64, 0.47, 0.31), Color(0.58, 0.42, 0.27), Color(0.70, 0.53, 0.35),
 		Color(0.52, 0.38, 0.25), Color(0.74, 0.60, 0.42)]
 
-	var post_mat := Mats.add_detail(Mats.std(Color(0.04, 0.17, 0.58), 0.45, 0.3), "scratch")
-	var beam_mat := Mats.add_detail(Mats.std(Color(0.95, 0.36, 0.04), 0.42, 0.3), "scratch")
-	var wood := Mats.add_detail(Mats.std(Color(0.5, 0.36, 0.21), 0.92, 0.0), "grain")
-	var carton_mat := ShaderMaterial.new()
-	carton_mat.shader = load("res://shaders/cardboard.gdshader")
-	carton_mat.set_shader_parameter("grain", noise_tex(0.05, 3, false, 5, 256))
-	carton_mat.set_shader_parameter("detail", detail_amount())
+	var post_mat := Mats.photo("metal", Color(0.12, 0.34, 1.0), 1.4, true, 0.25, 0.75, 0.7)
+	var beam_mat := Mats.photo("metal", Color(1.0, 0.52, 0.12), 1.4, true, 0.25, 0.7, 0.7)
+	var wood := Mats.photo("wood", Color(1.5, 1.38, 1.25), 1.0, false, 0.0, 1.0, 0.9)
+	var carton_mat := make_carton_material()
 	var hazard := ShaderMaterial.new()
 	hazard.shader = load("res://shaders/hazard.gdshader")
 	var box_material: Material = carton_mat

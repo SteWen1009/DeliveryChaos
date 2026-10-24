@@ -8,6 +8,10 @@ uniform sampler2D noise_n : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_c : repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_n2 : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform float detail = 0.0;
+uniform sampler2D tex_color : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D tex_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D tex_rough : hint_roughness_gray, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec2 tile_m = vec2(1.1, 0.55);
 uniform vec3 base_color : source_color = vec3(0.36, 0.365, 0.372);
 uniform float joint_size = 6.0;
 uniform float joint_width = 0.035;
@@ -26,7 +30,13 @@ void fragment() {
 	float n1 = texture(noise_a, p * 0.02).r;
 	float n2 = texture(noise_b, p * 0.3).r;
 	float n3 = texture(noise_b, p * 1.7).r;
-	vec3 col = base_color * (0.78 + 0.34 * n1) * (0.92 + 0.16 * n2);
+
+	// Foto-Beton (ambientCG Concrete034, CC0): zweite, größere und gedrehte Lage gegen sichtbares Kacheln
+	vec2 uv1 = p / tile_m;
+	vec2 uv2 = vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) / (tile_m * 3.3) + vec2(0.37, 0.11);
+	float mk = smoothstep(0.3, 0.7, texture(noise_a, p * 0.05 + vec2(2.7, 8.1)).r);
+	vec3 tc = mix(texture(tex_color, uv1).rgb, texture(tex_color, uv2).rgb, mk);
+	vec3 col = tc * 0.4 * (0.85 + 0.3 * n1);
 
 	// Plattenfugen
 	vec2 cell = p / joint_size;
@@ -35,8 +45,10 @@ void fragment() {
 	float joint = 1.0 - smoothstep(joint_width, joint_width + 0.03, jd);
 	col *= 1.0 - joint * 0.6;
 
-	// glatte, glänzende Stellen (Reifenabrieb, Politur)
-	float rough = mix(0.9, 0.4, smoothstep(0.42, 0.78, n1 * 0.7 + n2 * 0.5));
+	// glatte, glänzende Stellen (Reifenabrieb, Politur) auf dem matten Foto-Beton
+	float tr = mix(texture(tex_rough, uv1).r, texture(tex_rough, uv2).r, mk);
+	float polish = smoothstep(0.42, 0.78, n1 * 0.7 + n2 * 0.5);
+	float rough = mix(clamp(tr, 0.45, 1.0), 0.32, polish * 0.75);
 
 	// Farbmarkierungen
 	for (int i = 0; i < 64; i++) {
@@ -51,29 +63,16 @@ void fragment() {
 		}
 	}
 
-	vec3 nm = texture(noise_n, p * 0.45).rgb;
-	// Hoch/Ultra: Risse, Ölflecken, feines Korn und zweite Normalmap
-	if (detail > 0.5) {
-		float c = texture(noise_c, p * 0.045).r;
-		float patch = smoothstep(0.52, 0.72, texture(noise_a, p * 0.035 + vec2(9.1, 4.4)).r);
-		float crack = (1.0 - smoothstep(0.003, 0.018, c)) * patch;
-		col *= 1.0 - crack * 0.4;
-		rough = mix(rough, 0.95, crack);
-		float oil = smoothstep(0.64, 0.78, texture(noise_a, p * 0.06 + vec2(5.3, 1.7)).r);
-		col *= 1.0 - oil * 0.3;
-		rough = mix(rough, 0.18, oil * 0.85);
-		float fine = texture(noise_b, p * 0.9).r;
-		col *= 0.94 + 0.12 * fine;
-		// Zuschlagkörner: sehr feines, scharfes Korn
-		float g1 = texture(noise_b, p * 6.0).r;
-		float g2 = texture(noise_b, p * 21.0).r;
-		col *= 0.86 + 0.16 * g1 + 0.12 * g2;
-		vec3 n2 = texture(noise_n2, p * 2.6).rgb;
-		nm = normalize((nm * 2.0 - 1.0) + (n2 * 2.0 - 1.0) * (0.7 * min(detail, 2.0))) * 0.5 + 0.5;
-	}
+	vec3 nm1 = texture(tex_normal, uv1).rgb * 2.0 - 1.0;
+	vec3 nm2 = texture(tex_normal, uv2).rgb * 2.0 - 1.0;
+	vec3 nm = normalize(mix(nm1, nm2, mk)) * 0.5 + 0.5;
+	// Ölflecken
+	float oil = smoothstep(0.64, 0.78, texture(noise_a, p * 0.06 + vec2(5.3, 1.7)).r) * step(0.5, detail);
+	col *= 1.0 - oil * 0.3;
+	rough = mix(rough, 0.18, oil * 0.85);
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = 0.5;
 	NORMAL_MAP = nm;
-	NORMAL_MAP_DEPTH = 0.35 + 0.22 * min(detail, 2.5);
+	NORMAL_MAP_DEPTH = 1.0;
 }

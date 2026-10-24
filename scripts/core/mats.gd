@@ -20,6 +20,38 @@ static func _shared(key: String, builder: Callable) -> StandardMaterial3D:
 	return _cache[k]
 
 
+static func _photo_tex(kind: String, map_name: String) -> Texture2D:
+	var key := "photo/%s/%s" % [kind, map_name]
+	if not _cache.has(key):
+		var path := "res://assets/textures/%s/%s.jpg" % [kind, map_name]
+		_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return _cache[key]
+
+
+## Material aus echten Foto-Texturen (ambientCG, CC0): Farbe, Normalmap, Rauheit (bei Metall auch Metallizität).
+## scale = Kacheln pro Meter (Triplanar), world = Weltkoordinaten (nur für ruhende Objekte).
+static func photo(kind: String, tint: Color = Color.WHITE, scale: float = 1.0, world: bool = false,
+		metallic: float = 0.0, rough: float = 1.0, normal_strength: float = 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _photo_tex(kind, "color")
+	m.albedo_color = tint
+	m.roughness_texture = _photo_tex(kind, "rough")
+	m.roughness = rough
+	m.metallic = metallic
+	var nt := _photo_tex(kind, "normal")
+	if nt != null:
+		m.normal_enabled = true
+		m.normal_texture = nt
+		m.normal_scale = normal_strength
+	if metallic > 0.0 and kind == "metal":
+		m.metallic_texture = _photo_tex(kind, "metal")
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = world
+	m.uv1_scale = Vector3(scale, scale, scale)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
 ## Zusätzliche Feinstruktur (Kratzer, Maserung, Poren) als Triplanar-Normalmap – erst ab Hoch.
 static func add_detail(m: StandardMaterial3D, kind: String) -> StandardMaterial3D:
 	var q := Settings.active_quality
@@ -50,13 +82,14 @@ static func add_detail(m: StandardMaterial3D, kind: String) -> StandardMaterial3
 ## Verzinktes/verchromtes Drahtmetall des Wagens.
 static func zinc() -> StandardMaterial3D:
 	return _shared("zinc", func():
-		var m := std(Color(0.86, 0.88, 0.9), 0.24, 1.0)
-		return add_detail(m, "scratch"))
+		var m := photo("metal", Color(2.6, 2.65, 2.8), 5.0, false, 1.0, 0.7, 0.8)
+		m.metallic_texture = null
+		return m)
 
 
 static func steel_dark() -> StandardMaterial3D:
 	return _shared("steel_dark", func():
-		return add_detail(std(Color(0.1, 0.11, 0.125), 0.42, 0.85), "scratch"))
+		return photo("metal", Color(0.2, 0.21, 0.24), 5.0, false, 0.85, 0.9, 0.9))
 
 
 static func plastic_dark() -> StandardMaterial3D:
@@ -85,20 +118,20 @@ static func plastic_color(c: Color) -> StandardMaterial3D:
 
 ## Stoff (Jacke, Mütze) in Spielerfarbe.
 static func fabric_color(c: Color) -> StandardMaterial3D:
-	var m := std(Color.from_hsv(c.h, c.s * 0.86, c.v * 0.8), 0.88, 0.0)
+	# Das Gewebefoto ist mittelgrau, daher die Spielerfarbe aufhellen, damit sie leuchtet
+	var base := Color(c.r * 2.3, c.g * 2.3, c.b * 2.3)
+	var m := photo("fabric", base, 1.7, false, 0.0, 1.0, 0.9)
 	m.rim_enabled = true
 	m.rim = 0.12
 	m.rim_tint = 0.5
-	_weave(m, 0.7)
 	return m
 
 
 static func fabric(c: Color, rough: float = 0.9) -> StandardMaterial3D:
-	var m := std(c, rough, 0.0)
+	var m := photo("fabric", Color(c.r * 2.3, c.g * 2.3, c.b * 2.3), 1.7, false, 0.0, rough, 0.8)
 	m.rim_enabled = true
 	m.rim = 0.15
 	m.rim_tint = 0.5
-	_weave(m, 0.6)
 	return m
 
 

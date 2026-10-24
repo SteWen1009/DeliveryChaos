@@ -293,14 +293,11 @@ static func _pallet_stacks(root: Node3D, rng: RandomNumberGenerator, blockers: A
 		_body(root, p + Vector3(0.0, top * 0.5, 0.0), sz, yaw)
 		blockers.append(Vector3(p.x, p.z, 1.3))
 		placed += 1
-	var carton_mat := ShaderMaterial.new()
-	carton_mat.shader = load("res://shaders/cardboard.gdshader")
-	carton_mat.set_shader_parameter("grain", HallBuilder.noise_tex(0.05, 3, false, 5, 256))
-	carton_mat.set_shader_parameter("detail", HallBuilder.detail_amount())
+	var carton_mat := HallBuilder.make_carton_material()
 	var node := Node3D.new()
 	node.name = "Stacks"
 	root.add_child(node)
-	HallBuilder._mm(node, "Pallets", HallBuilder.get_pallet_mesh(), Mats.add_detail(Mats.std(Color(0.5, 0.36, 0.21), 0.92), "grain"), pallets)
+	HallBuilder._mm(node, "Pallets", HallBuilder.get_pallet_mesh(), Mats.photo("wood", Color(1.5, 1.38, 1.25), 1.0, false, 0.0, 1.0, 0.9), pallets)
 	HallBuilder._mm(node, "Boxes", BoxMesh.new(), carton_mat, boxes, cols)
 
 
@@ -342,10 +339,8 @@ static func _cone(root: Node3D, pos: Vector3) -> void:
 
 
 static func _crate_pyramid(root: Node3D, pos: Vector3) -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/cardboard.gdshader")
-	mat.set_shader_parameter("grain", HallBuilder.noise_tex(0.05, 3, false, 5, 256))
-	mat.set_shader_parameter("detail", HallBuilder.detail_amount())
+	var mat := HallBuilder.make_carton_material()
+	mat.set_shader_parameter("tint", Vector3(1.0, 0.95, 0.88))
 	var s := 0.62
 	for row in 4:
 		var count := 4 - row
