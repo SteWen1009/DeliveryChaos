@@ -14,7 +14,7 @@ static func std(color: Color, rough: float = 0.6, metal: float = 0.0) -> Standar
 
 
 static func _shared(key: String, builder: Callable) -> StandardMaterial3D:
-	var k := key + "#" + str(Settings.active_quality)
+	var k := key + "#" + str(Settings.lvl("tex")) + "g" + str(Settings.lvl("gi"))
 	if not _cache.has(k):
 		_cache[k] = builder.call()
 	return _cache[k]
@@ -54,7 +54,7 @@ static func photo(kind: String, tint: Color = Color.WHITE, scale: float = 1.0, w
 
 ## Zusätzliche Feinstruktur (Kratzer, Maserung, Poren) als Triplanar-Normalmap – erst ab Hoch.
 static func add_detail(m: StandardMaterial3D, kind: String) -> StandardMaterial3D:
-	var q := Settings.active_quality
+	var q := Settings.lvl("tex")
 	if q < 1:
 		return m
 	var tex: Texture2D
@@ -82,7 +82,9 @@ static func add_detail(m: StandardMaterial3D, kind: String) -> StandardMaterial3
 ## Verzinktes/verchromtes Drahtmetall des Wagens.
 static func zinc() -> StandardMaterial3D:
 	return _shared("zinc", func():
-		var m := photo("metal", Color(2.6, 2.65, 2.8), 5.0, false, 1.0, 0.7, 0.8)
+		# Mit SDFGI spiegelt Metall die helle Umgebung viel stärker: Aufhellung zurücknehmen, sonst "leuchtet" der Korb
+		var k := 2.6 if Settings.lvl("gi") == 0 else 1.55
+		var m := photo("metal", Color(k, k * 1.02, k * 1.08), 5.0, false, 1.0, 0.7, 0.8)
 		m.metallic_texture = null
 		return m)
 
@@ -120,7 +122,7 @@ static func plastic_color(c: Color) -> StandardMaterial3D:
 static func fabric_color(c: Color) -> StandardMaterial3D:
 	# Das Gewebefoto ist mittelgrau, daher die Spielerfarbe aufhellen, damit sie leuchtet
 	var base := Color(c.r * 2.3, c.g * 2.3, c.b * 2.3)
-	var m := photo("fabric", base, 1.7, false, 0.0, 1.0, 0.9)
+	var m := photo("fabric", base, 4.2, false, 0.0, 1.0, 0.55)
 	m.rim_enabled = true
 	m.rim = 0.12
 	m.rim_tint = 0.5
@@ -128,7 +130,7 @@ static func fabric_color(c: Color) -> StandardMaterial3D:
 
 
 static func fabric(c: Color, rough: float = 0.9) -> StandardMaterial3D:
-	var m := photo("fabric", Color(c.r * 2.3, c.g * 2.3, c.b * 2.3), 1.7, false, 0.0, rough, 0.8)
+	var m := photo("fabric", Color(c.r * 2.3, c.g * 2.3, c.b * 2.3), 4.2, false, 0.0, rough, 0.5)
 	m.rim_enabled = true
 	m.rim = 0.15
 	m.rim_tint = 0.5
@@ -137,12 +139,27 @@ static func fabric(c: Color, rough: float = 0.9) -> StandardMaterial3D:
 
 ## Feine Gewebestruktur und Knitter (Triplanar-Normalmap, braucht keine Tangenten).
 static func _weave(m: StandardMaterial3D, strength: float) -> void:
-	var q := Settings.active_quality
+	var q := Settings.lvl("tex")
 	m.normal_enabled = true
 	m.normal_texture = HallBuilder.noise_tex(0.06, 3, true, 3, 256, true, 3.0 + float(q) * 0.8)
 	m.normal_scale = strength * (1.0 + 0.3 * float(q))
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3(7.0, 7.0, 7.0)
+
+
+## Haar: feine senkrechte Strähnen (gestreckte Triplanar-Normalmap) und weicher Glanzsaum.
+static func hair(c: Color) -> StandardMaterial3D:
+	var m := std(c, 0.52, 0.0)
+	m.rim_enabled = true
+	m.rim = 0.4
+	m.rim_tint = 0.35
+	if Settings.lvl("tex") >= 1:
+		m.normal_enabled = true
+		m.normal_texture = HallBuilder.noise_tex(0.12, 3, true, 72, 512, false, 6.0)
+		m.normal_scale = 1.1
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(55.0, 4.0, 55.0)
+	return m
 
 
 static func skin(c: Color = Color(0.82, 0.60, 0.47)) -> StandardMaterial3D:
@@ -152,7 +169,7 @@ static func skin(c: Color = Color(0.82, 0.60, 0.47)) -> StandardMaterial3D:
 	m.rim_tint = 0.65
 	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	add_detail(m, "pores")
-	if Settings.active_quality >= 2:
+	if Settings.lvl("tex") >= 2:
 		m.subsurf_scatter_enabled = true
 		m.subsurf_scatter_strength = 0.3
 	return m

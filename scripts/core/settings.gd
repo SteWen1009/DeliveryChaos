@@ -7,13 +7,52 @@ signal changed
 const FILE := "user://settings.cfg"
 const QUALITY_NAMES: PackedStringArray = ["Niedrig", "Mittel", "Hoch", "Ultra"]
 
+## Einzeln einstellbare Grafikoptionen: [Schlüssel, Titel, Stufen, Erklärung]
+## So kann der Laptop Texturen auf Hoch und Licht auf Niedrig fahren, der PC beides auf Ultra.
+const GFX: Array = [
+	["tex", "Texturen", ["Niedrig", "Mittel", "Hoch", "Ultra"],
+		"Schärfe und Feinheit von Beton, Karton, Metall, Stoff und Haut. Kostet vor allem Grafikspeicher."],
+	["detail", "Objekt-Details", ["Niedrig", "Mittel", "Hoch", "Ultra"],
+		"Wie voll die Regale sind und ob kleine Dinge Schatten werfen."],
+	["shadow", "Schatten", ["Niedrig", "Mittel", "Hoch", "Ultra"],
+		"Schärfe und Reichweite der Schatten."],
+	["gi", "Globale Beleuchtung (SDFGI)", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
+		"Licht prallt von Wänden und Boden ab und färbt die Umgebung. Der größte Look-Sprung, aber teuer."],
+	["fog", "Volumennebel", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
+		"Staub in der Luft: Lichtstrahlen aus den Oberlichtern werden sichtbar."],
+	["ao", "Umgebungsverdeckung (SSAO)", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
+		"Dunkle Kontaktschatten in Ecken, unter Regalen und unter dem Wagen."],
+	["ssr", "Spiegelungen", ["Aus", "Niedrig", "Mittel", "Hoch"],
+		"Der glatte Hallenboden und Metall spiegeln die Umgebung."],
+	["bloom", "Bloom (Leuchten)", ["Aus", "An"],
+		"Helle Lampen und Leuchtstreifen strahlen leicht aus."],
+	["aa", "Kantenglättung", ["Aus", "FXAA", "MSAA 2x", "MSAA 4x", "MSAA 8x"],
+		"Glättet Treppenstufen an Kanten. MSAA ist schärfer, aber teurer als FXAA."],
+	["res", "Render-Auflösung", ["67 %", "77 %", "87 %", "100 %"],
+		"Unter 100 % rechnet das Spiel kleiner und skaliert hoch (FSR). Bringt Bildrate auf schwachen Geräten."],
+]
+
+## Die vier Voreinstellungen, in der Reihenfolge von GFX.
+const PRESETS: Array = [
+	{"tex": 0, "detail": 0, "shadow": 0, "gi": 0, "fog": 0, "ao": 0, "ssr": 0, "bloom": 0, "aa": 1, "res": 1},
+	{"tex": 1, "detail": 1, "shadow": 1, "gi": 0, "fog": 1, "ao": 0, "ssr": 0, "bloom": 1, "aa": 2, "res": 3},
+	{"tex": 2, "detail": 2, "shadow": 2, "gi": 2, "fog": 2, "ao": 2, "ssr": 1, "bloom": 1, "aa": 3, "res": 3},
+	{"tex": 3, "detail": 3, "shadow": 3, "gi": 4, "fog": 4, "ao": 4, "ssr": 3, "bloom": 1, "aa": 3, "res": 3},
+]
+## Im Menü wird die Kulisse mindestens so schön gezeichnet (Licht/Nebel bleiben wie eingestellt).
+const MENU_MIN := {"tex": 2, "detail": 2, "shadow": 2, "ao": 2, "bloom": 1, "aa": 3, "res": 3}
+
 var player_name: String = "Fahrer"
 ## false = erster Start: der Fahrername wird abgefragt (steht nie im Repo, nur in der lokalen Einstellungsdatei)
 var name_set: bool = false
 var color_index: int = 0
-var quality: int = 1
-## Qualität, die gerade gerendert wird (Menü: mindestens Hoch, Spiel: wie eingestellt).
-var active_quality: int = 1
+## Gespeicherte Grafikstufen (Schlüssel aus GFX -> Stufe)
+var gfx: Dictionary = PRESETS[1].duplicate()
+## Stufen, die gerade gerendert werden (Menü: mindestens Hoch für das Aussehen, Spiel: wie eingestellt).
+var active: Dictionary = PRESETS[1].duplicate()
+## Controller-Vibration an/aus und Stärke (0..1)
+var rumble: bool = true
+var rumble_strength: float = 1.0
 var fullscreen: bool = false
 var vsync: bool = true
 var show_fps: bool = false
@@ -30,8 +69,9 @@ func _ready() -> void:
 	_setup_input()
 	load_settings()
 	if App.quality_override >= 0:
-		quality = clampi(App.quality_override, 0, 3)
-	active_quality = quality
+		apply_preset(clampi(App.quality_override, 0, 3))
+	_apply_env_levels()
+	active = gfx.duplicate()
 	if OS.get_environment("DC_FIRSTRUN") != "":
 		name_set = false  # nur Test: so tun, als wäre es der erste Start
 	elif OS.get_environment("DC_SKIPNAME") != "":
@@ -46,7 +86,13 @@ func load_settings() -> void:
 	player_name = str(cf.get_value("player", "name", player_name)).substr(0, 14)
 	name_set = bool(cf.get_value("player", "name_set", false))
 	color_index = clampi(int(cf.get_value("player", "color", color_index)), 0, PlayerColors.COUNT - 1)
-	quality = clampi(int(cf.get_value("video", "quality", quality)), 0, 3)
+	# Ältere Dateien kennen nur die eine Qualitätsstufe: daraus die Einzelwerte ableiten
+	apply_preset(clampi(int(cf.get_value("video", "quality", 1)), 0, 3))
+	for opt in GFX:
+		var key: String = opt[0]
+		gfx[key] = clampi(int(cf.get_value("graphics", key, gfx[key])), 0, (opt[2] as Array).size() - 1)
+	rumble = bool(cf.get_value("input", "rumble", rumble))
+	rumble_strength = clampf(float(cf.get_value("input", "rumble_strength", rumble_strength)), 0.0, 1.0)
 	fullscreen = bool(cf.get_value("video", "fullscreen", fullscreen))
 	vsync = bool(cf.get_value("video", "vsync", vsync))
 	show_fps = bool(cf.get_value("video", "show_fps", show_fps))
@@ -68,7 +114,11 @@ func save_settings() -> void:
 	cf.set_value("player", "name", player_name)
 	cf.set_value("player", "name_set", name_set)
 	cf.set_value("player", "color", color_index)
-	cf.set_value("video", "quality", quality)
+	cf.set_value("video", "quality", preset_index())
+	for opt in GFX:
+		cf.set_value("graphics", opt[0], gfx[opt[0]])
+	cf.set_value("input", "rumble", rumble)
+	cf.set_value("input", "rumble_strength", rumble_strength)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("video", "vsync", vsync)
 	cf.set_value("video", "show_fps", show_fps)
@@ -130,12 +180,53 @@ func _action(action: StringName, keys: Array, buttons: Array, axes: Array) -> vo
 		InputMap.action_add_event(action, eva)
 
 
+## Aktuell gerenderte Stufe einer Grafikoption (siehe GFX).
+func lvl(key: String) -> int:
+	return int(active[key])
+
+
 func use_menu_quality() -> void:
-	active_quality = maxi(quality, 2)
+	active = gfx.duplicate()
+	for key in MENU_MIN:
+		active[key] = maxi(int(active[key]), int(MENU_MIN[key]))
 
 
 func use_game_quality() -> void:
-	active_quality = quality
+	active = gfx.duplicate()
+
+
+## Voreinstellung 0..3 auf alle Einzelwerte anwenden.
+func apply_preset(index: int) -> void:
+	gfx = (PRESETS[clampi(index, 0, PRESETS.size() - 1)] as Dictionary).duplicate()
+
+
+## Welche Voreinstellung die Einzelwerte genau ergeben – oder -1 ("Eigene").
+func preset_index() -> int:
+	for i in PRESETS.size():
+		var same := true
+		for key in (PRESETS[i] as Dictionary):
+			if int(gfx[key]) != int((PRESETS[i] as Dictionary)[key]):
+				same = false
+				break
+		if same:
+			return i
+	return -1
+
+
+func preset_name() -> String:
+	var i := preset_index()
+	return QUALITY_NAMES[i] if i >= 0 else "Eigene"
+
+
+## Nur für Tests: DC_GFX="gi=3,fog=2" überschreibt einzelne Stufen, ohne zu speichern.
+func _apply_env_levels() -> void:
+	var spec := OS.get_environment("DC_GFX")
+	if spec == "":
+		return
+	for part in spec.split(","):
+		var kv := part.split("=")
+		if kv.size() == 2 and gfx.has(kv[0].strip_edges()):
+			gfx[kv[0].strip_edges()] = int(kv[1])
 
 
 func _add_joy_button_if_missing(action: StringName, button: int) -> void:

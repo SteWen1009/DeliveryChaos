@@ -18,6 +18,9 @@ const SPINE_Y := 0.06  ## Wirbelsäulen-Drehpunkt über dem Becken
 const SHOULDER_Y := 0.455  ## Schulter über dem Drehpunkt
 const NECK_Y := 0.53
 const HEAD_Y := 0.155
+## Wo der Griff in der Handfläche liegt (Handrahmen: -Y Richtung Fingerspitzen, +Z Richtung Handfläche)
+const HAND_GRIP := Vector3(0.0, -0.105, 0.0325)
+const GRIP_R := 0.033  ## Fingerring um den Griff (Griffradius 0,0225 + Fingerdicke)
 
 signal footstep(strength: float)
 
@@ -52,6 +55,11 @@ var steer_smooth: float = 0.0
 var _time: float = 0.0
 var _color: Color = Color(0.14, 0.4, 0.9)
 var _idle_offset: float = 0.0
+var squat: float = 0.0  ## Federweg der Beine nach Landung (m, positiv = tiefer)
+var squat_v: float = 0.0
+var jolt: float = 0.0  ## Stoß durch Aufprall (0..1)
+var accel_s: float = 0.0
+var _prev_speed: float = 0.0
 
 
 func _init() -> void:
@@ -67,7 +75,7 @@ func _init() -> void:
 		Role.SHOE: Mats.fabric(Color(0.07, 0.07, 0.08), 0.6),
 		Role.SOLE: Mats.std(Color(0.3, 0.3, 0.32), 0.8),
 		Role.REFLECT: Mats.reflective(),
-		Role.HAIR: Mats.std(Color(0.1, 0.065, 0.045), 0.6),
+		Role.HAIR: Mats.hair(Color(0.13, 0.085, 0.055)),
 		Role.EYE_W: Mats.std(Color(0.93, 0.93, 0.92), 0.25),
 		Role.IRIS: Mats.std(Color(0.16, 0.1, 0.07), 0.2),
 		Role.LIP: Mats.std(Color(0.55, 0.3, 0.28), 0.45),
@@ -196,24 +204,44 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 			footstep.emit(clampf(spd / 12.0, 0.25, 1.0))
 	var dirn := 1.0 if fwd_speed >= -0.05 else -1.0
 
-	# Oberkörper: 7° im Stand bis ca. 20° bei Höchsttempo
-	var lean_target := deg_to_rad(lerpf(7.0, 20.0, ratio))
+	# Beschleunigung glätten (Anfahren: Körper kippt nach vorn, Bremsen: nach hinten)
+	var accel_raw := (fwd_speed - _prev_speed) / maxf(dt, 0.0001)
+	_prev_speed = fwd_speed
+	accel_s = lerpf(accel_s, clampf(accel_raw, -25.0, 25.0), 1.0 - exp(-7.0 * dt))
+	# Federung der Beine (Landung, Absprung) und Aufprall-Zucken
+	squat_v += (-170.0 * squat - 15.0 * squat_v) * dt
+	squat = clampf(squat + squat_v * dt, -0.05, 0.2)
+	jolt = move_toward(jolt, 0.0, dt * 3.2)
+
+	# Oberkörper: 7° im Stand bis ca. 20° bei Höchsttempo, dazu die Beschleunigung
+	var lean_target := deg_to_rad(lerpf(7.0, 20.0, ratio)) + clampf(accel_s * 0.0055, -0.06, 0.08)
 	if braking and fwd_speed > 3.0:
 		lean_target = deg_to_rad(4.0)
 	lean = lerpf(lean, lean_target, 1.0 - exp(-6.0 * dt))
 
 	var breathe := sin(_time * 1.7 + _idle_offset) * 0.5 + 0.5
 	var bob := -0.032 * run_t * (0.5 + 0.5 * cos(TAU * 2.0 * phase)) * move_t
+	# Becken: seitlich über das Standbein, kippt auf der Schwungbeinseite ab, dreht gegen die Schultern
+	var sway := sin(TAU * phase) * move_t
+	var rough := ratio * 0.0016
+	var shake := Vector3(sin(_time * 53.0), sin(_time * 61.0 + 1.3), sin(_time * 47.0 + 0.4)) * rough
 	hips.position = Vector3(
-		0.006 * sin(_time * 0.8 + _idle_offset) * (1.0 - move_t),
-		HIP_Y - 0.02 - 0.03 * run_t - 0.06 * air_t + bob + 0.002 * breathe,
+		0.006 * sin(_time * 0.8 + _idle_offset) * (1.0 - move_t) + 0.011 * run_t * sway + shake.x,
+		HIP_Y - 0.02 - 0.03 * run_t - 0.06 * air_t + bob + 0.002 * breathe - squat * 0.85
+			- 0.012 * jolt * sin(_time * 38.0) + shake.y,
 		0.0)
-	hips.rotation = Vector3(0.0, 0.07 * run_t * sin(TAU * phase) * move_t, 0.0)
-	spine.rotation = Vector3(-lean - 0.012 * breathe, -0.5 * hips.rotation.y - steer_smooth * 0.06,
-		steer_smooth * 0.05)
+	var pelvis_roll := 0.042 * run_t * sway
+	hips.rotation = Vector3(0.02 * run_t * cos(TAU * 2.0 * phase) * move_t, 0.07 * run_t * sin(TAU * phase) * move_t,
+		pelvis_roll)
+	spine.rotation = Vector3(-lean - 0.012 * breathe - 0.05 * jolt - squat * 0.5,
+		-0.5 * hips.rotation.y - steer_smooth * 0.06, steer_smooth * 0.05 - pelvis_roll * 0.75)
+	spine.scale = Vector3(1.0 + 0.006 * breathe, 1.0 + 0.003 * breathe, 1.0 + 0.01 * breathe)
 	neck.rotation = Vector3(lean * 0.35, 0.0, 0.0)
+	# Kopf bleibt ruhig: gleicht Rumpfneigung und Beckenkippen teilweise aus, schaut in die Kurve
 	var glance := sin(_time * 0.45 + _idle_offset) * 0.22 * (1.0 - move_t) * (1.0 - ratio)
-	head.rotation = Vector3(lean * 0.65 + 0.03 - 0.1 * air_t, -steer_smooth * 0.3 + glance, 0.0)
+	head.rotation = Vector3(lean * 0.65 + 0.03 - 0.1 * air_t + 0.04 * jolt,
+		-steer_smooth * 0.3 + glance, -(spine.rotation.z + pelvis_roll) * 0.45)
+	head.position = Vector3(-shake.x * 0.6, HEAD_Y - shake.y * 0.6, 0.0)
 
 	# --- IK: Arme zum Griff, Beine zum Boden ---
 	var inv := global_transform.affine_inverse()
@@ -225,13 +253,22 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 		if model != null:
 			var g: Node3D = model.grip_l if i == 0 else model.grip_r
 			grip = inv * g.global_position
-		var pole := Vector3(s * 0.55, -0.45, 0.75)
-		var res := _ik2(root_pos, grip, UPPER_ARM, FOREARM, pole)
+		# Ellbogen zeigen etwas nach außen, beim Lenken noch mehr
+		var pole := Vector3(s * (0.55 + 0.25 * absf(steer_smooth)), -0.45, 0.75)
+		# Handgelenk so setzen, dass der Griff in der Handfläche liegt (Handrahmen hängt vom Unterarm ab)
+		var wrist := grip
+		var res: Array = _ik2(root_pos, wrist, UPPER_ARM, FOREARM, pole)
+		var ref_x := Vector3(1.0, 0.0, 0.0)
+		for it in 3:
+			var dd: Vector3 = ((res[1] as Vector3) - (res[0] as Vector3)).normalized()
+			var hb := _basis_from_dir(dd, ref_x)
+			var gp := Vector3(HAND_GRIP.x, HAND_GRIP.y, HAND_GRIP.z)
+			wrist = grip - hb * gp
+			res = _ik2(root_pos, wrist, UPPER_ARM, FOREARM, pole)
 		var mid: Vector3 = res[0]
 		var tip: Vector3 = res[1]
 		var u_dir := (mid - root_pos).normalized()
 		var l_dir := (tip - mid).normalized()
-		var ref_x := Vector3(1.0, 0.0, 0.0)
 		_aim(arm_upper[i], gb * _basis_from_dir(u_dir, ref_x))
 		_aim(arm_lower[i], gb * _basis_from_dir(l_dir, ref_x))
 		_aim(hands[i], gb * _basis_from_dir(l_dir, ref_x))
@@ -249,7 +286,23 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 		var sh_dir := (kend - kmid).normalized()
 		_aim(leg_upper[i], gb * _basis_from_dir(t_dir, ref_x))
 		_aim(leg_lower[i], gb * _basis_from_dir(sh_dir, ref_x))
-		_aim(feet[i], gb * Basis(Vector3.RIGHT, foot_pitch))
+		# Fußspitzen leicht nach außen
+		_aim(feet[i], gb * Basis(Vector3.UP, -s * 0.11 * (1.0 - air_t)) * Basis(Vector3.RIGHT, foot_pitch))
+
+
+## Landung: Beine federn ein (strength = Aufprallgeschwindigkeit in m/s).
+func on_landed(strength: float) -> void:
+	squat_v += clampf(strength * 0.42, 0.35, 3.0)
+
+
+## Absprung: kurzes Strecken.
+func on_jump() -> void:
+	squat_v -= 0.9
+
+
+## Aufprall (z. B. gegen ein Regal): Oberkörper zuckt.
+func on_impact(strength: float) -> void:
+	jolt = clampf(strength / 9.0, 0.25, 1.0)
 
 
 func _foot_target(s: float, stride: float, duty: float, run_t: float, move_t: float,
@@ -369,21 +422,84 @@ static func _skull_rings() -> Array:
 
 
 ## Glied mit eigenem Radienverlauf (Muskelform): radii von oben (Gelenk) nach unten.
-static func _limb(length: float, radii: Array, flat: float = 0.93) -> Array:
+## folds: [[Position 0..1 von oben, Breite, Stärke, Anzahl Falten], ...] – Stoffwülste (Ellbogen, Knie, Saum).
+static func _limb(length: float, radii: Array, flat: float = 0.93, folds: Array = []) -> Array:
 	var n := radii.size()
-	var rings: Array = []
 	var rb: float = radii[n - 1]
+	var rings: Array = []
 	for k in 6:
 		var a := -PI * 0.5 + (PI * 0.5) * float(k) / 5.0
 		rings.append(Vector4(-length + rb * sin(a), rb * cos(a), rb * cos(a) * flat, 0.0))
-	for i in range(n - 2, 0, -1):
-		var r: float = radii[i]
-		rings.append(Vector4(-length * float(i) / float(n - 1), r, r * flat, 0.0))
+	if folds.is_empty():
+		for i in range(n - 2, 0, -1):
+			var r: float = radii[i]
+			rings.append(Vector4(-length * float(i) / float(n - 1), r, r * flat, 0.0))
+	else:
+		var samples := 18
+		for k in range(samples, 0, -1):
+			var t := float(k) / float(samples + 1)  # 0 oben .. 1 unten
+			var fi := t * float(n - 1)
+			var i0 := mini(int(floor(fi)), n - 2)
+			var r := lerpf(float(radii[i0]), float(radii[i0 + 1]), fi - float(i0))
+			var mod := 1.0
+			for f in folds:
+				var dd: float = (t - float(f[0])) / float(f[1])
+				mod += float(f[2]) * exp(-dd * dd) * sin(PI * float(f[3]) * dd)
+			rings.append(Vector4(-length * t, r * mod, r * mod * flat, 0.0))
 	var r0: float = radii[0]
 	for k in 6:
 		var a := (PI * 0.5) * float(k) / 5.0
 		rings.append(Vector4(r0 * sin(a), r0 * cos(a), r0 * cos(a) * flat, 0.0))
 	return rings
+
+
+## Hand im Griff: Handfläche, Handrücken, vier Finger und Daumen, die sich um den Griff legen.
+## Handrahmen: -Y zeigt zu den Fingerspitzen, +Z zur Handfläche, Griffmitte bei HAND_GRIP.
+static func _build_hand(d: Dictionary, s: float) -> void:
+	var R = Role
+	# Handfläche und Handrücken
+	_bld(d, R.GLOVE).add_ellipsoid(Vector3(0.0, -0.046, 0.003), Vector3(0.042, 0.05, 0.0155), Basis.IDENTITY, 20, 8)
+	_bld(d, R.GLOVE).add_ellipsoid(Vector3(0.0, -0.05, -0.0105), Vector3(0.04, 0.047, 0.0125), Basis.IDENTITY, 18, 7)
+	# Handschuh-Stulpe am Handgelenk
+	var gauntlet: Array = [
+		Vector4(0.0, 0.04, 0.037, 0.0),
+		Vector4(0.055, 0.0365, 0.034, 0.0),
+		Vector4(0.1, 0.041, 0.038, 0.0),
+	]
+	_bld(d, R.GLOVE).add_loft(gauntlet, Transform3D.IDENTITY, 20)
+	_bld(d, R.DARK).add_ellipsoid(Vector3(0.0, 0.032, 0.0), Vector3(0.0485, 0.011, 0.0445), Basis.IDENTITY, 18, 4)
+	# Finger: Zeigefinger (innen, beim Daumen) bis kleiner Finger (außen)
+	var yc := HAND_GRIP.y
+	var zc := HAND_GRIP.z
+	var end_deg: Array[float] = [40.0, 32.0, 42.0, 78.0]
+	var thick: Array[float] = [0.0105, 0.0108, 0.0102, 0.0092]
+	for k in 4:
+		var xk := s * (-0.0295 + 0.0197 * float(k))
+		var pts := PackedVector3Array()
+		pts.push_back(Vector3(xk, -0.075, 0.0))
+		var deg := 280.0
+		var splay := s * (-0.0035 + 0.0023 * float(k))
+		while deg >= end_deg[k] - 0.01:
+			var ang := deg_to_rad(deg)
+			pts.push_back(Vector3(xk + splay, yc + GRIP_R * cos(ang), zc + GRIP_R * sin(ang)))
+			deg -= 40.0
+		_bld(d, R.GLOVE).add_polyline_tube(pts, thick[k], 7)
+		var last: Vector3 = pts[pts.size() - 1]
+		_bld(d, R.GLOVE).add_ellipsoid(last, Vector3(thick[k], thick[k], thick[k]) * 1.02, Basis.IDENTITY, 8, 4)
+		# Fingerknöchel
+		_bld(d, R.GLOVE).add_ellipsoid(Vector3(xk, -0.081, -0.006), Vector3(0.0125, 0.0125, 0.0115), Basis.IDENTITY, 8, 4)
+	# Daumen: kommt von der Innenseite, legt sich unter den Griff
+	var xt := -s * 0.044
+	var tp := PackedVector3Array()
+	tp.push_back(Vector3(xt, -0.018, 0.008))
+	tp.push_back(Vector3(xt - s * 0.002, -0.04, 0.02))
+	for deg2 in [35.0, 75.0, 115.0, 150.0]:
+		var ang2 := deg_to_rad(deg2)
+		tp.push_back(Vector3(xt + s * 0.006, yc + (GRIP_R + 0.009) * cos(ang2), zc + (GRIP_R + 0.009) * sin(ang2)))
+	_bld(d, R.GLOVE).add_polyline_tube(tp, 0.0118, 7)
+	var tl: Vector3 = tp[tp.size() - 1]
+	_bld(d, R.GLOVE).add_ellipsoid(tl, Vector3(0.0118, 0.0118, 0.0118), Basis.IDENTITY, 8, 4)
+	_bld(d, R.GLOVE).add_ellipsoid(Vector3(xt, -0.03, 0.004), Vector3(0.017, 0.028, 0.014), Basis.IDENTITY, 10, 5)
 
 
 static func _build_parts() -> void:
@@ -403,6 +519,8 @@ static func _build_parts() -> void:
 	_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(pelvis_rings, -0.07, -0.045, 0.004, 2), Transform3D.IDENTITY, 32, 2.2)
 	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.0, -0.058, -0.103), Vector3(0.018, 0.013, 0.005), Basis.IDENTITY, 12, 4)
 	_bld(d, R.DARK).add_ellipsoid(Vector3(0.172, -0.085, -0.03), Vector3(0.017, 0.05, 0.028), Basis.IDENTITY, 12, 5)
+	for ps in [-1.0, 1.0]:
+		_bld(d, R.TRIM).add_ellipsoid(Vector3(ps * 0.056, -0.072, 0.0975), Vector3(0.042, 0.045, 0.0075), Basis(Vector3(0, 0, 1), ps * 0.08), 14, 5)
 	_bld(d, R.SCREEN).add_box(Vector3(0.188, -0.072, -0.03), Vector3(0.0035, 0.042, 0.034))
 	_parts["pelvis"] = _finish(d)
 
@@ -433,6 +551,15 @@ static func _build_parts() -> void:
 	# Seitentaschen
 	for s in [-1.0, 1.0]:
 		_bld(d, R.TRIM).add_ellipsoid(Vector3(s * 0.07, -0.02, -0.103), Vector3(0.045, 0.034, 0.009), Basis(Vector3(0, 0, 1), s * -0.15), 12, 4)
+	# gerollte Kapuze im Nacken und Mittelnaht am Rücken
+	_bld(d, R.JACKET).add_ellipsoid(Vector3(0.0, 0.5, 0.086), Vector3(0.074, 0.032, 0.036), Basis.IDENTITY, 18, 6)
+	_bld(d, R.TRIM).add_ellipsoid(Vector3(0.0, 0.512, 0.1), Vector3(0.058, 0.012, 0.02), Basis.IDENTITY, 14, 4)
+	var seam := PackedVector3Array()
+	for k in 14:
+		var y2 := lerpf(-0.1, 0.44, float(k) / 13.0)
+		var r2 := MeshBuilder.ring_at(torso, y2)
+		seam.push_back(Vector3(0.0, y2, r2.w + r2.z + 0.0012))
+	_bld(d, R.DARK).add_polyline_tube(seam, 0.0035, 5)
 	_parts["torso"] = _finish(d)
 
 	# --- Hals ---
@@ -467,7 +594,14 @@ static func _build_parts() -> void:
 	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.037, -0.1055), Vector3(0.0105, 0.0095, 0.0095), Basis.IDENTITY, 12, 5)
 	_bld(d, R.LIP).add_ellipsoid(Vector3(0.0, -0.0615, -0.0925), Vector3(0.0195, 0.0042, 0.0046), Basis.IDENTITY, 14, 5)
 	_bld(d, R.LIP).add_ellipsoid(Vector3(0.0, -0.0695, -0.0915), Vector3(0.0165, 0.0048, 0.0048), Basis.IDENTITY, 14, 5)
-	_bld(d, R.HAIR).add_ellipsoid(Vector3(0.0, 0.0, 0.032), Vector3(0.071, 0.07, 0.066), Basis.IDENTITY, 24, 9)
+	# Haare: Hinterkopf und Nacken unter der Mütze, kurzer Haaransatz (Fade), Koteletten
+	_bld(d, R.HAIR).add_ellipsoid(Vector3(0.0, -0.004, 0.036), Vector3(0.0715, 0.063, 0.062), Basis.IDENTITY, 28, 10)
+	_bld(d, R.HAIR).add_ellipsoid(Vector3(0.0, -0.058, 0.052), Vector3(0.05, 0.022, 0.034), Basis.IDENTITY, 18, 6)
+	for hs in [-1.0, 1.0]:
+		_bld(d, R.HAIR).add_ellipsoid(Vector3(hs * 0.066, 0.0, -0.034), Vector3(0.0105, 0.034, 0.014), Basis(Vector3(0, 0, 1), hs * 0.1), 10, 5)
+		_bld(d, R.BROW).add_ellipsoid(Vector3(hs * 0.032, 0.0225, -0.0887), Vector3(0.0165, 0.0017, 0.006), Basis.IDENTITY, 12, 3)
+		_bld(d, R.BROW).add_ellipsoid(Vector3(hs * 0.0325, 0.012, -0.0969), Vector3(0.0036, 0.0036, 0.0018), Basis.IDENTITY, 8, 3)
+		_bld(d, R.DARK).add_ellipsoid(Vector3(hs * 0.0082, -0.0455, -0.1032), Vector3(0.0042, 0.0028, 0.004), Basis.IDENTITY, 8, 3)
 	_parts["face_details"] = _finish(d)
 
 	# Mütze
@@ -485,42 +619,32 @@ static func _build_parts() -> void:
 		var s: float = -1.0 if i == 0 else 1.0
 		var tag := "L" if i == 0 else "R"
 		d = {}
-		var up_rings := _limb(UPPER_ARM, [0.056, 0.055, 0.05, 0.046, 0.043])
+		var up_rings := _limb(UPPER_ARM, [0.056, 0.055, 0.05, 0.046, 0.043], 0.93, [[0.9, 0.09, 0.045, 3.0]])
 		_bld(d, R.JACKET).add_loft(up_rings, Transform3D.IDENTITY, 28)
 		_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(up_rings, -0.185, -0.162, 0.0032, 2), Transform3D.IDENTITY, 28)
 		_parts["arm_upper_" + tag] = _finish(d)
 
 		d = {}
-		var lo_rings := _limb(FOREARM, [0.046, 0.05, 0.044, 0.038, 0.035])
+		var lo_rings := _limb(FOREARM, [0.046, 0.05, 0.044, 0.038, 0.035], 0.93, [[0.1, 0.1, 0.05, 3.0]])
 		_bld(d, R.TRIM).add_loft(lo_rings, Transform3D.IDENTITY, 28)
 		_bld(d, R.JACKET).add_loft(MeshBuilder.band_rings(lo_rings, -0.09, -0.02, 0.0035, 4), Transform3D.IDENTITY, 28)
 		_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(lo_rings, -0.262, -0.222, 0.0035, 2), Transform3D.IDENTITY, 28)
 		_parts["arm_lower_" + tag] = _finish(d)
 
 		d = {}
-		_bld(d, R.GLOVE).add_ellipsoid(Vector3(0.0, -0.012, 0.0), Vector3(0.049, 0.046, 0.04), Basis.IDENTITY, 22, 9)
-		var gauntlet: Array = [
-			Vector4(0.0, 0.041, 0.038, 0.0),
-			Vector4(0.06, 0.037, 0.035, 0.0),
-			Vector4(0.1, 0.042, 0.039, 0.0),
-		]
-		_bld(d, R.GLOVE).add_loft(gauntlet, Transform3D.IDENTITY, 20)
-		for k in 4:
-			_bld(d, R.GLOVE).add_ellipsoid(Vector3(-0.036 + 0.024 * float(k), -0.042, -0.002), Vector3(0.0125, 0.0125, 0.0125), Basis.IDENTITY, 10, 5)
-		_bld(d, R.GLOVE).add_ellipsoid(Vector3(-s * 0.046, -0.002, 0.02), Vector3(0.014, 0.03, 0.014), Basis(Vector3(0, 0, 1), -s * 0.5), 10, 5)
-		_bld(d, R.DARK).add_ellipsoid(Vector3(0.0, 0.032, 0.0), Vector3(0.0485, 0.011, 0.0445), Basis.IDENTITY, 18, 4)
+		_build_hand(d, s)
 		_parts["glove_" + tag] = _finish(d)
 
 		# --- Beine ---
 		d = {}
-		var th_rings := _limb(THIGH, [0.095, 0.094, 0.084, 0.072, 0.064], 0.96)
+		var th_rings := _limb(THIGH, [0.095, 0.094, 0.084, 0.072, 0.064], 0.96, [[0.5, 0.2, 0.02, 2.0], [0.92, 0.07, 0.04, 3.0]])
 		_bld(d, R.PANTS).add_loft(th_rings, Transform3D.IDENTITY, 28)
 		_bld(d, R.PANTS).add_ellipsoid(Vector3(s * 0.082, -0.2, -0.002), Vector3(0.017, 0.066, 0.048), Basis(Vector3(0, 0, 1), s * 0.05), 14, 6)
 		_bld(d, R.DARK).add_ellipsoid(Vector3(s * 0.098, -0.15, -0.002), Vector3(0.004, 0.011, 0.034), Basis.IDENTITY, 8, 3)
 		_parts["leg_upper_" + tag] = _finish(d)
 
 		d = {}
-		var sn_rings := _limb(SHIN, [0.062, 0.062, 0.056, 0.052, 0.05], 0.96)
+		var sn_rings := _limb(SHIN, [0.062, 0.062, 0.056, 0.052, 0.05, 0.05, 0.056, 0.054], 0.96, [[0.06, 0.07, 0.04, 3.0], [0.86, 0.1, 0.05, 3.0]])
 		_bld(d, R.PANTS).add_loft(sn_rings, Transform3D.IDENTITY, 28)
 		_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(sn_rings, -0.345, -0.322, 0.0035, 2), Transform3D.IDENTITY, 28)
 		_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(sn_rings, -0.405, -0.37, 0.004, 3), Transform3D.IDENTITY, 28)

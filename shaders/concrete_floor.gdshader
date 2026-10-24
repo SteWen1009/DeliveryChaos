@@ -8,6 +8,8 @@ uniform sampler2D noise_n : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_c : repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_n2 : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform float detail = 0.0;
+uniform float gloss_oil = 0.18;
+uniform float gloss_floor = 0.32;  // Rauheit der polierten Stellen (mit SDFGI höher, sonst spiegelt der Himmel zu stark)
 uniform sampler2D tex_color : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D tex_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D tex_rough : hint_roughness_gray, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -48,7 +50,7 @@ void fragment() {
 	// glatte, glänzende Stellen (Reifenabrieb, Politur) auf dem matten Foto-Beton
 	float tr = mix(texture(tex_rough, uv1).r, texture(tex_rough, uv2).r, mk);
 	float polish = smoothstep(0.42, 0.78, n1 * 0.7 + n2 * 0.5);
-	float rough = mix(clamp(tr, 0.45, 1.0), 0.32, polish * 0.75);
+	float rough = mix(clamp(tr, 0.45, 1.0), gloss_floor, polish * 0.75);
 
 	// Farbmarkierungen
 	for (int i = 0; i < 64; i++) {
@@ -69,7 +71,7 @@ void fragment() {
 	// Ölflecken
 	float oil = smoothstep(0.64, 0.78, texture(noise_a, p * 0.06 + vec2(5.3, 1.7)).r) * step(0.5, detail);
 	col *= 1.0 - oil * 0.3;
-	rough = mix(rough, 0.18, oil * 0.85);
+	rough = mix(rough, gloss_oil, oil * 0.85);
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = 0.5;

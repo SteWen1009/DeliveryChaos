@@ -21,7 +21,7 @@ var _key_light: OmniLight3D
 var _first_button: Button
 var _menu_buttons: Array[Button] = []
 var _notice: Label
-var _settings_overlay: ColorRect
+var _settings_overlay: Control
 var _menu_time := 0.0
 
 
@@ -31,19 +31,19 @@ func _ready() -> void:
 	Audio.play_menu_ambience()
 	_build_world()
 	# Texturen für die Runde schon jetzt vorbereiten (falls anders als die Menü-Stufe)
-	if Settings.quality != Settings.active_quality:
-		HallBuilder.warm_textures(Settings.quality)
+	if int(Settings.gfx["tex"]) != Settings.lvl("tex"):
+		HallBuilder.warm_textures(int(Settings.gfx["tex"]))
 	_build_interface()
 	_after_ready.call_deferred()
 
 
 func _build_world() -> void:
-	EnvKit.apply_viewport(get_viewport(), Settings.active_quality)
+	EnvKit.apply_viewport(get_viewport())
 
 	var environment := WorldEnvironment.new()
-	environment.environment = EnvKit.make_environment(Settings.active_quality)
+	environment.environment = EnvKit.make_environment()
 	add_child(environment)
-	add_child(EnvKit.make_sun(Settings.active_quality))
+	add_child(EnvKit.make_sun())
 
 	# Echte, kleinere Lagerhalle als ruhige Menü-Kulisse.
 	var hall := HallBuilder.build({
@@ -52,7 +52,7 @@ func _build_world() -> void:
 		"rows": [-25.0, -19.0, 19.0, 25.0],
 		"row_len": 48.0,
 		"colliders": false,
-		"quality": Settings.active_quality,
+		"quality": Settings.lvl("detail"),
 		"seed": 7307,
 		"density": 0.72,
 	})
@@ -87,7 +87,7 @@ func _build_world() -> void:
 	_camera.fov = 44.0
 	_camera.near = 0.03
 	_camera.far = 180.0
-	_camera.attributes = EnvKit.make_camera_attributes(Settings.active_quality, true)
+	_camera.attributes = EnvKit.make_camera_attributes(true)
 	_pivot.add_child(_camera)
 	_update_camera(0.0)
 
@@ -286,61 +286,11 @@ func _open_multiplayer() -> void:
 func _open_settings() -> void:
 	if is_instance_valid(_settings_overlay):
 		return
-	_settings_overlay = ColorRect.new()
-	_settings_overlay.color = Color(0.005, 0.012, 0.02, 0.72)
-	_settings_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_settings_overlay)
-
-	var window := PanelContainer.new()
-	window.set_anchors_preset(Control.PRESET_CENTER)
-	window.position = Vector2(-270.0, -300.0)
-	window.size = Vector2(540.0, 600.0)
-	window.add_theme_stylebox_override("panel", _panel_style(Color("102030"), 10, 1, Color(_accent, 0.75)))
-	_settings_overlay.add_child(window)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 13)
-	window.add_child(content)
-
-	var heading := Label.new()
-	heading.text = "EINSTELLUNGEN"
-	heading.add_theme_color_override("font_color", PAPER)
-	heading.add_theme_font_size_override("font_size", 26)
-	content.add_child(heading)
-	content.add_child(_setting_label("GRAFIKQUALITÄT"))
-	var quality := OptionButton.new()
-	quality.custom_minimum_size = Vector2(0.0, 40.0)
-	for name in Settings.QUALITY_NAMES:
-		quality.add_item(name)
-	quality.select(Settings.quality)
-	quality.item_selected.connect(_set_quality)
-	content.add_child(quality)
-
-	var fullscreen := CheckButton.new()
-	fullscreen.text = "Vollbild"
-	fullscreen.button_pressed = Settings.fullscreen
-	fullscreen.toggled.connect(_set_fullscreen)
-	content.add_child(fullscreen)
-	var vsync := CheckButton.new()
-	vsync.text = "Vertikale Synchronisierung"
-	vsync.button_pressed = Settings.vsync
-	vsync.toggled.connect(_set_vsync)
-	content.add_child(vsync)
-	content.add_child(_setting_label("MUSIK / AMBIENTE"))
-	content.add_child(_volume_slider(Settings.vol_music, _set_music_volume))
-	content.add_child(_setting_label("EFFEKTE"))
-	content.add_child(_volume_slider(Settings.vol_sfx, _set_sfx_volume))
-	content.add_child(_setting_label("WAGEN & FIGUR"))
-	content.add_child(_volume_slider(Settings.vol_cart, _set_cart_volume))
-
-	var close := Button.new()
-	close.text = "SPEICHERN UND ZURÜCK"
-	close.custom_minimum_size = Vector2(0.0, 45.0)
-	close.add_theme_color_override("font_color", INK)
-	close.add_theme_stylebox_override("normal", _panel_style(_accent, 5, 0, Color.TRANSPARENT))
-	close.pressed.connect(Audio.ui_confirm)
-	close.pressed.connect(_close_settings)
-	content.add_child(close)
-	quality.grab_focus()
+	var screen := SettingsScreen.new()
+	_settings_overlay = screen
+	screen.closed.connect(_on_settings_closed)
+	add_child(screen)
+	screen.start_focus()
 
 
 func _setting_label(text: String) -> Label:
@@ -351,51 +301,6 @@ func _setting_label(text: String) -> Label:
 	return label
 
 
-func _volume_slider(value: float, callback: Callable) -> HSlider:
-	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.05
-	slider.value = value
-	slider.value_changed.connect(callback)
-	return slider
-
-
-func _set_quality(index: int) -> void:
-	Settings.quality = index
-
-
-func _set_fullscreen(enabled: bool) -> void:
-	Settings.fullscreen = enabled
-	Settings.apply_window()
-
-
-func _set_vsync(enabled: bool) -> void:
-	Settings.vsync = enabled
-	Settings.apply_window()
-
-
-func _set_music_volume(value: float) -> void:
-	Settings.vol_music = value
-	Audio.refresh_volumes()
-
-
-func _set_sfx_volume(value: float) -> void:
-	Settings.vol_sfx = value
-	Audio.refresh_volumes()
-
-
-func _set_cart_volume(value: float) -> void:
-	Settings.vol_cart = value
-	Audio.refresh_volumes()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and is_instance_valid(_settings_overlay):
-		get_viewport().set_input_as_handled()
-		_close_settings()
-
-
 ## Controller: Wenn nichts den Fokus hat, ersten Knopf fokussieren (sonst reagiert A/Steuerkreuz nicht).
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.6):
@@ -403,10 +308,12 @@ func _input(event: InputEvent) -> void:
 			_first_button.grab_focus()
 
 
-func _close_settings() -> void:
-	Settings.save_settings()
-	_settings_overlay.queue_free()
+func _on_settings_closed(graphics_changed: bool) -> void:
 	_settings_overlay = null
+	if graphics_changed:
+		# Hallen-Kulisse neu aufbauen, damit Texturen, Licht und Nebel sofort zu sehen sind
+		App.goto_menu()
+		return
 	if _menu_buttons.size() > 2:
 		_menu_buttons[2].grab_focus()
 	_notice.text = "EINSTELLUNGEN GESPEICHERT"

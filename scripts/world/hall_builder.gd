@@ -37,7 +37,7 @@ static var _tex_cache: Dictionary = {}
 
 ## Detailstufe der Materialien: 0/1 = einfach (wie bisher), 2 = Hoch, 3 = Ultra.
 static func detail_amount() -> float:
-	var q := clampi(Settings.active_quality, 0, 3)
+	var q := clampi(Settings.lvl("tex"), 0, 3)
 	return [0.0, 1.7, 2.2, 2.8][q]
 
 
@@ -52,8 +52,8 @@ static func make_carton_material() -> ShaderMaterial:
 
 ## Erzeugt alle Rauschtexturen einer Stufe schon vorab (im Menü), damit die Runde ohne Wartezeit startet.
 static func warm_textures(q: int) -> void:
-	var saved := Settings.active_quality
-	Settings.active_quality = q
+	var saved := Settings.lvl("tex")
+	Settings.active["tex"] = q
 	noise_tex(0.012, 3, false, 11)
 	noise_tex(0.03, 4, false, 23)
 	noise_tex(0.045, 4, true, 37)
@@ -64,7 +64,7 @@ static func warm_textures(q: int) -> void:
 	for k in ["scratch", "grain", "pores"]:
 		Mats.add_detail(StandardMaterial3D.new(), k)
 	Mats.fabric(Color.WHITE)
-	Settings.active_quality = saved
+	Settings.active["tex"] = saved
 
 
 ## Rauschtextur. Auflösung und Feinheit wachsen mit der Qualitätsstufe (Niedrig wie angegeben,
@@ -72,7 +72,7 @@ static func warm_textures(q: int) -> void:
 ## nur feinere Details dazu.
 static func noise_tex(freq: float, octaves: int, normal: bool, seed_v: int = 1, size: int = 512,
 		cellular: bool = false, bump: float = 4.0) -> Texture2D:
-	var q := clampi(Settings.active_quality, 0, 3)
+	var q := clampi(Settings.lvl("tex"), 0, 3)
 	var key := "%s|%s|%s|%s|%s|%s|%s|%d" % [freq, octaves, normal, seed_v, size, cellular, bump, q]
 	if _tex_cache.has(key):
 		return _tex_cache[key]
@@ -130,9 +130,11 @@ static func _add_floor(root: Node3D, hx: float, hz: float, rows: Array, row_len:
 		extra: Array = []) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Floor"
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(hx * 2.0, hz * 2.0)
+	# Dicker Quader statt Fläche: SDFGI braucht ein Volumen, sonst "leckt" Licht von unten durch den Boden
+	var pm := BoxMesh.new()
+	pm.size = Vector3(hx * 2.0, 0.4, hz * 2.0)
 	mi.mesh = pm
+	mi.position = Vector3(0.0, -0.2, 0.0)
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/concrete_floor.gdshader")
 	sm.set_shader_parameter("noise_a", noise_tex(0.012, 3, false, 11))
@@ -141,6 +143,8 @@ static func _add_floor(root: Node3D, hx: float, hz: float, rows: Array, row_len:
 	sm.set_shader_parameter("noise_n2", noise_tex(0.11, 4, true, 41, 512, false, 5.0))
 	sm.set_shader_parameter("noise_c", noise_tex(0.02, 1, false, 53, 512, true))
 	sm.set_shader_parameter("detail", detail_amount())
+	sm.set_shader_parameter("gloss_floor", 0.32 if Settings.lvl("gi") == 0 else 0.5)
+	sm.set_shader_parameter("gloss_oil", 0.18 if Settings.lvl("gi") == 0 else 0.42)
 	sm.set_shader_parameter("tex_color", load("res://assets/textures/concrete/color.jpg"))
 	sm.set_shader_parameter("tex_normal", load("res://assets/textures/concrete/normal.jpg"))
 	sm.set_shader_parameter("tex_rough", load("res://assets/textures/concrete/rough.jpg"))
@@ -221,20 +225,45 @@ static func _add_walls(root: Node3D, hx: float, hz: float, colliders: bool) -> v
 		i += 1
 
 
+const PURLIN_STEP := 11.25
+const SKYLIGHT_W := 3.4
+
+
+## Dach: Blechfelder mit offenen Oberlicht-Streifen dazwischen. Durch die Streifen fallen Sonne und Himmelslicht
+## als helle Bahnen in die Halle (mit Volumennebel sichtbar, mit SDFGI prallt das Licht von Boden und Wänden ab).
 static func _add_roof(root: Node3D, hx: float, hz: float) -> void:
-	# Dachhaut (wirft keinen Schatten, damit die Sonne durch die "Oberlichter" fällt)
-	var deck := MeshInstance3D.new()
-	deck.name = "RoofDeck"
-	var bm := BoxMesh.new()
-	bm.size = Vector3(hx * 2.0 + 2.0, 0.4, hz * 2.0 + 2.0)
-	deck.mesh = bm
-	deck.position = Vector3(0.0, ROOF_Y + 0.4, 0.0)
-	deck.material_override = Mats.std(Color(0.2, 0.21, 0.23), 0.6, 0.5)
-	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(deck)
+	var sheet := Mats.photo("metal", Color(0.50, 0.52, 0.56), 0.5, true, 0.7, 0.55, 0.5)
+	var centers: Array[float] = []
+	var c := -hx + 4.0 + PURLIN_STEP * 0.5
+	while c < hx - 2.0:
+		centers.append(c)
+		c += PURLIN_STEP
+	# Felder zwischen den Oberlichtern (auch außen bis zur Wand)
+	var edges: Array[Vector2] = []
+	var left := -hx - 1.0
+	for cx in centers:
+		edges.append(Vector2(left, cx - SKYLIGHT_W * 0.5))
+		left = cx + SKYLIGHT_W * 0.5
+	edges.append(Vector2(left, hx + 1.0))
+	var panel_centers: Array[float] = []
+	var i := 0
+	for e in edges:
+		var w := e.y - e.x
+		if w <= 0.3:
+			continue
+		var deck := MeshInstance3D.new()
+		deck.name = "RoofDeck%d" % i
+		var bm := BoxMesh.new()
+		bm.size = Vector3(w, 0.4, hz * 2.0 + 2.0)
+		deck.mesh = bm
+		deck.position = Vector3((e.x + e.y) * 0.5, ROOF_Y + 0.4, 0.0)
+		deck.material_override = sheet
+		root.add_child(deck)
+		panel_centers.append((e.x + e.y) * 0.5)
+		i += 1
 
 	# Stahlbinder (quer) und Pfetten (längs): werfen Schattenmuster auf den Boden
-	var steel := Mats.std(Color(0.16, 0.17, 0.19), 0.5, 0.7)
+	var steel := Mats.photo("metal", Color(0.30, 0.32, 0.36), 1.4, true, 0.7, 0.55, 0.6)
 	var trusses: Array[Transform3D] = []
 	var z := -hz + 3.0
 	while z < hz:
@@ -243,18 +272,18 @@ static func _add_roof(root: Node3D, hx: float, hz: float) -> void:
 	var x := -hx + 4.0
 	while x < hx:
 		trusses.append(Transform3D(Basis.from_scale(Vector3(0.2, 0.32, hz * 2.0)), Vector3(x, ROOF_Y - 0.2, 0.0)))
-		x += 11.25
+		x += PURLIN_STEP
 	_mm(root, "Trusses", BoxMesh.new(), steel, trusses)
 
-	# Leuchtbänder
+	# Leuchtbänder unter den Dachfeldern
 	var lights: Array[Transform3D] = []
-	var lx := -hx + 8.0
-	while lx < hx - 4.0:
+	for px in panel_centers:
+		if absf(px) > hx - 5.0:
+			continue
 		var lz := -hz + 5.0
 		while lz < hz - 5.0:
-			lights.append(Transform3D(Basis.from_scale(Vector3(0.55, 0.1, 7.5)), Vector3(lx, ROOF_Y - 0.05, lz)))
+			lights.append(Transform3D(Basis.from_scale(Vector3(0.55, 0.1, 7.5)), Vector3(px, ROOF_Y - 0.05, lz)))
 			lz += 10.0
-		lx += 9.0
 	var lamp := Mats.glow(Color(0.86, 0.93, 1.0), 3.2)
 	_mm(root, "Lights", BoxMesh.new(), lamp, lights, PackedColorArray(), false)
 

@@ -25,6 +25,14 @@ mit der passenden Zahl bringen – allein (2 Minuten) oder online mit bis zu 5 T
 | Musik an/aus | M | – |
 | Bildrate | F3 | – |
 
+## Grafik einstellen
+Hauptmenü → **Einstellungen** → Reiter **Grafik**. Oben eine **Voreinstellung** (Niedrig / Mittel / Hoch / Ultra), darunter lässt sich
+**jede Option einzeln** ändern (dann steht oben „Eigene“): Texturen, Objekt-Details, Schatten, **Globale Beleuchtung (SDFGI)**,
+**Volumennebel**, Umgebungsverdeckung (SSAO), Spiegelungen, Bloom, Kantenglättung und Render-Auflösung.
+So kann ein Laptop z. B. Texturen auf *Hoch* und Licht auf *Niedrig/Aus* fahren, ein starker PC alles auf *Ultra*.
+SDFGI und Volumennebel gibt es in vier Stufen (Niedrig, Mittel, Hoch, Ultra) und sind auf *Niedrig/Mittel* dezent.
+Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoch* gezeichnet, Licht und Nebel bleiben wie eingestellt.
+
 ## Regeln
 - Immer 6 eigene Pakete in der Halle (Zahl 1–8 = Zielstation). Boost-Felder geben Schub.
 - Normales Paket 1 Punkt, goldenes Express-Paket 3 Punkte, jede 3. Lieferung in Folge +1 Bonus.
@@ -43,7 +51,8 @@ Hauptmenü → **Mehrspieler** → *Spiel erstellen* oder *Spiel beitreten*.
 
 ## Controller (Xbox)
 Alle Menüs (auch Lobby, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück. Den Spielcode kann man mit der Bildschirmtastatur eintippen. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
-**A** springen, **Y** Kamera, rechter Stick umsehen, **Start** zurücksetzen, **Back** Pause. Vibration bei Aufprall, Landung, Boost, Lieferung.
+**A** springen, **Y** Kamera, rechter Stick umsehen, **Start** zurücksetzen, **Back** Pause. Der Controller **vibriert** bei Aufprall, Landung, Sprung, Boost, Paket aufnehmen/abliefern/verlieren, falscher Station,
+Countdown und Rundenende, dazu ein leises Rattern beim schnellen Fahren und Driften. Einstellungen → **Steuerung**: Vibration an/aus und Stärke.
 
 ## Musik und Töne
 `assets/audio/Music.mp3` (freie Musik) läuft im Menü und in der Runde, **M** schaltet sie stumm.
@@ -55,6 +64,7 @@ python tools/mini_broker.py 18830                                           # lo
 Godot_console.exe --headless --path . -- --broker 127.0.0.1:18830 --mp-host 1 1 2 <Ordner>   # Host (Modus 0/1, Bots, Menschen)
 Godot_console.exe --headless --path . -- --broker 127.0.0.1:18830 --mp-join <Ordner>        # Mitspieler
 Godot_console.exe --path . --resolution 1600x900 -- --test-shots <Ordner>   # Screenshots + [WH]-Log
-Godot_console.exe --path . -- --test-shots <Ordner> --perf --quality 1       # Bildrate
+Godot_console.exe --path . -- --test-shots <Ordner> --perf --quality 1       # Bildrate (Voreinstellung 0-3)
+DC_GFX="gi=2,fog=1" Godot_console.exe --path . -- --test-shots <Ordner> --look   # einzelne Grafikstufen (tex, detail, shadow, gi, fog, ao, ssr, bloom, aa, res)
 ```
 Details zum Gesamtprojekt: `ANGABE.md`.

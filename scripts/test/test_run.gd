@@ -40,7 +40,7 @@ func _perf() -> void:
 		await get_tree().process_frame
 		sum += Engine.get_frames_per_second()
 		n += 1
-	print("[WH] perf quality=%d fps=%.1f" % [Settings.quality, sum / float(n)])
+	print("[WH] perf %s %s fps=%.1f" % [Settings.preset_name(), Settings.gfx, sum / float(n)])
 	get_tree().quit(0)
 
 
@@ -60,11 +60,21 @@ func _look() -> void:
 		"look_cart": [base + right * 2.4 + fwd * 0.2 + Vector3(0, 1.3, 0), base + Vector3(0, 0.6, 0)],
 		"look_face": [base - fwd * 2.3 + right * 0.8 + Vector3(0, 1.75, 0), base - fwd * 1.0 + Vector3(0, 1.62, 0)],
 	}
+	# Eigene Ansichten: DC_VIEWS="name=x,y,z>tx,ty,tz|name2=..." (Weltkoordinaten, Kamera > Ziel)
+	var custom := OS.get_environment("DC_VIEWS")
+	if custom != "":
+		views = {}
+		for part in custom.split("|"):
+			var kv := part.split("=")
+			var ends := kv[1].split(">")
+			var a3 := ends[0].split(",")
+			var b3 := ends[1].split(",")
+			views[kv[0]] = [Vector3(float(a3[0]), float(a3[1]), float(a3[2])), Vector3(float(b3[0]), float(b3[1]), float(b3[2]))]
 	cart.rider.set_head_visible(true)
 	cart.model.set_flag_visible(true)
 	for k in views:
 		rig.global_transform = Transform3D(Basis.looking_at(views[k][1] - views[k][0], Vector3.UP), views[k][0])
-		rig.camera.fov = 38.0
+		rig.camera.fov = 38.0 if custom == "" else 62.0
 		await _shot(k)
 	await get_tree().create_timer(0.5).timeout
 	get_tree().quit(0)
@@ -244,6 +254,30 @@ func _run() -> void:
 		return
 	if OS.get_environment("DC_MPUI") != "":
 		await _mp_ui()
+		return
+	if OS.get_environment("DC_SETTINGS") != "":
+		await get_tree().create_timer(4.0).timeout
+		var sm := get_tree().current_scene
+		sm._open_settings()
+		await get_tree().create_timer(0.8).timeout
+		var scr: SettingsScreen = sm._settings_overlay
+		for i in 3:
+			scr._show_tab(i, true)
+			await get_tree().create_timer(0.5).timeout
+			await _shot("settings_%d" % i)
+		# Controller: Wert mit Steuerkreuz ändern, Reiter mit Schulterknopf, B schließt
+		scr._show_tab(0, true)
+		await get_tree().create_timer(0.3).timeout
+		print("[PAD] Fokus Grafik: ", _focus_name())
+		await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+		await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
+		print("[PAD] nach unten+rechts: ", _focus_name(), " | Voreinstellung: ", Settings.preset_name(), " | ", Settings.gfx)
+		await _pad_tap(JOY_BUTTON_RIGHT_SHOULDER)
+		print("[PAD] RB -> Reiter ", scr._tab, " Fokus: ", _focus_name())
+		await _pad_tap(JOY_BUTTON_B)
+		await get_tree().create_timer(0.6).timeout
+		print("[PAD] B -> zu: ", not is_instance_valid(sm._settings_overlay))
+		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_MENU") != "":
 		await get_tree().create_timer(5.0).timeout

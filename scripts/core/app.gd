@@ -56,6 +56,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	EnvKit.watch_dynamic(get_tree())
 	# überall Bahnschrift (sonst Segoe UI) statt der Standardschrift
 	ThemeDB.get_default_theme().default_font = UiKit.font(true)
 	_fade_layer = CanvasLayer.new()

@@ -131,6 +131,9 @@ func _ready() -> void:
 	rider.position = Vector3(0.0, 0.0, CartModel.STANCE_Z)
 	rider.model = model
 	visual.add_child(rider)
+	landed.connect(rider.on_landed)
+	jumped.connect(rider.on_jump)
+	impact.connect(rider.on_impact)
 	set_color(_color)
 
 

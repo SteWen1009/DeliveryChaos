@@ -24,17 +24,17 @@ func _solo_config() -> Dictionary:
 
 func _ready() -> void:
 	Settings.use_game_quality()
-	EnvKit.apply_viewport(get_viewport(), Settings.active_quality)
+	EnvKit.apply_viewport(get_viewport())
 
 	var dbg := OS.get_environment("DC_DEBUG")
 	var env := WorldEnvironment.new()
-	env.environment = EnvKit.make_environment(Settings.active_quality)
+	env.environment = EnvKit.make_environment()
 	if dbg.contains("noenv"):
 		env.environment.ssao_enabled = false
 		env.environment.glow_enabled = false
 		env.environment.fog_enabled = false
 	add_child(env)
-	var sun := EnvKit.make_sun(Settings.active_quality)
+	var sun := EnvKit.make_sun()
 	if dbg.contains("noshadow"):
 		sun.shadow_enabled = false
 	add_child(sun)
@@ -45,7 +45,7 @@ func _ready() -> void:
 		"rows": [] if dbg.contains("noracks") else ArenaProps.ROWS,
 		"row_len": ArenaProps.ROW_LEN,
 		"colliders": true,
-		"quality": Settings.active_quality,
+		"quality": Settings.lvl("detail"),
 		"seed": 1234,
 		"density": 0.8,
 		"paint": ArenaProps.floor_paint(),
@@ -101,7 +101,7 @@ func _ready() -> void:
 	add_child(rig)
 	rig.bind(cart)
 	rig.make_current()
-	rig.camera.attributes = EnvKit.make_camera_attributes(Settings.active_quality, false)
+	rig.camera.attributes = EnvKit.make_camera_attributes(false)
 
 	game = DeliveryGame.new()
 	game.name = "Game"
@@ -141,11 +141,28 @@ func _ready() -> void:
 
 
 func _hook_rumble() -> void:
-	cart.impact.connect(func(s: float) -> void: Rumble.pulse(0.3, clampf(s / 12.0, 0.2, 1.0), 0.25))
-	cart.landed.connect(func(s: float) -> void: Rumble.pulse(0.2, clampf(s / 14.0, 0.1, 0.8), 0.18))
-	cart.boosted.connect(func() -> void: Rumble.pulse(0.6, 0.3, 0.35))
-	game.parcel_delivered.connect(func(_st, _e, _p, _b) -> void: Rumble.pulse(0.5, 0.15, 0.2))
-	game.parcel_dropped.connect(func() -> void: Rumble.pulse(0.2, 0.7, 0.3))
+	cart.impact.connect(func(s: float) -> void: Rumble.pulse(0.35, clampf(s / 10.0, 0.25, 1.0), 0.28))
+	cart.landed.connect(func(s: float) -> void: Rumble.pulse(0.25, clampf(s / 12.0, 0.15, 0.9), 0.2))
+	cart.jumped.connect(func() -> void: Rumble.pulse(0.3, 0.0, 0.08))
+	cart.boosted.connect(func() -> void: Rumble.pulse(0.7, 0.45, 0.4))
+	game.parcel_picked.connect(func(_p) -> void: Rumble.pulse(0.45, 0.2, 0.1))
+	game.parcel_delivered.connect(func(_st, _e, _p, bonus: bool) -> void:
+		Rumble.pulse(0.6, 0.3, 0.35 if bonus else 0.22))
+	game.parcel_dropped.connect(func() -> void: Rumble.pulse(0.2, 0.8, 0.35))
+	game.wrong_station.connect(func(_want) -> void: Rumble.pulse(0.1, 0.6, 0.25))
+	game.countdown.connect(func(n: int) -> void:
+		Rumble.pulse(0.4 if n == 0 else 0.0, 0.8 if n == 0 else 0.3, 0.14 if n == 0 else 0.08))
+	game.round_over.connect(func(_r) -> void: Rumble.pulse(0.5, 0.5, 0.6))
+
+
+func _physics_process(_delta: float) -> void:
+	if cart != null and game != null and game.state == DeliveryGame.State.RUNNING:
+		var ds := cart.debug_state()
+		Rumble.drive(float(ds["speed"]), absf(float(ds["vr"])), int(ds["grounded"]) > 0)
+
+
+func _exit_tree() -> void:
+	Rumble.stop()
 
 
 func _process(delta: float) -> void:

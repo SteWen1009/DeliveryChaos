@@ -5,10 +5,10 @@ extends RefCounted
 ##
 ## Ergebnis (Dictionary): stations, spots (Vector3[]), blockers (Vector3(x, z, r)[]), pads, spawn.
 
-const HALF_X := 65.0
-const HALF_Z := 38.0
+const HALF_X := 78.0
+const HALF_Z := 46.0
 const ROWS: Array[float] = [-57.0, -51.0, -45.0, -39.0, -33.0, 33.0, 39.0, 45.0, 51.0, 57.0]
-const ROW_LEN := 60.0
+const ROW_LEN := 64.0
 const STATION_X: Array[float] = [-21.0, -7.0, 7.0, 21.0]
 const STATION_Z: Array[float] = [-14.0, 14.0]
 
@@ -88,6 +88,9 @@ static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 			_container(root, c, PI * 0.5, colors[rng.randi() % colors.size()], grain)
 			blockers.append(Vector3(c.x, c.z, 3.8))
 
+	# --- Ausstattung der Halle: Rolltore, Laderampen, Förderbänder, Gitterboxen, Säulen, Schilder ... ---
+	HallDetails.build(root, HALF_X, HALF_Z, ROWS, ROW_LEN, rng, blockers)
+
 	# --- Gabelstapler ---
 	var fork_pos: Array[Vector3] = [Vector3(-14.0, 0.0, -30.0), Vector3(15.0, 0.0, -28.0),
 		Vector3(-27.0, 0.0, 14.0), Vector3(27.0, 0.0, -14.0)]
@@ -166,6 +169,18 @@ static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 				if _clear_of_pads(p, pads):
 					spots.push_back(p)
 				zz += 5.0
+
+	# Seitenzonen (Förderbänder) bekommen auch Pakete
+	for sx in [-1.0, 1.0]:
+		var sxx := 62.0
+		while sxx <= 75.0:
+			var szz := -40.0
+			while szz <= 40.0:
+				var sp := Vector3(sx * sxx + rng.randf_range(-1.0, 1.0), 0.0, szz + rng.randf_range(-1.0, 1.0))
+				if _free(sp, blockers, 1.7):
+					spots.push_back(sp)
+				szz += 6.0
+			sxx += 6.5
 
 	return {
 		"stations": stations, "spots": spots, "blockers": blockers, "pads": pads,
@@ -379,10 +394,7 @@ static func _crate_pyramid(root: Node3D, pos: Vector3) -> void:
 			root.add_child(rb)
 
 
-static func _ramp(root: Node3D, pos: Vector3, yaw: float) -> void:
-	var w := 4.0
-	var l := 6.0
-	var h := 1.25
+static func _ramp(root: Node3D, pos: Vector3, yaw: float, w: float = 4.0, l: float = 6.0, h: float = 1.25) -> void:
 	var a := Vector3(-w * 0.5, 0.0, -l * 0.5)
 	var b := Vector3(w * 0.5, 0.0, -l * 0.5)
 	var c := Vector3(w * 0.5, 0.0, l * 0.5)
@@ -432,6 +444,7 @@ static func _boost_pad(root: Node3D, pos: Vector3, yaw: float) -> Node3D:
 	mat.shader = load("res://shaders/boost_pad.gdshader")
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC  # leuchtet, strahlt aber nicht ins SDFGI
 	pad.add_child(mi)
 	pad.body_entered.connect(func(b: Node3D) -> void:
 		if b is Cart:
