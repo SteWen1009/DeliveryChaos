@@ -33,7 +33,7 @@ func _shot(shot_name: String) -> void:
 
 func _perf() -> void:
 	App.goto_arena()
-	await get_tree().create_timer(6.0).timeout
+	await get_tree().create_timer(float(OS.get_environment("DC_WAIT") if OS.get_environment("DC_WAIT") != "" else "6")).timeout
 	var n := 0
 	var sum := 0.0
 	for i in 300:
@@ -71,6 +71,11 @@ func _look() -> void:
 
 
 func _run() -> void:
+	if OS.get_environment("DC_MENU") != "":
+		await get_tree().create_timer(5.0).timeout
+		await _shot("menu_hoch")
+		get_tree().quit(0)
+		return
 	if App.look_only:
 		await _look()
 		return

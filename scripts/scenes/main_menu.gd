@@ -18,19 +18,23 @@ var _menu_time := 0.0
 
 
 func _ready() -> void:
+	Settings.use_menu_quality()
 	_accent = PlayerColors.color(Settings.color_index)
 	Audio.play_menu_ambience()
 	_build_world()
+	# Texturen für die Runde schon jetzt vorbereiten (falls anders als die Menü-Stufe)
+	if Settings.quality != Settings.active_quality:
+		HallBuilder.warm_textures(Settings.quality)
 	_build_interface()
 
 
 func _build_world() -> void:
-	EnvKit.apply_viewport(get_viewport(), Settings.quality)
+	EnvKit.apply_viewport(get_viewport(), Settings.active_quality)
 
 	var environment := WorldEnvironment.new()
-	environment.environment = EnvKit.make_environment(Settings.quality)
+	environment.environment = EnvKit.make_environment(Settings.active_quality)
 	add_child(environment)
-	add_child(EnvKit.make_sun(Settings.quality))
+	add_child(EnvKit.make_sun(Settings.active_quality))
 
 	# Echte, kleinere Lagerhalle als ruhige Menü-Kulisse.
 	var hall := HallBuilder.build({
@@ -39,7 +43,7 @@ func _build_world() -> void:
 		"rows": [-25.0, -19.0, 19.0, 25.0],
 		"row_len": 48.0,
 		"colliders": false,
-		"quality": Settings.quality,
+		"quality": Settings.active_quality,
 		"seed": 7307,
 		"density": 0.72,
 	})
@@ -69,7 +73,7 @@ func _build_world() -> void:
 	_camera.fov = 44.0
 	_camera.near = 0.03
 	_camera.far = 180.0
-	_camera.attributes = EnvKit.make_camera_attributes(Settings.quality, true)
+	_camera.attributes = EnvKit.make_camera_attributes(Settings.active_quality, true)
 	add_child(_camera)
 	_update_camera(0.0)
 

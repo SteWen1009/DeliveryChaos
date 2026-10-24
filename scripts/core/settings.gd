@@ -10,6 +10,8 @@ const QUALITY_NAMES: PackedStringArray = ["Niedrig", "Mittel", "Hoch", "Ultra"]
 var player_name: String = "Fahrer"
 var color_index: int = 0
 var quality: int = 1
+## Qualität, die gerade gerendert wird (Menü: mindestens Hoch, Spiel: wie eingestellt).
+var active_quality: int = 1
 var fullscreen: bool = false
 var vsync: bool = true
 var show_fps: bool = false
@@ -27,6 +29,7 @@ func _ready() -> void:
 	load_settings()
 	if App.quality_override >= 0:
 		quality = clampi(App.quality_override, 0, 3)
+	active_quality = quality
 	apply_window()
 
 
@@ -110,3 +113,11 @@ func _action(action: StringName, keys: Array, buttons: Array, axes: Array) -> vo
 		eva.axis = a[0]
 		eva.axis_value = a[1]
 		InputMap.action_add_event(action, eva)
+
+
+func use_menu_quality() -> void:
+	active_quality = maxi(quality, 2)
+
+
+func use_game_quality() -> void:
+	active_quality = quality

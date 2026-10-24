@@ -9,17 +9,18 @@ var info: Dictionary = {}
 
 
 func _ready() -> void:
-	EnvKit.apply_viewport(get_viewport(), Settings.quality)
+	Settings.use_game_quality()
+	EnvKit.apply_viewport(get_viewport(), Settings.active_quality)
 
 	var dbg := OS.get_environment("DC_DEBUG")
 	var env := WorldEnvironment.new()
-	env.environment = EnvKit.make_environment(Settings.quality)
+	env.environment = EnvKit.make_environment(Settings.active_quality)
 	if dbg.contains("noenv"):
 		env.environment.ssao_enabled = false
 		env.environment.glow_enabled = false
 		env.environment.fog_enabled = false
 	add_child(env)
-	var sun := EnvKit.make_sun(Settings.quality)
+	var sun := EnvKit.make_sun(Settings.active_quality)
 	if dbg.contains("noshadow"):
 		sun.shadow_enabled = false
 	add_child(sun)
@@ -30,7 +31,7 @@ func _ready() -> void:
 		"rows": [] if dbg.contains("noracks") else ArenaProps.ROWS,
 		"row_len": ArenaProps.ROW_LEN,
 		"colliders": true,
-		"quality": Settings.quality,
+		"quality": Settings.active_quality,
 		"seed": 1234,
 		"density": 0.8,
 		"paint": ArenaProps.floor_paint(),
@@ -50,7 +51,7 @@ func _ready() -> void:
 	add_child(rig)
 	rig.bind(cart)
 	rig.make_current()
-	var cam_attr := EnvKit.make_camera_attributes(Settings.quality, false)
+	var cam_attr := EnvKit.make_camera_attributes(Settings.active_quality, false)
 	rig.camera.attributes = cam_attr
 
 	game = DeliveryGame.new()

@@ -64,12 +64,16 @@ void fragment() {
 		rough = mix(rough, 0.18, oil * 0.85);
 		float fine = texture(noise_b, p * 0.9).r;
 		col *= 0.94 + 0.12 * fine;
+		// Zuschlagkörner: sehr feines, scharfes Korn
+		float g1 = texture(noise_b, p * 6.0).r;
+		float g2 = texture(noise_b, p * 21.0).r;
+		col *= 0.86 + 0.16 * g1 + 0.12 * g2;
 		vec3 n2 = texture(noise_n2, p * 2.6).rgb;
-		nm = normalize((nm * 2.0 - 1.0) + (n2 * 2.0 - 1.0) * (0.7 * detail)) * 0.5 + 0.5;
+		nm = normalize((nm * 2.0 - 1.0) + (n2 * 2.0 - 1.0) * (0.7 * min(detail, 2.0))) * 0.5 + 0.5;
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = 0.5;
 	NORMAL_MAP = nm;
-	NORMAL_MAP_DEPTH = 0.35 + 0.3 * detail;
+	NORMAL_MAP_DEPTH = 0.35 + 0.22 * min(detail, 2.5);
 }

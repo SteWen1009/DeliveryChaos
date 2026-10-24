@@ -5,7 +5,7 @@ extends Node3D
 
 const SIZE := Vector3(0.46, 0.36, 0.40)
 
-static var _grain: NoiseTexture2D
+static var _grain: Texture2D
 static var _beam_shader: Shader
 static var _card_shader: Shader
 

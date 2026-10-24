@@ -32,7 +32,7 @@ static func make_environment(quality: int) -> Environment:
 	env.adjustment_saturation = 1.08
 
 	env.glow_enabled = quality >= 1
-	env.glow_intensity = 0.7
+	env.glow_intensity = 0.5
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.0
@@ -60,7 +60,7 @@ static func make_environment(quality: int) -> Environment:
 	# Leichter Dunst für Tiefe
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.50, 0.55, 0.62)
-	env.fog_density = 0.0035
+	env.fog_density = 0.002
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.25
 
@@ -113,10 +113,10 @@ static func make_sun(quality: int) -> DirectionalLight3D:
 static func make_camera_attributes(quality: int, dof: bool = false) -> CameraAttributesPractical:
 	var a := CameraAttributesPractical.new()
 	a.dof_blur_far_enabled = dof and quality >= 1
-	a.dof_blur_far_distance = 7.0
-	a.dof_blur_far_transition = 18.0
+	a.dof_blur_far_distance = 16.0
+	a.dof_blur_far_transition = 40.0
 	a.dof_blur_near_enabled = false
-	a.dof_blur_amount = 0.09
+	a.dof_blur_amount = 0.025
 	return a
 
 
@@ -131,7 +131,7 @@ static func apply_viewport(vp: Viewport, quality: int) -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(sq)
 	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 	vp.use_taa = false
-	var aniso: Array[int] = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X]
+	var aniso: Array[int] = [Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X, Viewport.ANISOTROPY_16X]
 	vp.anisotropic_filtering_level = aniso[clampi(quality, 0, 3)]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
@@ -141,14 +141,9 @@ static func apply_viewport(vp: Viewport, quality: int) -> void:
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 			vp.msaa_3d = Viewport.MSAA_DISABLED
 			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-			vp.scaling_3d_scale = 0.67
+			vp.scaling_3d_scale = 0.77
+			vp.fsr_sharpness = 0.0
 		1:
-			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-			vp.msaa_3d = Viewport.MSAA_DISABLED
-			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-			vp.scaling_3d_scale = 0.8
-		2:
-			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 			vp.msaa_3d = Viewport.MSAA_2X
 		_:
 			vp.msaa_3d = Viewport.MSAA_4X

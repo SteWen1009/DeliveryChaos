@@ -37,21 +37,47 @@ static var _tex_cache: Dictionary = {}
 
 ## Detailstufe der Materialien: 0/1 = einfach (wie bisher), 2 = Hoch, 3 = Ultra.
 static func detail_amount() -> float:
-	var q := clampi(Settings.quality, 0, 3)
-	return [0.0, 0.0, 1.0, 1.7][q]
+	var q := clampi(Settings.active_quality, 0, 3)
+	return [0.0, 1.7, 2.2, 2.8][q]
 
 
-## Rauschtextur. Auflösung und Feinheit wachsen mit der Qualitätsstufe (Niedrig halb, Mittel wie
-## angegeben, Hoch doppelt, Ultra vierfach bis 2048) – die Strukturgröße bleibt gleich, es kommen
+## Erzeugt alle Rauschtexturen einer Stufe schon vorab (im Menü), damit die Runde ohne Wartezeit startet.
+static func warm_textures(q: int) -> void:
+	var saved := Settings.active_quality
+	Settings.active_quality = q
+	noise_tex(0.012, 3, false, 11)
+	noise_tex(0.03, 4, false, 23)
+	noise_tex(0.045, 4, true, 37)
+	noise_tex(0.11, 4, true, 41, 512, false, 5.0)
+	noise_tex(0.02, 1, false, 53, 512, true)
+	noise_tex(0.05, 3, false, 5, 256)
+	noise_tex(0.05, 3, false, 9, 256)
+	for k in ["scratch", "grain", "pores"]:
+		Mats.add_detail(StandardMaterial3D.new(), k)
+	Mats.fabric(Color.WHITE)
+	Settings.active_quality = saved
+
+
+## Rauschtextur. Auflösung und Feinheit wachsen mit der Qualitätsstufe (Niedrig wie angegeben,
+## ab Mittel vierfach bis 2048 und mit immer mehr feinen Oktaven) – die Strukturgröße bleibt gleich, es kommen
 ## nur feinere Details dazu.
 static func noise_tex(freq: float, octaves: int, normal: bool, seed_v: int = 1, size: int = 512,
-		cellular: bool = false, bump: float = 4.0) -> NoiseTexture2D:
-	var q := clampi(Settings.quality, 0, 3)
+		cellular: bool = false, bump: float = 4.0) -> Texture2D:
+	var q := clampi(Settings.active_quality, 0, 3)
 	var key := "%s|%s|%s|%s|%s|%s|%s|%d" % [freq, octaves, normal, seed_v, size, cellular, bump, q]
 	if _tex_cache.has(key):
 		return _tex_cache[key]
-	var mult: Array[float] = [0.5, 1.0, 2.0, 4.0]
-	var extra: Array[int] = [0, 0, 2, 4]
+	# Schon einmal erzeugt? Dann von der Festplatte laden (sofort statt ~2 s pro Textur).
+	var path := "user://texcache/v2_%s.png" % key.sha1_text()
+	if FileAccess.file_exists(path):
+		var img := Image.load_from_file(path)
+		if img != null and not img.is_empty():
+			img.generate_mipmaps(normal)
+			var cached := ImageTexture.create_from_image(img)
+			_tex_cache[key] = cached
+			return cached
+	var mult: Array[float] = [1.0, 4.0, 4.0, 4.0]
+	var extra: Array[int] = [0, 4, 6, 8]
 	var eff := mini(int(float(size) * mult[q]), 2048)
 	var n := FastNoiseLite.new()
 	if cellular:
@@ -72,6 +98,20 @@ static func noise_tex(freq: float, octaves: int, normal: bool, seed_v: int = 1, 
 	if normal:
 		t.bump_strength = bump
 	_tex_cache[key] = t
+	var state := {"saved": false}
+	t.changed.connect(func() -> void:
+		if state["saved"]:
+			return
+		var im := t.get_image()
+		if im == null or im.is_empty():
+			return
+		state["saved"] = true
+		if OS.get_environment("DC_DEBUG").contains("texlog"):
+			print("[WH] textur %dx%d erzeugt (%s)" % [eff, eff, key])
+		var copy := im.duplicate() as Image
+		WorkerThreadPool.add_task(func() -> void:
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://texcache"))
+			copy.save_png(path)))
 	return t
 
 

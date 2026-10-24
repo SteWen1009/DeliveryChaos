@@ -14,7 +14,7 @@ static func std(color: Color, rough: float = 0.6, metal: float = 0.0) -> Standar
 
 
 static func _shared(key: String, builder: Callable) -> StandardMaterial3D:
-	var k := key + "#" + str(Settings.quality)
+	var k := key + "#" + str(Settings.active_quality)
 	if not _cache.has(k):
 		_cache[k] = builder.call()
 	return _cache[k]
@@ -22,12 +22,12 @@ static func _shared(key: String, builder: Callable) -> StandardMaterial3D:
 
 ## Zusätzliche Feinstruktur (Kratzer, Maserung, Poren) als Triplanar-Normalmap – erst ab Hoch.
 static func add_detail(m: StandardMaterial3D, kind: String) -> StandardMaterial3D:
-	var q := Settings.quality
-	if q < 2:
+	var q := Settings.active_quality
+	if q < 1:
 		return m
-	var tex: NoiseTexture2D
+	var tex: Texture2D
 	var scale := 4.0
-	var strength := 0.5 if q == 2 else 0.85
+	var strength: float = [0.0, 0.85, 1.1, 1.4][q]
 	match kind:
 		"scratch":
 			tex = HallBuilder.noise_tex(0.09, 4, true, 71, 512, false, 6.0)
@@ -104,10 +104,10 @@ static func fabric(c: Color, rough: float = 0.9) -> StandardMaterial3D:
 
 ## Feine Gewebestruktur und Knitter (Triplanar-Normalmap, braucht keine Tangenten).
 static func _weave(m: StandardMaterial3D, strength: float) -> void:
-	var q := Settings.quality
+	var q := Settings.active_quality
 	m.normal_enabled = true
 	m.normal_texture = HallBuilder.noise_tex(0.06, 3, true, 3, 256, true, 3.0 + float(q) * 0.8)
-	m.normal_scale = strength * (1.0 + 0.35 * float(maxi(q - 1, 0)))
+	m.normal_scale = strength * (1.0 + 0.3 * float(q))
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3(7.0, 7.0, 7.0)
 
@@ -119,7 +119,7 @@ static func skin(c: Color = Color(0.82, 0.60, 0.47)) -> StandardMaterial3D:
 	m.rim_tint = 0.65
 	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	add_detail(m, "pores")
-	if Settings.quality >= 3:
+	if Settings.active_quality >= 2:
 		m.subsurf_scatter_enabled = true
 		m.subsurf_scatter_strength = 0.3
 	return m
