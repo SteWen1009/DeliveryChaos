@@ -1,7 +1,7 @@
 # Delivery Chaos (Godot 4.7)
 
-Rennspiel mit Einkaufswagen im Hochregal-Lager. Aktueller Stand: **Einzelspieler "Paket-Rush"** –
-in 2 Minuten so viele Pakete wie möglich zur Station mit der passenden Zahl bringen.
+Rennspiel mit Einkaufswagen im Hochregal-Lager. Pakete in der eigenen Farbe aufheben und zur Station
+mit der passenden Zahl bringen – allein (2 Minuten) oder online mit bis zu 5 Teilnehmern.
 
 ## Starten
 `start.bat` doppelklicken. Sie sucht Godot 4.7.2 automatisch (Ordner `godot\` neben der Datei oder `Downloads`)
@@ -25,12 +25,30 @@ und richtet das Projekt beim ersten Start selbst ein.
 - Normales Paket 1 Punkt, goldenes Express-Paket 3 Punkte, jede 3. Lieferung in Folge +1 Bonus.
 - Harter Aufprall (≥ 8 m/s) lässt das Paket fallen und setzt die Serie zurück.
 
+## Mehrspieler (online, ohne Router-Einstellungen)
+Hauptmenü → **Mehrspieler** → *Spiel erstellen* oder *Spiel beitreten*.
+- **Miteinander:** alle liefern gemeinsam, die Pakete zählen fürs Team.
+- **Gegeneinander:** jeder für sich, wer die meisten Punkte hat, gewinnt.
+- Bis zu **5 Teilnehmer** (Menschen + Computergegner). Der Host stellt im Warteraum Modus, Computergegner (jeder Name nur einmal),
+  Rundenzeit (2–5 Minuten) ein; jede Farbe gibt es nur einmal.
+- Beitreten mit **Spielcode** (z. B. `HK7Q2D`) oder aus der **Liste offener Spiele**.
+- Verbindung über kostenlose öffentliche MQTT-Server (HiveMQ, EMQX, Mosquitto, Port 1883). In Netzen, die Port 1883 sperren
+  (Schule, Firma), geht das nicht. Spielcodes nicht öffentlich posten.
+- Der Host rechnet alle Regeln (Pakete, Punkte, Zeit, Computergegner), jeder fährt seinen Wagen selbst.
+
+## Controller (Xbox)
+Menüs: Steuerkreuz/Stick, **A** bestätigen, **B** zurück. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
+**A** springen, **Y** Kamera, rechter Stick umsehen, **Start** zurücksetzen, **Back** Pause. Vibration bei Aufprall, Landung, Boost, Lieferung.
+
 ## Musik und Töne
 `assets/audio/Music.mp3` ist **nicht** im Repo (Rechte unklar) – Datei selbst dort ablegen.
 Effekte liegen in `assets/audio/sfx/`, die übrigen Klänge erzeugt `scripts/core/synth.gd` selbst.
 
 ## Tests
 ```
+python tools/mini_broker.py 18830                                           # lokaler Test-Broker
+Godot_console.exe --headless --path . -- --broker 127.0.0.1:18830 --mp-host 1 1 2 <Ordner>   # Host (Modus 0/1, Bots, Menschen)
+Godot_console.exe --headless --path . -- --broker 127.0.0.1:18830 --mp-join <Ordner>        # Mitspieler
 Godot_console.exe --path . --resolution 1600x900 -- --test-shots <Ordner>   # Screenshots + [WH]-Log
 Godot_console.exe --path . -- --test-shots <Ordner> --perf --quality 1       # Bildrate
 ```

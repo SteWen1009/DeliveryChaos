@@ -12,6 +12,8 @@ var _rider: Rider
 var _cart_model: CartModel
 var _profile: Label
 var _swatches: Array[Button] = []
+var _mp: MpScreens
+var _first_button: Button
 var _notice: Label
 var _settings_overlay: ColorRect
 var _menu_time := 0.0
@@ -26,6 +28,7 @@ func _ready() -> void:
 	if Settings.quality != Settings.active_quality:
 		HallBuilder.warm_textures(Settings.quality)
 	_build_interface()
+	_after_ready.call_deferred()
 
 
 func _build_world() -> void:
@@ -141,7 +144,7 @@ func _build_interface() -> void:
 	menu.add_theme_constant_override("separation", 7)
 	menu_panel.add_child(menu)
 	menu.add_child(_menu_button("EINZELSPIELER", "Fahrhalle starten", true, _start_singleplayer))
-	menu.add_child(_menu_button("ONLINE MULTIPLAYER", "Lobbys & Freundescode", false, _open_multiplayer))
+	menu.add_child(_menu_button("MEHRSPIELER", "Online mit Freunden und Computern", false, _open_multiplayer))
 	menu.add_child(_menu_button("EINSTELLUNGEN", "Grafik, Ton & Steuerung", false, _open_settings))
 	menu.add_child(_menu_button("BEENDEN", "Spiel schließen", false, _quit_game))
 
@@ -182,6 +185,8 @@ func _menu_button(title: String, detail: String, primary: bool, action: Callable
 	button.mouse_entered.connect(Audio.ui_hover)
 	button.pressed.connect(Audio.ui_confirm)
 	button.pressed.connect(action)
+	if _first_button == null:
+		_first_button = button
 	return button
 
 
@@ -210,7 +215,19 @@ func _start_singleplayer() -> void:
 
 
 func _open_multiplayer() -> void:
-	_notice.text = "ONLINE-MULTIPLAYER WIRD ALS NÄCHSTES ANGESCHLOSSEN."
+	if is_instance_valid(_mp):
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 9
+	add_child(layer)
+	_mp = MpScreens.new()
+	layer.add_child(_mp)
+	_mp.closed.connect(func() -> void:
+		layer.queue_free()
+		_mp = null)
+	_mp.start_game.connect(func() -> void:
+		_notice.text = "RUNDE WIRD GELADEN …"
+		App.goto_arena())
 
 
 func _open_settings() -> void:
@@ -395,3 +412,14 @@ func _update_swatches() -> void:
 
 func _update_profile() -> void:
 	_profile.text = "%s  •  %s" % [Settings.player_name.to_upper(), PlayerColors.color_name(Settings.color_index)]
+
+
+## Nach einer Online-Runde zurück im Menü: Warteraum wieder öffnen bzw. Hinweis zeigen.
+func _after_ready() -> void:
+	if _first_button != null and not Net.is_online():
+		_first_button.grab_focus()
+	if Net.is_online():
+		_open_multiplayer()
+	elif App.menu_notice != "":
+		_notice.text = App.menu_notice.to_upper()
+		App.menu_notice = ""

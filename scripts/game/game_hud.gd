@@ -32,6 +32,10 @@ var _time_panel: PanelContainer
 var _hint_t: float = 16.0
 var _show_fps: bool = false
 var _last_delivered: int = -1
+var _scoreboard: VBoxContainer
+var _team_label: Label
+var _sb_t: float = 0.0
+var _using_pad: bool = false
 
 
 func setup(g: DeliveryGame, c: Cart, r: CameraRig, info: Dictionary) -> void:
@@ -51,6 +55,11 @@ func setup(g: DeliveryGame, c: Cart, r: CameraRig, info: Dictionary) -> void:
 	_build_bottom(info)
 	_build_center()
 	game.changed.connect(_refresh)
+	if game.online and not game.is_host:
+		Net.returned_to_lobby.connect(func() -> void: App.goto_menu())
+		Net.left.connect(func(reason: String) -> void:
+			App.menu_notice = reason
+			App.goto_menu())
 	game.message.connect(_add_message)
 	game.countdown.connect(_on_countdown)
 	game.round_over.connect(_on_round_over)
@@ -87,6 +96,9 @@ func _build_top_left() -> void:
 	_streak_chip.add_child(_streak_label)
 	_streak_chip.visible = false
 	h.add_child(_streak_chip)
+	_team_label = UiKit.label("", 22, Color(0.75, 1.0, 0.8))
+	_team_label.visible = game.mode == Net.Mode.COOP
+	v.add_child(_team_label)
 
 
 func _build_top_center() -> void:
@@ -138,10 +150,20 @@ func _build_top_right() -> void:
 	_time_label.custom_minimum_size = Vector2(190.0, 0.0)
 	v.add_child(_time_label)
 	_fps_label = UiKit.label("", 16, Color(0.7, 1.0, 0.7), false, HORIZONTAL_ALIGNMENT_RIGHT)
-	_fps_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_fps_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_fps_label.position = Vector2(-36.0, 150.0)
+	_fps_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_fps_label.position = Vector2(-44.0, -170.0)
 	_root.add_child(_fps_label)
+	if game.mode != DeliveryGame.MODE_SOLO:
+		var sbp := UiKit.panel(Color(0.02, 0.035, 0.055, 0.72))
+		sbp.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		sbp.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		sbp.position = Vector2(-36.0, 158.0)
+		_root.add_child(sbp)
+		_scoreboard = VBoxContainer.new()
+		_scoreboard.add_theme_constant_override("separation", 2)
+		sbp.add_child(_scoreboard)
 
 
 func _build_bottom(info: Dictionary) -> void:
@@ -174,6 +196,9 @@ func _build_bottom(info: Dictionary) -> void:
 	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hint.position = Vector2(0.0, -30.0)
 	_root.add_child(_hint)
+	_using_pad = not Input.get_connected_joypads().is_empty()
+	if _using_pad:
+		_update_hint()
 
 
 func _build_center() -> void:
@@ -220,6 +245,10 @@ func _process(delta: float) -> void:
 		_time_label.add_theme_color_override("font_color", UiKit.PAPER)
 	_speed_label.text = "%d" % roundi(absf(cart.forward_speed) * 3.6)
 
+	_sb_t += delta
+	if _sb_t >= 0.25:
+		_sb_t = 0.0
+		_update_scoreboard()
 	if Input.is_action_just_pressed("toggle_fps"):
 		_show_fps = not _show_fps
 	_fps_label.text = ("%d FPS  ·  %.1f ms" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0)]) if _show_fps else ""
@@ -271,7 +300,7 @@ func _add_message(text: String, color: Color) -> void:
 		(old["label"] as Label).queue_free()
 
 
-func _on_delivered(_st: Station, _p: Parcel, pts: int, _bonus: bool) -> void:
+func _on_delivered(_st: Station, _express: bool, pts: int, _bonus: bool) -> void:
 	var pop := UiKit.label("+%d" % pts, 120, Color(0.6, 1.0, 0.7), true, HORIZONTAL_ALIGNMENT_CENTER)
 	pop.anchor_left = 0.5
 	pop.anchor_right = 0.5
@@ -316,6 +345,9 @@ func _on_round_over(result: Dictionary) -> void:
 
 
 func _show_result(result: Dictionary) -> void:
+	if game.mode != DeliveryGame.MODE_SOLO:
+		_show_result_mp(result)
+		return
 	_result = _overlay()
 	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(1.0, 0.76, 0.1, 0.5))
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -346,7 +378,7 @@ func _show_result(result: Dictionary) -> void:
 	again.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
 	v.add_child(again)
 	var menu := UiKit.button("HAUPTMENÜ", UiKit.ACCENT, 24, Vector2(0.0, 54.0))
-	menu.pressed.connect(func(): Audio.ui_click(); App.goto_menu())
+	menu.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
 	v.add_child(menu)
 	again.grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -372,8 +404,11 @@ func toggle_pause() -> void:
 		_pause.queue_free()
 		_pause = null
 		get_tree().paused = false
+		cart.input_locked = game.state != DeliveryGame.State.RUNNING
 		return
-	get_tree().paused = true
+	get_tree().paused = not game.online
+	if game.online:
+		cart.input_locked = true
 	_pause = _overlay()
 	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(1.0, 0.76, 0.1, 0.45))
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -389,9 +424,10 @@ func toggle_pause() -> void:
 	v.add_child(resume)
 	var restart := UiKit.button("NEUSTART", UiKit.ACCENT, 26, Vector2(360.0, 60.0))
 	restart.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
-	v.add_child(restart)
+	if not game.online:
+		v.add_child(restart)
 	var menu := UiKit.button("HAUPTMENÜ", UiKit.ACCENT, 26, Vector2(360.0, 60.0))
-	menu.pressed.connect(func(): Audio.ui_click(); App.goto_menu())
+	menu.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
 	v.add_child(menu)
 	resume.grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -474,8 +510,9 @@ class MiniMap extends Control:
 				draw_rect(r.grow(2.0 + 2.0 * pulse), Color(1, 1, 1, 0.5 + 0.5 * pulse), false, 2.0)
 			draw_string(UiKit.font(true), r.position + Vector2(0.0, r.size.y * 0.5 + 8.0), str(st.number),
 				HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE)
-		for p in game.parcels:
-			if p.carried:
+		for pid2 in game.parcels:
+			var p: Parcel = game.parcels[pid2]
+			if p.carried or p.owner_id != game.local_id:
 				continue
 			var m := _w2m(p.global_position.x, p.global_position.z)
 			if p.express:
@@ -484,8 +521,134 @@ class MiniMap extends Control:
 			else:
 				draw_circle(m, 4.0, game.color.lightened(0.1))
 				draw_arc(m, 4.0, 0.0, TAU, 12, Color(0, 0, 0, 0.7), 1.0)
+		for pid3 in game.players:
+			var other: PlayerState = game.players[pid3]
+			if other.is_local or other.away or not is_instance_valid(other.cart):
+				continue
+			var om := _w2m(other.cart.global_position.x, other.cart.global_position.z)
+			draw_circle(om, 5.0, other.color())
+			draw_arc(om, 5.0, 0.0, TAU, 14, Color(0, 0, 0, 0.8), 1.5)
 		var cp := _w2m(cart.global_position.x, cart.global_position.z)
 		var fwd := cart.get_forward()
 		var f := Vector2(fwd.x, fwd.z).normalized()
 		var perp := Vector2(-f.y, f.x)
 		draw_colored_polygon(PackedVector2Array([cp + f * 10.0, cp - f * 6.0 + perp * 6.0, cp - f * 6.0 - perp * 6.0]), Color.WHITE)
+
+
+func _update_scoreboard() -> void:
+	if game.mode == Net.Mode.COOP:
+		_team_label.text = "TEAM  %d Pakete  ·  %d Punkte" % [game.team_delivered(), game.team_points()]
+	if _scoreboard == null:
+		return
+	for c in _scoreboard.get_children():
+		c.queue_free()
+	var coop := game.mode == Net.Mode.COOP
+	var list: Array = game.ranking()
+	if coop:
+		list.sort_custom(func(a: PlayerState, b: PlayerState) -> bool: return a.delivered > b.delivered)
+	for p in list:
+		var ps := p as PlayerState
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var bar := ColorRect.new()
+		bar.color = ps.color()
+		bar.custom_minimum_size = Vector2(6.0, 22.0)
+		row.add_child(bar)
+		var nm := UiKit.label(ps.player_name + (" (weg)" if ps.away else ""), 20, UiKit.PAPER if not ps.is_local else Color(1.0, 0.9, 0.4), true)
+		nm.custom_minimum_size = Vector2(190.0, 0.0)
+		row.add_child(nm)
+		var val := UiKit.label(str(ps.delivered) if coop else str(ps.points), 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
+		val.custom_minimum_size = Vector2(46.0, 0.0)
+		row.add_child(val)
+		_scoreboard.add_child(row)
+
+
+## Controller oder Tastatur zuletzt benutzt? Steuert den Hinweistext unten.
+func _input(event: InputEvent) -> void:
+	var pad := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5)
+	var kb := event is InputEventKey or event is InputEventMouseButton
+	if pad and not _using_pad:
+		_using_pad = true
+		_update_hint()
+	elif kb and _using_pad:
+		_using_pad = false
+		_update_hint()
+
+
+func _update_hint() -> void:
+	if _hint == null:
+		return
+	_hint.text = "RT Gas  ·  LT Bremse/Rückwärts  ·  Stick lenken  ·  A springen  ·  Y Kamera  ·  Start zurücksetzen  ·  Back Pause" if _using_pad \
+		else "WASD fahren   ·   Leertaste springen   ·   C Kamera   ·   R zurücksetzen   ·   Esc Pause   ·   M Musik"
+	_hint_t = 8.0
+
+
+func _leave_to_menu() -> void:
+	if game.online:
+		Net.leave()
+	App.goto_menu()
+
+
+func _show_result_mp(result: Dictionary) -> void:
+	_result = _overlay()
+	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(1.0, 0.76, 0.1, 0.5))
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	p.custom_minimum_size = Vector2(720.0, 0.0)
+	_result.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	v.add_child(UiKit.label("RUNDE VORBEI", 26, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER))
+	var rank: Array = result["ranking"]
+	if int(result["mode"]) == Net.Mode.COOP:
+		v.add_child(UiKit.label("%d" % int(result["team_delivered"]), 140, Color(0.6, 1.0, 0.7), true, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UiKit.label("PAKETE ALS TEAM GELIEFERT  ·  %d PUNKTE" % int(result["team_points"]), 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
+	else:
+		var head := "Unentschieden!"
+		var hc := Color(1.0, 0.8, 0.15)
+		if not bool(result["draw"]) and int(result["winner"]) >= 0:
+			var w: Dictionary = rank[0]
+			head = "%s gewinnt!" % str(w["name"])
+			hc = PlayerColors.color(int(w["color"])).lightened(0.3)
+		v.add_child(UiKit.label(head, 64, hc, true, HORIZONTAL_ALIGNMENT_CENTER))
+	var sep := Control.new()
+	sep.custom_minimum_size = Vector2(0.0, 10.0)
+	v.add_child(sep)
+	var place := 1
+	for e in rank:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 14)
+		var medal := UiKit.label("%d." % place, 26, Color(1.0, 0.82, 0.2) if place == 1 else UiKit.MUTED, true)
+		medal.custom_minimum_size = Vector2(40.0, 0.0)
+		row.add_child(medal)
+		var bar := ColorRect.new()
+		bar.color = PlayerColors.color(int(e["color"]))
+		bar.custom_minimum_size = Vector2(8.0, 30.0)
+		row.add_child(bar)
+		var nm := UiKit.label(str(e["name"]) + ("  (Computer)" if bool(e["bot"]) else ""), 26, UiKit.PAPER, true)
+		nm.custom_minimum_size = Vector2(300.0, 0.0)
+		row.add_child(nm)
+		row.add_child(UiKit.label("%d Pakete   %d Punkte" % [int(e["delivered"]), int(e["points"])], 22, UiKit.PAPER, false, HORIZONTAL_ALIGNMENT_RIGHT))
+		v.add_child(row)
+		place += 1
+	var sep2 := Control.new()
+	sep2.custom_minimum_size = Vector2(0.0, 14.0)
+	v.add_child(sep2)
+	var first: Button
+	if not game.online or Net.role == Net.Role.HOST:
+		first = UiKit.button("ZUR LOBBY", UiKit.ACCENT, 28, Vector2(0.0, 64.0))
+		first.pressed.connect(func():
+			Audio.ui_click()
+			Net.return_to_lobby_as_host()
+			App.goto_menu())
+		v.add_child(first)
+	else:
+		v.add_child(UiKit.label("Warte auf den Host …", 22, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_CENTER))
+	var leave := UiKit.button("VERLASSEN", UiKit.ACCENT, 24, Vector2(0.0, 54.0))
+	leave.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
+	v.add_child(leave)
+	(first if first != null else leave).grab_focus()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

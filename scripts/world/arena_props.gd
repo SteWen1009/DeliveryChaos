@@ -13,6 +13,11 @@ const STATION_X: Array[float] = [-21.0, -7.0, 7.0, 21.0]
 const STATION_Z: Array[float] = [-14.0, 14.0]
 
 static var _container_shader: Shader
+static var _solids: Array = []  ## Hindernisse für die Bot-Wegfindung
+
+
+static func _solid(c: Vector3, half: Vector2, yaw: float = 0.0) -> void:
+	_solids.append({"c": Vector2(c.x, c.z), "h": half, "yaw": yaw})
 
 
 ## Markierungen für den Hallenboden (Fußweg, Arena-Rand, Querwege).
@@ -38,6 +43,9 @@ static func floor_paint() -> Array:
 static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
+	_solids = []
+	for cx in ROWS:
+		_solid(Vector3(cx, 0.0, 0.0), Vector2(1.3, ROW_LEN * 0.5 + 0.2))
 	var root := Node3D.new()
 	root.name = "ArenaProps"
 	parent.add_child(root)
@@ -101,12 +109,15 @@ static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 		var rot: float = line[1]
 		for k in 3:
 			var off := Vector3(0.0, 0.0, float(k - 1) * 2.1).rotated(Vector3.UP, rot)
+			_solid(p + off, Vector2(0.35, 1.0), rot)
 			_static_box(root, p + off + Vector3(0.0, 0.45, 0.0), Vector3(0.7, 0.9, 2.0), rot, haz)
 		blockers.append(Vector3(p.x, p.z, 3.4))
 
 	# --- Rampen ---
 	_ramp(root, Vector3(-14.0, 0.0, 3.0), 0.0)
 	_ramp(root, Vector3(14.0, 0.0, -3.0), PI)
+	_solid(Vector3(-14.0, 0.0, 3.0), Vector2(2.1, 3.1))
+	_solid(Vector3(14.0, 0.0, -3.0), Vector2(2.1, 3.1))
 	blockers.append(Vector3(-14.0, 3.0, 4.8))
 	blockers.append(Vector3(14.0, -3.0, 4.8))
 
@@ -123,6 +134,7 @@ static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 	# --- Kistenpyramiden zum Umfahren ---
 	for p in [Vector3(0.0, 0.0, -24.0), Vector3(-2.0, 0.0, 18.0)]:
 		_crate_pyramid(root, p)
+		_solid(p, Vector2(1.5, 0.8))
 		blockers.append(Vector3(p.x, p.z, 2.5))
 
 	# --- Boost-Felder: 10 in der Arena, 8 in den Regalgängen ---
@@ -157,7 +169,7 @@ static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 
 	return {
 		"stations": stations, "spots": spots, "blockers": blockers, "pads": pads,
-		"spawn": Vector3(0.0, 0.0, 34.0), "root": root,
+		"spawn": Vector3(0.0, 0.0, 34.0), "root": root, "solids": _solids,
 	}
 
 
@@ -209,6 +221,7 @@ static func _container(root: Node3D, pos: Vector3, yaw: float, c: Color, grain: 
 	mat.set_shader_parameter("detail", HallBuilder.detail_amount())
 	var yaw_use := yaw
 	if collide:
+		_solid(pos, Vector2(size.x * 0.5, size.z * 0.5), yaw_use)
 		_static_box(root, pos + Vector3(0.0, 1.3, 0.0), size, yaw_use, mat)
 	else:
 		var mi := MeshInstance3D.new()
@@ -258,6 +271,7 @@ static func _forklift(root: Node3D, pos: Vector3, yaw: float) -> void:
 	paint.commit(mesh, Mats.std(Color(0.95, 0.68, 0.05), 0.4, 0.2))
 	dark.commit(mesh, Mats.std(Color(0.05, 0.05, 0.055), 0.7, 0.0))
 	steel.commit(mesh, Mats.std(Color(0.15, 0.16, 0.18), 0.45, 0.8))
+	_solid(pos, Vector2(0.6, 1.3), yaw)
 	var body := _body(root, pos + Vector3(0.0, 1.0, 0.0), Vector3(1.2, 2.0, 2.6), yaw)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -290,6 +304,7 @@ static func _pallet_stacks(root: Node3D, rng: RandomNumberGenerator, blockers: A
 			cols.push_back(c)
 			top += h
 		var sz := Vector3(0.84, top, 1.24)
+		_solid(p, Vector2(0.42, 0.62), yaw)
 		_body(root, p + Vector3(0.0, top * 0.5, 0.0), sz, yaw)
 		blockers.append(Vector3(p.x, p.z, 1.3))
 		placed += 1

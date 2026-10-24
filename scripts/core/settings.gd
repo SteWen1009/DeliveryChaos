@@ -84,10 +84,10 @@ func apply_window() -> void:
 # --- Eingabe ---------------------------------------------------------------
 
 func _setup_input() -> void:
-	_action("cart_forward", [KEY_W, KEY_UP], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
-	_action("cart_back", [KEY_S, KEY_DOWN], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
-	_action("cart_left", [KEY_A, KEY_LEFT], [], [[JOY_AXIS_LEFT_X, -1.0]])
-	_action("cart_right", [KEY_D, KEY_RIGHT], [], [[JOY_AXIS_LEFT_X, 1.0]])
+	_action("cart_forward", [KEY_W, KEY_UP], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_action("cart_back", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
+	_action("cart_left", [KEY_A, KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
+	_action("cart_right", [KEY_D, KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
 	_action("cart_jump", [KEY_SPACE], [JOY_BUTTON_A], [])
 	_action("cart_reset", [KEY_R], [JOY_BUTTON_START], [])
 	_action("cam_toggle", [KEY_C], [JOY_BUTTON_Y], [])

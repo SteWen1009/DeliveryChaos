@@ -1,16 +1,18 @@
 class_name DeliveryGame
 extends Node
-## Einzelspieler-Modus "Paket-Rush": 2 Minuten, so viele Pakete wie möglich ausliefern.
-## Regeln wie in der Angabe, nur ohne Mitspieler/Bots:
-##  - immer 6 eigene Pakete im Lager (Zahl 1-8 = Zielstation, bevorzugt die seltenste Zahl),
-##  - Express-Paket (golden, 3 Punkte) alle 35-55 s, verschwindet nach 40 s,
-##  - jede 3. Lieferung in Folge: +1 Bonus, harter Aufprall (>= 8 m/s) lässt das Paket fallen.
+## Spielregeln "Paket-Rush" für Einzelspieler, Miteinander (Koop) und Gegeneinander (Versus).
+##
+## Host (auch im Einzelspieler): rechnet alle Regeln – Aufheben, Liefern, Punkte, Serie, Zeit, Express,
+## Paketverlust – für alle Teilnehmer (Menschen online + Bots) und schickt Snapshots.
+## Mitspieler: fahren lokal, spiegeln nur die Snapshots des Hosts (Pakete, Punkte, Zeit, andere Wagen).
+##
+## Jeder hat eigene Pakete in seiner Farbe (Strahl nur für den Besitzer). Koop: gemeinsame Teamwertung.
 
 signal state_changed(new_state: int)
 signal message(text: String, color: Color)
 signal changed
 signal parcel_picked(p: Parcel)
-signal parcel_delivered(station: Station, p: Parcel, pts: int, bonus: bool)
+signal parcel_delivered(station: Station, express: bool, pts: int, bonus: bool)
 signal parcel_dropped
 signal wrong_station(want: int)
 signal express_appeared
@@ -18,65 +20,170 @@ signal countdown(n: int)
 signal round_over(result: Dictionary)
 
 enum State { INTRO, COUNTDOWN, RUNNING, ENDED }
+enum Ev { MSG, PICK, DELIVER, WRONG, DROP, EXPRESS }
 
+const MODE_SOLO := -1
 const ROUND_TIME := 120.0
-const PARCELS := 6
 const DROP_IMPACT := 8.0
 const PICKUP_R := 1.8
 const EXPRESS_LIFETIME := 40.0
+const SNAP_HZ := 20.0
 
+var mode: int = MODE_SOLO
+var is_host: bool = true
+var online: bool = false
 var state: int = State.INTRO
 var time_left: float = ROUND_TIME
-var delivered: int = 0
-var points: int = 0
-var streak: int = 0
-var best_streak: int = 0
-var carrying: Parcel
-var parcels: Array[Parcel] = []
+var round_sec: float = ROUND_TIME
+var players: Dictionary = {}  # id -> PlayerState
+var order: Array[int] = []
+var local_id: int = 0
+var parcels: Dictionary = {}  # id -> Parcel
 var stations: Array[Station] = []
-var cart: Cart
-var color: Color = Color(0.14, 0.4, 0.9)
 var new_record: bool = false
+var last_result: Dictionary = {}
+
+# Werte des lokalen Spielers (für HUD und Ton)
+var delivered: int:
+	get: return players[local_id].delivered
+var points: int:
+	get: return players[local_id].points
+var streak: int:
+	get: return players[local_id].streak
+var best_streak: int:
+	get: return players[local_id].best_streak
+var carrying: Parcel:
+	get: return players[local_id].carrying
+var color: Color:
+	get: return players[local_id].color()
 
 var _info: Dictionary = {}
 var _root: Node3D
 var _rng := RandomNumberGenerator.new()
 var _cd: float = 3.0
 var _last_cd: int = 4
-var _express_timer: float = 25.0
-var _wrong_cd: float = 0.0
+var _next_pid: int = 1
+var _snap_t: float = 0.0
+var _snap_seq: int = 0
+var _cart_t: float = 0.0
+var _result_repeats: int = 0
+var _result_t: float = 0.0
+var _per_player: int = 6
+var _last_snap_seq: int = -1
+var _last_ranking_sig: String = ""
 
 
-func setup(c: Cart, info: Dictionary, parcel_root: Node3D) -> void:
-	cart = c
+func setup(info: Dictionary, parcel_root: Node3D, cfg: Dictionary, carts: Dictionary) -> void:
 	_info = info
 	_root = parcel_root
 	stations.assign(info["stations"])
-	color = PlayerColors.color(Settings.color_index)
-	_rng.randomize()
-	cart.impact.connect(_on_impact)
+	_rng.seed = int(cfg.get("seed", 1)) + 17
+	mode = int(cfg.get("mode", MODE_SOLO))
+	round_sec = float(cfg.get("round_sec", ROUND_TIME))
+	time_left = round_sec
+	online = Net.is_online() and mode != MODE_SOLO
+	is_host = (not online) or Net.role == Net.Role.HOST
+	local_id = Net.my_id if online else 0
+	for pd in cfg["players"]:
+		var p := PlayerState.new()
+		p.id = int(pd["id"])
+		p.player_name = str(pd["name"])
+		p.color_idx = int(pd["color"])
+		p.is_bot = bool(pd["bot"])
+		p.is_local = p.id == local_id
+		p.cart = carts.get(p.id)
+		players[p.id] = p
+		order.append(p.id)
+	_per_player = 6 if players.size() <= 3 else 5
+	for id in players:
+		var p: PlayerState = players[id]
+		if p.cart is Cart:
+			var cid: int = id
+			(p.cart as Cart).impact.connect(func(s: float) -> void: _on_cart_impact(cid, s))
+	if online:
+		if is_host:
+			Net.cart_received.connect(_on_net_cart)
+			Net.impact_received.connect(on_impact)
+			Net.client_left.connect(_on_client_left)
+		else:
+			Net.snapshot_received.connect(_apply_snapshot)
+			Net.event_received.connect(_on_net_event)
+			Net.result_received.connect(_on_net_result)
+			Net.left.connect(func(_r: String) -> void: pass)
 
+
+func local() -> PlayerState:
+	return players[local_id]
+
+
+func team_points() -> int:
+	var t := 0
+	for id in players:
+		t += (players[id] as PlayerState).points
+	return t
+
+
+func team_delivered() -> int:
+	var t := 0
+	for id in players:
+		t += (players[id] as PlayerState).delivered
+	return t
+
+
+## Rangliste: Punkte absteigend, bei Gleichstand wer zuerst auf diese Punktzahl kam.
+func ranking() -> Array:
+	var list: Array = []
+	for id in players:
+		list.append(players[id])
+	list.sort_custom(func(a: PlayerState, b: PlayerState) -> bool:
+		if a.points != b.points:
+			return a.points > b.points
+		if a.last_delivery_t != b.last_delivery_t:
+			return a.last_delivery_t < b.last_delivery_t
+		return order.find(a.id) < order.find(b.id))
+	return list
+
+
+func parcel_list() -> Array:
+	return parcels.values()
+
+
+# --- Rundenstart (Host) -------------------------------------------------------------------------
 
 func start_round() -> void:
-	for p in parcels:
-		if is_instance_valid(p):
-			p.queue_free()
+	if not is_host:
+		return
+	for pid in parcels:
+		if is_instance_valid(parcels[pid]):
+			(parcels[pid] as Parcel).queue_free()
 	parcels.clear()
-	carrying = null
-	delivered = 0
-	points = 0
-	streak = 0
-	best_streak = 0
-	time_left = ROUND_TIME
+	for id in players:
+		var p: PlayerState = players[id]
+		p.carrying = null
+		p.delivered = 0
+		p.points = 0
+		p.streak = 0
+		p.best_streak = 0
+		p.last_delivery_t = 999999.0
+		p.express_timer = _rng.randf_range(18.0, 32.0)
+		_lock_cart(p, true)
+	time_left = round_sec
 	new_record = false
 	_cd = 3.0
 	_last_cd = 4
-	_express_timer = _rng.randf_range(18.0, 32.0)
-	for i in PARCELS:
-		_spawn(false)
+	for id in players:
+		var p2: PlayerState = players[id]
+		if p2.away:
+			continue
+		for i in _per_player:
+			_spawn_for(p2, false)
 	_set_state(State.COUNTDOWN)
-	cart.input_locked = true
 	changed.emit()
+
+
+func _lock_cart(p: PlayerState, locked: bool) -> void:
+	if p.cart is Cart:
+		(p.cart as Cart).input_locked = locked
 
 
 func _set_state(s: int) -> void:
@@ -84,7 +191,12 @@ func _set_state(s: int) -> void:
 	state_changed.emit(s)
 
 
+# --- Takt ---------------------------------------------------------------------------------------
+
 func _physics_process(dt: float) -> void:
+	if online and not is_host:
+		_client_tick(dt)
+		return
 	match state:
 		State.COUNTDOWN:
 			_cd -= dt
@@ -93,145 +205,245 @@ func _physics_process(dt: float) -> void:
 				_last_cd = n
 				countdown.emit(n)
 			if _cd <= 0.0:
-				cart.input_locked = false
+				for id in players:
+					_lock_cart(players[id], false)
 				_set_state(State.RUNNING)
 				countdown.emit(0)
 		State.RUNNING:
 			_update_running(dt)
+	if online:
+		_snap_t += dt
+		if _snap_t >= 1.0 / SNAP_HZ:
+			_snap_t = 0.0
+			Net.broadcast_snapshot(_make_snapshot())
+		if _result_repeats > 0:
+			_result_t += dt
+			if _result_t >= 0.5:
+				_result_t = 0.0
+				_result_repeats -= 1
+				Net.broadcast_result(last_result)
 
 
 func _update_running(dt: float) -> void:
 	time_left = maxf(time_left - dt, 0.0)
-	_wrong_cd = maxf(_wrong_cd - dt, 0.0)
-
-	# Express-Paket
-	_express_timer -= dt
-	if _express_timer <= 0.0:
-		if _find_express() == null:
-			_spawn(true)
-			message.emit("EXPRESS-Paket aufgetaucht – zählt dreifach!", Color(1.0, 0.82, 0.2))
-			express_appeared.emit()
-			_express_timer = _rng.randf_range(35.0, 55.0)
-		else:
-			_express_timer = 4.0
-	for p in parcels.duplicate():
-		if p.express and not p.carried and p.age > EXPRESS_LIFETIME:
-			parcels.erase(p)
-			p.queue_free()
-			message.emit("Das Express-Paket ist verschwunden.", Color(0.8, 0.8, 0.85))
+	for id in players:
+		var p: PlayerState = players[id]
+		if p.away:
+			continue
+		p.wrong_cd = maxf(p.wrong_cd - dt, 0.0)
+		_express_step(p, dt)
+		_pickup_deliver_step(p)
+	for pid in parcels.keys():
+		var pc: Parcel = parcels[pid]
+		if pc.express and not pc.carried and pc.age > EXPRESS_LIFETIME:
+			parcels.erase(pid)
+			pc.queue_free()
+			var own: PlayerState = players.get(pc.owner_id)
+			if own != null:
+				_notify(own, Ev.MSG, "Das Express-Paket ist verschwunden.", "ccccd2")
 			changed.emit()
-
-	var cp := cart.global_position
-	if carrying == null:
-		for p in parcels:
-			if p.carried or p.lock_t > 0.0:
-				continue
-			var d := Vector2(cp.x - p.global_position.x, cp.z - p.global_position.z).length()
-			if d < PICKUP_R and cp.y < 1.6:
-				_pick_up(p)
-				break
-	else:
-		for st in stations:
-			if st.contains(cp) and cp.y < 2.2:
-				if st.number == carrying.number:
-					_deliver(st)
-				elif _wrong_cd <= 0.0:
-					_wrong_cd = 1.5
-					message.emit("Falsche Station! Dein Paket gehört zur %d" % carrying.number, Color(1.0, 0.45, 0.4))
-					wrong_station.emit(carrying.number)
-				break
-
 	if time_left <= 0.0:
 		_end_round()
 
 
-func _pick_up(p: Parcel) -> void:
-	carrying = p
-	p.reparent(cart.model.basket_anchor, false)
-	p.position = Vector3.ZERO
-	p.rotation = Vector3.ZERO
-	p.set_carried(true)
-	message.emit("Paket aufgehoben – bring es zu Station %d" % p.number, Station.station_color(p.number).lightened(0.2))
-	parcel_picked.emit(p)
+func _express_step(p: PlayerState, dt: float) -> void:
+	p.express_timer -= dt
+	if p.express_timer > 0.0:
+		return
+	if _find_express(p.id) == null:
+		_spawn_for(p, true)
+		_notify(p, Ev.MSG, "EXPRESS-Paket aufgetaucht – zählt dreifach!", "ffd133")
+		_notify(p, Ev.EXPRESS)
+		p.express_timer = _rng.randf_range(35.0, 55.0)
+	else:
+		p.express_timer = 4.0
+
+
+func _pickup_deliver_step(p: PlayerState) -> void:
+	var cp := p.world_pos()
+	if p.carrying == null:
+		for pid in parcels:
+			var pc: Parcel = parcels[pid]
+			if pc.owner_id != p.id or pc.carried or pc.lock_t > 0.0:
+				continue
+			var d := Vector2(cp.x - pc.global_position.x, cp.z - pc.global_position.z).length()
+			if d < PICKUP_R and cp.y < 1.6:
+				_pick_up(p, pc)
+				break
+	else:
+		for st in stations:
+			if st.contains(cp) and cp.y < 2.2:
+				if st.number == p.carrying.number:
+					_deliver(p, st)
+				elif p.wrong_cd <= 0.0:
+					p.wrong_cd = 1.5
+					_notify(p, Ev.MSG, "Falsche Station! Dein Paket gehört zur %d" % p.carrying.number, "ff7366")
+					_notify(p, Ev.WRONG, p.carrying.number)
+				break
+
+
+func _attach(pc: Parcel, p: PlayerState) -> void:
+	var anchor: Node3D = null
+	if p.cart is Cart:
+		anchor = (p.cart as Cart).model.basket_anchor
+	elif p.cart is RemoteCart:
+		anchor = (p.cart as RemoteCart).model.basket_anchor
+	if anchor != null:
+		pc.reparent(anchor, false)
+		pc.position = Vector3.ZERO
+		pc.rotation = Vector3.ZERO
+	pc.set_carried(true)
+	p.carrying = pc
+
+
+func _pick_up(p: PlayerState, pc: Parcel) -> void:
+	_attach(pc, p)
+	_notify(p, Ev.PICK, pc.number)
 	changed.emit()
 
 
-func _deliver(st: Station) -> void:
-	var p := carrying
-	carrying = null
-	streak += 1
-	best_streak = maxi(best_streak, streak)
-	var pts := p.value
-	var bonus := streak % 3 == 0
+func _deliver(p: PlayerState, st: Station) -> void:
+	var pc := p.carrying
+	p.carrying = null
+	p.streak += 1
+	p.best_streak = maxi(p.best_streak, p.streak)
+	var pts := pc.value
+	var bonus := p.streak % 3 == 0
 	if bonus:
 		pts += 1
-	points += pts
-	delivered += 1
-	st.pulse(color)
-	parcels.erase(p)
-	var was_express := p.express
-	p.queue_free()
-	message.emit("Geliefert! +%d" % pts, Color(0.55, 1.0, 0.65))
-	if bonus:
-		message.emit("Serie x%d: +1 Bonus!" % streak, Color(1.0, 0.82, 0.2))
+	p.points += pts
+	p.delivered += 1
+	p.last_delivery_t = round_sec - time_left
+	st.pulse(p.color())
+	var was_express := pc.express
+	parcels.erase(pc.id)
+	pc.queue_free()
+	_notify(p, Ev.DELIVER, pts, bonus, was_express, st.number)
 	if not was_express:
-		_spawn(false)
-	parcel_delivered.emit(st, p, pts, bonus)
+		_spawn_for(p, false)
 	changed.emit()
 
 
-func _on_impact(strength: float) -> void:
-	if state != State.RUNNING or carrying == null or strength < DROP_IMPACT:
+func _on_cart_impact(id: int, strength: float) -> void:
+	if online and not is_host:
+		Net.send_impact(strength)
 		return
-	var p := carrying
-	carrying = null
-	var fwd := cart.get_forward()
+	on_impact(id, strength)
+
+
+## Aufprall eines Wagens: ab 8 m/s fällt das getragene Paket herunter (Host entscheidet).
+func on_impact(id: int, strength: float) -> void:
+	if state != State.RUNNING or strength < DROP_IMPACT or not players.has(id):
+		return
+	var p: PlayerState = players[id]
+	var pc := p.carrying
+	if pc == null:
+		return
+	p.carrying = null
+	var fwd := Vector3.FORWARD
+	if p.cart is Cart:
+		fwd = (p.cart as Cart).get_forward()
 	fwd.y = 0.0
-	var cp := cart.global_position
-	p.reparent(_root, true)
-	p.global_position = Vector3(cp.x, 0.5, cp.z) - fwd.normalized() * 0.3
-	p.rotation = Vector3(0.0, _rng.randf() * TAU, 0.0)
-	p.drop_to_floor()
-	p.lock_t = 1.5
-	var tw := p.create_tween()
-	tw.tween_property(p, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	streak = 0
-	message.emit("Paket verloren! Serie zurückgesetzt.", Color(1.0, 0.5, 0.4))
-	parcel_dropped.emit()
+	var cp := p.world_pos()
+	pc.reparent(_root, true)
+	pc.global_position = Vector3(cp.x, 0.5, cp.z) - fwd.normalized() * 0.3
+	pc.rotation = Vector3(0.0, _rng.randf() * TAU, 0.0)
+	pc.drop_to_floor()
+	pc.lock_t = 1.5
+	var tw := pc.create_tween()
+	tw.tween_property(pc, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	p.streak = 0
+	_notify(p, Ev.MSG, "Paket verloren! Serie zurückgesetzt.", "ff8066")
+	_notify(p, Ev.DROP)
 	changed.emit()
 
+
+func _on_client_left(id: int) -> void:
+	if not players.has(id):
+		return
+	var p: PlayerState = players[id]
+	p.away = true
+	if p.carrying != null:
+		parcels.erase(p.carrying.id)
+		p.carrying.queue_free()
+		p.carrying = null
+	for pid in parcels.keys():
+		if (parcels[pid] as Parcel).owner_id == id:
+			(parcels[pid] as Parcel).queue_free()
+			parcels.erase(pid)
+	changed.emit()
+
+
+func _on_net_cart(a: Array) -> void:
+	var id := int(a[1])
+	var p: PlayerState = players.get(id)
+	if p != null and p.cart is RemoteCart:
+		(p.cart as RemoteCart).apply_state(a, 2)
+
+
+# --- Ende -----------------------------------------------------------------------------------------
 
 func _end_round() -> void:
-	cart.input_locked = true
-	if carrying != null:
-		carrying.set_carried(true)
-	new_record = delivered > Settings.best_deliveries or (delivered == Settings.best_deliveries and points > Settings.best_points)
-	if new_record and delivered > 0:
-		Settings.best_deliveries = delivered
-		Settings.best_points = points
-		Settings.save_settings()
-	else:
-		new_record = false
+	for id in players:
+		var p: PlayerState = players[id]
+		_lock_cart(p, true)
+		if p.carrying != null:
+			p.carrying.set_carried(true)
+	var me := local()
+	if mode == MODE_SOLO:
+		new_record = me.delivered > Settings.best_deliveries or (me.delivered == Settings.best_deliveries and me.points > Settings.best_points)
+		if new_record and me.delivered > 0:
+			Settings.best_deliveries = me.delivered
+			Settings.best_points = me.points
+			Settings.save_settings()
+		else:
+			new_record = false
+	last_result = _build_result()
 	_set_state(State.ENDED)
-	round_over.emit({
-		"delivered": delivered, "points": points, "best_streak": best_streak,
-		"record": new_record, "best_deliveries": Settings.best_deliveries,
-	})
+	round_over.emit(last_result)
+	if online:
+		Net.broadcast_snapshot(_make_snapshot())
+		Net.broadcast_result(last_result)
+		_result_repeats = 4
+		_result_t = 0.0
 
 
-# --- Paket-Spawn -----------------------------------------------------------------
+func _build_result() -> Dictionary:
+	var rank: Array = []
+	for p in ranking():
+		rank.append({"id": p.id, "name": p.player_name, "color": p.color_idx, "points": p.points,
+			"delivered": p.delivered, "best_streak": p.best_streak, "bot": p.is_bot})
+	var winner := -1
+	var draw := false
+	if mode == Net.Mode.VERSUS and rank.size() > 0:
+		winner = int(rank[0]["id"])
+		if rank.size() > 1 and int(rank[0]["points"]) == int(rank[1]["points"]) and \
+				(players[int(rank[0]["id"])] as PlayerState).last_delivery_t == (players[int(rank[1]["id"])] as PlayerState).last_delivery_t:
+			draw = true
+	var me := local()
+	return {
+		"delivered": me.delivered, "points": me.points, "best_streak": me.best_streak,
+		"mode": mode, "ranking": rank, "team_points": team_points(), "team_delivered": team_delivered(),
+		"winner": winner, "draw": draw, "record": new_record, "best_deliveries": Settings.best_deliveries,
+	}
 
-func _find_express() -> Parcel:
-	for p in parcels:
-		if p.express:
-			return p
+
+# --- Pakete ---------------------------------------------------------------------------------------
+
+func _find_express(owner: int) -> Parcel:
+	for pid in parcels:
+		var pc: Parcel = parcels[pid]
+		if pc.owner_id == owner and pc.express:
+			return pc
 	return null
 
 
-func _pick_number() -> int:
+func _pick_number(owner: int) -> int:
 	var counts: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0]
-	for p in parcels:
-		counts[p.number - 1] += 1
+	for pid in parcels:
+		var pc: Parcel = parcels[pid]
+		if pc.owner_id == owner:
+			counts[pc.number - 1] += 1
 	var low := 999
 	for c in counts:
 		low = mini(low, c)
@@ -242,9 +454,9 @@ func _pick_number() -> int:
 	return options[_rng.randi() % options.size()]
 
 
-func _spawn(express: bool) -> void:
+func _spawn_for(p: PlayerState, express: bool) -> void:
 	var spots: PackedVector3Array = _info["spots"]
-	var cp := cart.global_position
+	var cp := p.world_pos()
 	var good: Array[int] = []
 	var okay: Array[int] = []
 	for i in spots.size():
@@ -257,40 +469,249 @@ func _spawn(express: bool) -> void:
 			good.append(i)
 	var pool := good if not good.is_empty() else okay
 	var spot := spots[pool[_rng.randi() % pool.size()]] if not pool.is_empty() else spots[_rng.randi() % spots.size()]
-	var p := Parcel.new()
-	_root.add_child(p)
-	p.setup(_pick_number(), express, color)
-	p.position = spot
-	p.rotation.y = _rng.randf_range(-0.3, 0.3)
-	parcels.append(p)
+	var pc := Parcel.new()
+	_root.add_child(pc)
+	pc.id = _next_pid
+	_next_pid += 1
+	pc.owner_id = p.id
+	pc.setup(_pick_number(p.id), express, p.color())
+	pc.set_beam_allowed(p.id == local_id)
+	pc.position = spot
+	pc.rotation.y = _rng.randf_range(-0.3, 0.3)
+	parcels[pc.id] = pc
 
 
 func _near_other(pos: Vector3) -> bool:
-	for p in parcels:
-		if not p.carried and Vector2(p.position.x - pos.x, p.position.z - pos.z).length() < 3.0:
+	for pid in parcels:
+		var pc: Parcel = parcels[pid]
+		if not pc.carried and Vector2(pc.position.x - pos.x, pc.position.z - pos.z).length() < 3.0:
 			return true
 	return false
 
 
-## Wohin soll der Spieler? Station (mit Paket) oder nächstes eigenes Paket (Express zählt doppelt so nah).
-func get_target() -> Dictionary:
-	if carrying != null:
+# --- Ziele (Pfeil, Kompass, Bots) ------------------------------------------------------------------
+
+func target_for(p: PlayerState) -> Dictionary:
+	if p.carrying != null:
 		for st in stations:
-			if st.number == carrying.number:
+			if st.number == p.carrying.number:
 				return {"pos": st.global_position, "color": st.color, "kind": "station", "number": st.number}
 	var best: Parcel
 	var best_d := INF
-	var cp := cart.global_position
-	for p in parcels:
-		if p.carried or p.lock_t > 0.0:
+	var cp := p.world_pos()
+	for pid in parcels:
+		var pc: Parcel = parcels[pid]
+		if pc.owner_id != p.id or pc.carried or pc.lock_t > 0.0:
 			continue
-		var d := Vector2(cp.x - p.global_position.x, cp.z - p.global_position.z).length()
-		if p.express:
+		var d := Vector2(cp.x - pc.global_position.x, cp.z - pc.global_position.z).length()
+		if pc.express:
 			d *= 0.25
 		if d < best_d:
 			best_d = d
-			best = p
+			best = pc
 	if best != null:
-		var c := Color(1.0, 0.82, 0.2) if best.express else color
+		var c := Color(1.0, 0.82, 0.2) if best.express else p.color()
 		return {"pos": best.global_position, "color": c, "kind": "parcel", "number": best.number}
 	return {}
+
+
+func get_target() -> Dictionary:
+	return target_for(local())
+
+
+# --- Meldungen an Spieler --------------------------------------------------------------------------------
+
+func _notify(p: PlayerState, kind: int, a: Variant = null, b: Variant = null, c: Variant = null, d: Variant = null) -> void:
+	if p.is_bot:
+		return
+	if p.is_local:
+		_apply_event(kind, a, b, c, d)
+	elif online:
+		Net.send_event(p.id, [Net.Msg.EVENT, kind, a, b, c, d])
+
+
+func _apply_event(kind: int, a: Variant, b: Variant, c: Variant, d: Variant) -> void:
+	match kind:
+		Ev.MSG:
+			message.emit(str(a), Color.html(str(b)))
+		Ev.PICK:
+			var n := int(a)
+			message.emit("Paket aufgehoben – bring es zu Station %d" % n, Station.station_color(n).lightened(0.2))
+			parcel_picked.emit(local().carrying)
+		Ev.DELIVER:
+			var pts := int(a)
+			var bonus := bool(b)
+			message.emit("Geliefert! +%d" % pts, Color(0.55, 1.0, 0.65))
+			if bonus:
+				message.emit("Serie x%d: +1 Bonus!" % local().streak, Color(1.0, 0.82, 0.2))
+			var st: Station = null
+			for s in stations:
+				if s.number == int(d):
+					st = s
+			if st != null and not is_host:
+				st.pulse(local().color())
+			parcel_delivered.emit(st, bool(c), pts, bonus)
+		Ev.WRONG:
+			wrong_station.emit(int(a))
+		Ev.DROP:
+			parcel_dropped.emit()
+		Ev.EXPRESS:
+			express_appeared.emit()
+	changed.emit()
+
+
+func _on_net_event(a: Array) -> void:
+	if a.size() >= 6:
+		_apply_event(int(a[1]), a[2], a[3], a[4], a[5])
+
+
+# --- Netzwerk: Snapshots (Host) ------------------------------------------------------------------------------
+
+static func cart_fields(c: Node3D) -> Array:
+	## [x, y, z, yaw, vx, vy, vz, steer, lean, grounded]
+	if c is Cart:
+		var ct := c as Cart
+		var f := ct.get_forward()
+		return [ct.global_position.x, ct.global_position.y, ct.global_position.z, atan2(-f.x, -f.z),
+			ct.linear_velocity.x, ct.linear_velocity.y, ct.linear_velocity.z, ct.steer_smooth, ct.lean,
+			1 if ct.grounded_count >= 2 else 0]
+	if c is RemoteCart:
+		return (c as RemoteCart).state_fields()
+	return [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1]
+
+
+func _make_snapshot() -> Array:
+	_snap_seq += 1
+	var carts: Array = []
+	var scores: Array = []
+	for id in players:
+		var p: PlayerState = players[id]
+		var f := cart_fields(p.cart)
+		carts.append([id] + f)
+		scores.append([id, p.delivered, p.points, p.streak, 1 if p.away else 0])
+	var plist: Variant = null
+	if _snap_seq % 4 == 0 or state != State.RUNNING:
+		var arr: Array = []
+		for pid in parcels:
+			var pc: Parcel = parcels[pid]
+			var flags := (1 if pc.express else 0) | (2 if pc.carried else 0) | (4 if pc.on_pallet else 0)
+			var carrier := -1
+			if pc.carried:
+				for id in players:
+					if (players[id] as PlayerState).carrying == pc:
+						carrier = id
+			var gp := pc.global_position if not pc.carried else Vector3.ZERO
+			arr.append([pc.id, pc.owner_id, pc.number, flags, carrier, gp.x, gp.z, pc.lock_t])
+		plist = arr
+	return [Net.Msg.SNAP, _snap_seq, state, time_left, maxf(_cd, 0.0), carts, scores, plist]
+
+
+# --- Netzwerk: Mitspieler ---------------------------------------------------------------------------------------
+
+func _client_tick(dt: float) -> void:
+	_cart_t += dt
+	var me := local()
+	if me.cart is Cart:
+		var cart := me.cart as Cart
+		cart.input_locked = state != State.RUNNING
+		if _cart_t >= 1.0 / 20.0:
+			_cart_t = 0.0
+			Net.send_cart_state([Net.Msg.CART, local_id] + cart_fields(cart))
+
+
+func _apply_snapshot(a: Array) -> void:
+	if a.size() < 8:
+		return
+	var seq := int(a[1])
+	if seq <= _last_snap_seq and seq > _last_snap_seq - 1000:
+		return
+	_last_snap_seq = seq
+	var st := int(a[2])
+	time_left = float(a[3])
+	var cdv := float(a[4])
+	if st != state:
+		if st == State.COUNTDOWN:
+			_last_cd = 4
+		_set_state(st)
+		if st == State.RUNNING:
+			countdown.emit(0)
+	if st == State.COUNTDOWN:
+		var n := ceili(cdv)
+		if n != _last_cd and n >= 1:
+			_last_cd = n
+			countdown.emit(n)
+	var dirty := false
+	for c in a[5]:
+		var id := int(c[0])
+		if id == local_id:
+			continue
+		var p: PlayerState = players.get(id)
+		if p != null and p.cart is RemoteCart:
+			(p.cart as RemoteCart).apply_state(c, 1)
+	for sc in a[6]:
+		var p2: PlayerState = players.get(int(sc[0]))
+		if p2 == null:
+			continue
+		if p2.delivered != int(sc[1]) or p2.points != int(sc[2]) or p2.streak != int(sc[3]):
+			dirty = true
+		p2.delivered = int(sc[1])
+		p2.points = int(sc[2])
+		p2.streak = int(sc[3])
+		p2.best_streak = maxi(p2.best_streak, p2.streak)
+		p2.away = int(sc[4]) == 1
+		if p2.points > 0 and p2.last_delivery_t > 99999.0:
+			p2.last_delivery_t = round_sec - time_left
+	if a[7] != null:
+		_sync_parcels(a[7])
+		dirty = true
+	if dirty:
+		changed.emit()
+
+
+func _sync_parcels(list: Array) -> void:
+	var seen := {}
+	for p in players:
+		(players[p] as PlayerState).carrying = null
+	for e in list:
+		var pid := int(e[0])
+		seen[pid] = true
+		var pc: Parcel = parcels.get(pid)
+		var owner: PlayerState = players.get(int(e[1]))
+		if owner == null:
+			continue
+		var flags := int(e[3])
+		if pc == null:
+			pc = Parcel.new()
+			_root.add_child(pc)
+			pc.id = pid
+			pc.owner_id = owner.id
+			pc.setup(int(e[2]), (flags & 1) != 0, owner.color())
+			pc.set_beam_allowed(owner.id == local_id)
+			parcels[pid] = pc
+		pc.lock_t = float(e[7])
+		var carrier := int(e[4])
+		if (flags & 2) != 0 and players.has(carrier):
+			var cp: PlayerState = players[carrier]
+			if cp.carrying != pc:
+				_attach(pc, cp)
+			cp.carrying = pc
+		else:
+			if pc.carried:
+				pc.reparent(_root, true)
+				pc.set_carried(false)
+			pc.on_pallet = (flags & 4) != 0
+			if not pc.on_pallet:
+				pc.drop_to_floor()
+			pc.global_position = Vector3(float(e[5]), 0.0, float(e[6]))
+	for pid in parcels.keys():
+		if not seen.has(pid):
+			(parcels[pid] as Parcel).queue_free()
+			parcels.erase(pid)
+
+
+func _on_net_result(result: Dictionary) -> void:
+	if state == State.ENDED and not last_result.is_empty():
+		return
+	last_result = result
+	_set_state(State.ENDED)
+	round_over.emit(result)

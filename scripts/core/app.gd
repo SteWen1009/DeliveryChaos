@@ -13,6 +13,9 @@ var test_dir: String = ""
 var start_in_arena: bool = false
 var perf_only: bool = false
 var look_only: bool = false
+var menu_notice: String = ""
+var test_mp: String = ""
+var test_mp_args: PackedStringArray = PackedStringArray()
 var quality_override: int = -1
 
 var _fade_layer: CanvasLayer
@@ -32,6 +35,14 @@ func _init() -> void:
 					i += 1
 			"--drive":
 				start_in_arena = true
+			"--mp-host":
+				test_mp = "host"
+				test_mp_args = args.slice(i + 1, i + 5)
+				i += 4
+			"--mp-join":
+				test_mp = "join"
+				test_mp_args = args.slice(i + 1, i + 2)
+				i += 1
 			"--perf":
 				perf_only = true
 			"--look":
@@ -57,7 +68,12 @@ func _ready() -> void:
 	_fade_rect.modulate.a = 0.0
 	_fade_layer.add_child(_fade_rect)
 
-	if test_mode:
+	if test_mp != "":
+		var mp := Node.new()
+		mp.name = "TestMp"
+		mp.set_script(load("res://scripts/test/test_mp.gd"))
+		add_child(mp)
+	elif test_mode:
 		var runner := Node.new()
 		runner.name = "TestRun"
 		runner.set_script(load("res://scripts/test/test_run.gd"))

@@ -70,7 +70,30 @@ func _look() -> void:
 	get_tree().quit(0)
 
 
+func _mp_ui() -> void:
+	await get_tree().create_timer(4.0).timeout
+	var menu := get_tree().current_scene
+	menu._open_multiplayer()
+	await get_tree().create_timer(1.0).timeout
+	await _shot("mp_1_home")
+	var mp: MpScreens = menu._mp
+	mp._show_join()
+	await get_tree().create_timer(5.0).timeout
+	await _shot("mp_2_join")
+	mp._on_create()
+	await get_tree().create_timer(3.0).timeout
+	Net.set_bots(2)
+	Net.set_mode(1)
+	await get_tree().create_timer(1.0).timeout
+	await _shot("mp_3_lobby")
+	Net.leave()
+	get_tree().quit(0)
+
+
 func _run() -> void:
+	if OS.get_environment("DC_MPUI") != "":
+		await _mp_ui()
+		return
 	if OS.get_environment("DC_MENU") != "":
 		await get_tree().create_timer(5.0).timeout
 		await _shot("menu_hoch")

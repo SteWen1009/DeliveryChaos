@@ -12,6 +12,9 @@ static var _card_shader: Shader
 var number: int = 1
 var value: int = 1
 var express: bool = false
+var id: int = 0
+var owner_id: int = 0
+var beam_allowed: bool = true  ## Leuchtstrahl nur für den Besitzer
 var lock_t: float = 0.0  ## Sperrzeit nach Verlust: so lange nicht aufhebbar
 var age: float = 0.0
 var carried: bool = false
@@ -112,7 +115,7 @@ func _add_label(pos: Vector3, rot_deg: Vector3, color: Color) -> void:
 func _apply_mode() -> void:
 	_pallet.visible = on_pallet and not carried
 	_plate.visible = on_pallet and not carried
-	_beam.visible = not carried
+	_beam.visible = not carried and beam_allowed
 	_body.position = Vector3(0.0, 0.152 if (on_pallet and not carried) else 0.0, 0.0)
 
 
@@ -137,3 +140,9 @@ func _process(delta: float) -> void:
 	if not carried and not on_pallet:
 		# gelandetes Paket: zusätzlich Strahl dünn halten
 		pass
+
+
+func set_beam_allowed(v: bool) -> void:
+	beam_allowed = v
+	if _beam != null:
+		_beam.visible = not carried and beam_allowed
