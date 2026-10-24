@@ -41,7 +41,7 @@ Menüs: Steuerkreuz/Stick, **A** bestätigen, **B** zurück. Im Spiel: **RT** Ga
 **A** springen, **Y** Kamera, rechter Stick umsehen, **Start** zurücksetzen, **Back** Pause. Vibration bei Aufprall, Landung, Boost, Lieferung.
 
 ## Musik und Töne
-`assets/audio/Music.mp3` ist **nicht** im Repo (Rechte unklar) – Datei selbst dort ablegen.
+`assets/audio/Music.mp3` (freie Musik) läuft im Menü und in der Runde, **M** schaltet sie stumm.
 Effekte liegen in `assets/audio/sfx/`, die übrigen Klänge erzeugt `scripts/core/synth.gd` selbst.
 
 ## Tests
