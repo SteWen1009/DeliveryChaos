@@ -32,20 +32,46 @@ static func build(cfg: Dictionary) -> Node3D:
 	return root
 
 
-static func noise_tex(freq: float, octaves: int, normal: bool, seed_v: int = 1, size: int = 512) -> NoiseTexture2D:
+static var _tex_cache: Dictionary = {}
+
+
+## Detailstufe der Materialien: 0/1 = einfach (wie bisher), 2 = Hoch, 3 = Ultra.
+static func detail_amount() -> float:
+	var q := clampi(Settings.quality, 0, 3)
+	return [0.0, 0.0, 1.0, 1.7][q]
+
+
+## Rauschtextur. Auflösung und Feinheit wachsen mit der Qualitätsstufe (Niedrig halb, Mittel wie
+## angegeben, Hoch doppelt, Ultra vierfach bis 2048) – die Strukturgröße bleibt gleich, es kommen
+## nur feinere Details dazu.
+static func noise_tex(freq: float, octaves: int, normal: bool, seed_v: int = 1, size: int = 512,
+		cellular: bool = false, bump: float = 4.0) -> NoiseTexture2D:
+	var q := clampi(Settings.quality, 0, 3)
+	var key := "%s|%s|%s|%s|%s|%s|%s|%d" % [freq, octaves, normal, seed_v, size, cellular, bump, q]
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var mult: Array[float] = [0.5, 1.0, 2.0, 4.0]
+	var extra: Array[int] = [0, 0, 2, 4]
+	var eff := mini(int(float(size) * mult[q]), 2048)
 	var n := FastNoiseLite.new()
-	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n.frequency = freq
-	n.fractal_octaves = octaves
+	if cellular:
+		n.noise_type = FastNoiseLite.TYPE_CELLULAR
+		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		n.fractal_type = FastNoiseLite.FRACTAL_NONE
+	else:
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.fractal_octaves = octaves + extra[q]
+	n.frequency = freq * float(size) / float(eff)
 	n.seed = seed_v
 	var t := NoiseTexture2D.new()
 	t.noise = n
-	t.width = size
-	t.height = size
+	t.width = eff
+	t.height = eff
 	t.seamless = true
 	t.as_normal_map = normal
 	if normal:
-		t.bump_strength = 4.0
+		t.bump_strength = bump
+	_tex_cache[key] = t
 	return t
 
 
@@ -63,6 +89,9 @@ static func _add_floor(root: Node3D, hx: float, hz: float, rows: Array, row_len:
 	sm.set_shader_parameter("noise_a", noise_tex(0.012, 3, false, 11))
 	sm.set_shader_parameter("noise_b", noise_tex(0.03, 4, false, 23))
 	sm.set_shader_parameter("noise_n", noise_tex(0.045, 4, true, 37))
+	sm.set_shader_parameter("noise_n2", noise_tex(0.11, 4, true, 41, 512, false, 5.0))
+	sm.set_shader_parameter("noise_c", noise_tex(0.02, 1, false, 53, 512, true))
+	sm.set_shader_parameter("detail", detail_amount())
 
 	# Markierungen: gelbe Linien an den Regalgängen, weißer Fußweg an den Wänden
 	var rects := PackedVector4Array()
@@ -188,12 +217,13 @@ static func _add_racks(root: Node3D, rows: Array, row_len: float, colliders: boo
 		Color(0.64, 0.47, 0.31), Color(0.58, 0.42, 0.27), Color(0.70, 0.53, 0.35),
 		Color(0.52, 0.38, 0.25), Color(0.74, 0.60, 0.42)]
 
-	var post_mat := Mats.std(Color(0.04, 0.17, 0.58), 0.45, 0.3)
-	var beam_mat := Mats.std(Color(0.95, 0.36, 0.04), 0.42, 0.3)
-	var wood := Mats.std(Color(0.5, 0.36, 0.21), 0.92, 0.0)
+	var post_mat := Mats.add_detail(Mats.std(Color(0.04, 0.17, 0.58), 0.45, 0.3), "scratch")
+	var beam_mat := Mats.add_detail(Mats.std(Color(0.95, 0.36, 0.04), 0.42, 0.3), "scratch")
+	var wood := Mats.add_detail(Mats.std(Color(0.5, 0.36, 0.21), 0.92, 0.0), "grain")
 	var carton_mat := ShaderMaterial.new()
 	carton_mat.shader = load("res://shaders/cardboard.gdshader")
 	carton_mat.set_shader_parameter("grain", noise_tex(0.05, 3, false, 5, 256))
+	carton_mat.set_shader_parameter("detail", detail_amount())
 	var hazard := ShaderMaterial.new()
 	hazard.shader = load("res://shaders/hazard.gdshader")
 	var box_material: Material = carton_mat

@@ -133,7 +133,7 @@ func _add_plate_labels() -> void:
 		lab.text = "DELIVERY CHAOS"
 		lab.font = font
 		lab.font_size = 96
-		lab.pixel_size = 0.0014
+		lab.pixel_size = 0.00072
 		lab.outline_size = 0
 		lab.modulate = Color(1, 1, 1)
 		lab.shaded = true
@@ -280,7 +280,7 @@ static func _build_body_mesh() -> ArrayMesh:
 		var nrm := Vector3(0.97 * side, -0.243, 0.0)
 		var up := Vector3(0.243 * side, 0.97, 0.0)
 		var basis := Basis(nrm, up, nrm.cross(up))
-		col.add_box(Vector3(0.3 * side, 0.64, -0.1), Vector3(0.006, 0.16, 0.56), basis)
+		col.add_box(Vector3(0.3 * side, 0.64, -0.1), Vector3(0.006, 0.17, 0.88), basis)
 
 	var mesh := ArrayMesh.new()
 	zinc.commit(mesh)

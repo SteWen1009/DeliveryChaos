@@ -14,21 +14,49 @@ static func std(color: Color, rough: float = 0.6, metal: float = 0.0) -> Standar
 
 
 static func _shared(key: String, builder: Callable) -> StandardMaterial3D:
-	if not _cache.has(key):
-		_cache[key] = builder.call()
-	return _cache[key]
+	var k := key + "#" + str(Settings.quality)
+	if not _cache.has(k):
+		_cache[k] = builder.call()
+	return _cache[k]
+
+
+## Zusätzliche Feinstruktur (Kratzer, Maserung, Poren) als Triplanar-Normalmap – erst ab Hoch.
+static func add_detail(m: StandardMaterial3D, kind: String) -> StandardMaterial3D:
+	var q := Settings.quality
+	if q < 2:
+		return m
+	var tex: NoiseTexture2D
+	var scale := 4.0
+	var strength := 0.5 if q == 2 else 0.85
+	match kind:
+		"scratch":
+			tex = HallBuilder.noise_tex(0.09, 4, true, 71, 512, false, 6.0)
+			scale = 5.0
+		"grain":
+			tex = HallBuilder.noise_tex(0.12, 3, true, 72, 512, false, 5.0)
+			scale = 3.0
+		_:
+			tex = HallBuilder.noise_tex(0.25, 3, true, 73, 512, false, 3.0)
+			scale = 22.0
+			strength *= 0.7
+	m.normal_enabled = true
+	m.normal_texture = tex
+	m.normal_scale = strength
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(scale, scale, scale)
+	return m
 
 
 ## Verzinktes/verchromtes Drahtmetall des Wagens.
 static func zinc() -> StandardMaterial3D:
 	return _shared("zinc", func():
 		var m := std(Color(0.86, 0.88, 0.9), 0.24, 1.0)
-		return m)
+		return add_detail(m, "scratch"))
 
 
 static func steel_dark() -> StandardMaterial3D:
 	return _shared("steel_dark", func():
-		return std(Color(0.1, 0.11, 0.125), 0.42, 0.85))
+		return add_detail(std(Color(0.1, 0.11, 0.125), 0.42, 0.85), "scratch"))
 
 
 static func plastic_dark() -> StandardMaterial3D:
@@ -76,24 +104,10 @@ static func fabric(c: Color, rough: float = 0.9) -> StandardMaterial3D:
 
 ## Feine Gewebestruktur und Knitter (Triplanar-Normalmap, braucht keine Tangenten).
 static func _weave(m: StandardMaterial3D, strength: float) -> void:
-	if not _cache.has("weave_tex"):
-		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_CELLULAR
-		n.frequency = 0.06
-		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-		n.fractal_type = FastNoiseLite.FRACTAL_FBM
-		n.fractal_octaves = 3
-		var t := NoiseTexture2D.new()
-		t.noise = n
-		t.width = 256
-		t.height = 256
-		t.seamless = true
-		t.as_normal_map = true
-		t.bump_strength = 3.0
-		_cache["weave_tex"] = t
+	var q := Settings.quality
 	m.normal_enabled = true
-	m.normal_texture = _cache["weave_tex"]
-	m.normal_scale = strength
+	m.normal_texture = HallBuilder.noise_tex(0.06, 3, true, 3, 256, true, 3.0 + float(q) * 0.8)
+	m.normal_scale = strength * (1.0 + 0.35 * float(maxi(q - 1, 0)))
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3(7.0, 7.0, 7.0)
 
@@ -104,6 +118,10 @@ static func skin(c: Color = Color(0.82, 0.60, 0.47)) -> StandardMaterial3D:
 	m.rim = 0.3
 	m.rim_tint = 0.65
 	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	add_detail(m, "pores")
+	if Settings.quality >= 3:
+		m.subsurf_scatter_enabled = true
+		m.subsurf_scatter_strength = 0.3
 	return m
 
 

@@ -12,6 +12,7 @@ var test_mode: bool = false
 var test_dir: String = ""
 var start_in_arena: bool = false
 var perf_only: bool = false
+var look_only: bool = false
 var quality_override: int = -1
 
 var _fade_layer: CanvasLayer
@@ -33,6 +34,8 @@ func _init() -> void:
 				start_in_arena = true
 			"--perf":
 				perf_only = true
+			"--look":
+				look_only = true
 			"--quality":
 				if i + 1 < args.size():
 					quality_override = int(args[i + 1])

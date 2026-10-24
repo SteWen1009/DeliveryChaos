@@ -51,6 +51,7 @@ static func make_environment(quality: int) -> Environment:
 	env.ssao_light_affect = 0.35
 
 	env.ssr_enabled = quality >= 3
+	env.ssr_fade_in = 0.3
 	env.ssr_max_steps = 64
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
@@ -64,7 +65,7 @@ static func make_environment(quality: int) -> Environment:
 	env.fog_aerial_perspective = 0.25
 
 	# Staub im Licht (nur ab Hoch)
-	env.volumetric_fog_enabled = quality >= 3
+	env.volumetric_fog_enabled = false
 	env.volumetric_fog_density = 0.012
 	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.95)
 	env.volumetric_fog_anisotropy = 0.55
@@ -72,7 +73,7 @@ static func make_environment(quality: int) -> Environment:
 	env.volumetric_fog_ambient_inject = 0.25
 	env.volumetric_fog_gi_inject = 0.0
 
-	env.sdfgi_enabled = quality >= 3
+	env.sdfgi_enabled = false
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_bounce_feedback = 0.4
 	env.sdfgi_energy = 0.9
@@ -130,6 +131,8 @@ static func apply_viewport(vp: Viewport, quality: int) -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(sq)
 	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 	vp.use_taa = false
+	var aniso: Array[int] = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X]
+	vp.anisotropic_filtering_level = aniso[clampi(quality, 0, 3)]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = 1.0
@@ -149,4 +152,3 @@ static func apply_viewport(vp: Viewport, quality: int) -> void:
 			vp.msaa_3d = Viewport.MSAA_2X
 		_:
 			vp.msaa_3d = Viewport.MSAA_4X
-			vp.use_taa = true

@@ -5,6 +5,7 @@ shader_type spatial;
 // Details nur in der Nähe (spart viel Füllrate in den Regalen).
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform float detail = 0.0;
 uniform vec3 tint : source_color = vec3(1.0);
 
 varying vec3 lpos;
@@ -22,6 +23,16 @@ void fragment() {
 	vec3 col = COLOR.rgb * tint * (0.86 + 0.26 * g);
 	float rough = 0.86;
 
+	if (detail > 0.5 && length(VERTEX) < 14.0) {
+		// Pappfasern, Kantenabrieb, Schmutz
+		float f = texture(grain, wpos.xz * 13.0 + wpos.y * 9.0).r;
+		col *= 0.9 + 0.2 * f;
+		vec3 a = abs(lpos) * 2.0;
+		float edge = smoothstep(0.9, 1.0, max(a.x, max(a.y, a.z)));
+		col = mix(col, col * 1.22 + 0.03, edge * 0.55);
+		col *= 0.9 + 0.1 * smoothstep(-0.5, 0.2, lpos.y);
+		rough = 0.8 + 0.15 * f;
+	}
 	if (length(VERTEX) < 18.0) {
 		bool top = abs(lnrm.y) > 0.5;
 		bool fb = abs(lnrm.z) > 0.5;

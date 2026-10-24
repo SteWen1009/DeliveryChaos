@@ -44,7 +44,36 @@ func _perf() -> void:
 	get_tree().quit(0)
 
 
+func _look() -> void:
+	App.goto_arena()
+	await get_tree().create_timer(14.0).timeout
+	var cart: Cart = get_tree().current_scene.cart
+	cart.input_locked = true
+	await _shot("look_a")
+	# Nahaufnahmen von Figur und Wagen
+	var rig: CameraRig = get_tree().current_scene.rig
+	rig.set_process(false)
+	var base := cart.global_position - Vector3(0.0, Cart.RIDE_H, 0.0)
+	var fwd := cart.get_forward()
+	var right := fwd.cross(Vector3.UP)
+	var views := {
+		"look_cart": [base + right * 2.4 + fwd * 0.2 + Vector3(0, 1.3, 0), base + Vector3(0, 0.6, 0)],
+		"look_face": [base - fwd * 2.3 + right * 0.8 + Vector3(0, 1.75, 0), base - fwd * 1.0 + Vector3(0, 1.62, 0)],
+	}
+	cart.rider.set_head_visible(true)
+	cart.model.set_flag_visible(true)
+	for k in views:
+		rig.global_transform = Transform3D(Basis.looking_at(views[k][1] - views[k][0], Vector3.UP), views[k][0])
+		rig.camera.fov = 38.0
+		await _shot(k)
+	await get_tree().create_timer(0.5).timeout
+	get_tree().quit(0)
+
+
 func _run() -> void:
+	if App.look_only:
+		await _look()
+		return
 	if App.perf_only:
 		await _perf()
 		return

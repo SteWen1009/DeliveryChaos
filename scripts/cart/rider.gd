@@ -454,10 +454,6 @@ static func _build_parts() -> void:
 	d = {}
 	var skull := _skull_rings()
 	_bld(d, R.SKIN).add_loft(skull, Transform3D.IDENTITY, 40, 2.0)
-	# Wangenknochen und Kinn plastischer
-	for s in [-1.0, 1.0]:
-		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.05, -0.03, -0.07), Vector3(0.026, 0.026, 0.02), Basis.IDENTITY, 12, 5)
-	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.1, -0.075), Vector3(0.025, 0.02, 0.022), Basis.IDENTITY, 12, 5)
 	_parts["head"] = _finish(d)
 
 	d = {}

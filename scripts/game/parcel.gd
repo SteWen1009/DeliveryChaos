@@ -37,7 +37,7 @@ func setup(num: int, is_express: bool, owner_color: Color) -> void:
 
 	_pallet = MeshInstance3D.new()
 	_pallet.mesh = HallBuilder.get_pallet_mesh()
-	_pallet.material_override = Mats.std(Color(0.5, 0.36, 0.21), 0.92)
+	_pallet.material_override = Mats.add_detail(Mats.std(Color(0.5, 0.36, 0.21), 0.92), "grain")
 	add_child(_pallet)
 
 	_plate = MeshInstance3D.new()
@@ -62,6 +62,7 @@ func setup(num: int, is_express: bool, owner_color: Color) -> void:
 	var cm := ShaderMaterial.new()
 	cm.shader = _card_shader
 	cm.set_shader_parameter("grain", _grain)
+	cm.set_shader_parameter("detail", HallBuilder.detail_amount())
 	tint = Color(1.0, 0.86, 0.5) if is_express else Color(1, 1, 1)
 	cm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	box.material_override = cm
