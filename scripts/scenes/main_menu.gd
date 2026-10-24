@@ -80,6 +80,9 @@ func _build_world() -> void:
 	add_child(_pivot)
 	_key_light = _add_showcase_light(Vector3(-3.0, 3.4, 3.6), _accent, 5.0, 11.0)
 	_add_showcase_light(Vector3(3.0, 2.2, -3.4), Color("f29b4b"), 3.6, 9.0)
+	# weiches Aufhelllicht von der Kamera aus, damit das Gesicht auch bei dunklem Raumlicht (SDFGI) lesbar bleibt
+	var fill := _add_showcase_light(Vector3(0.6, 0.9, 4.6), Color(1.0, 0.95, 0.9), 2.4, 11.0)
+	fill.shadow_enabled = false
 
 	_camera = Camera3D.new()
 	_camera.name = "MenuCamera"

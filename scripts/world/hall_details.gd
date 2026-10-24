@@ -131,6 +131,7 @@ static func build(root: Node3D, hx: float, hz: float, rows: Array, row_len: floa
 	_side_zones(node, batch, hx, rng, blockers)
 	batch.flush(node)
 	_floor_marks(node, hx, hz, rng)
+	_floor_texts(node, rows, hz)
 
 
 # --- Rolltor --------------------------------------------------------------------------------------
@@ -498,7 +499,7 @@ static func _safety(parent: Node3D, hx: float, hz: float) -> void:
 		[Vector3(-hx + 0.5, 3.4, 22.0), PI * 0.5], [Vector3(hx - 0.5, 3.4, -22.0), -PI * 0.5],
 	]
 	var plate := MeshBuilder.new()
-	plate.add_box(Vector3.ZERO, Vector3(1.2, 0.42, 0.05))
+	plate.add_box(Vector3.ZERO, Vector3(1.7, 0.46, 0.05))
 	var m := ArrayMesh.new()
 	plate.commit(m, Mats.glow(Color(0.05, 0.62, 0.25), 1.6))
 	for s in spots:
@@ -507,7 +508,7 @@ static func _safety(parent: Node3D, hx: float, hz: float) -> void:
 		var mi := _inst(parent, m, p, yaw, null, false)
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
-		_label(parent, "NOTAUSGANG", p + fwd * 0.03, yaw, 62, Color(1, 1, 1), 0)
+		_label(parent, "NOTAUSGANG", p + fwd * 0.03, yaw, 50, Color(1, 1, 1), 0)
 		var cab_pos := p + fwd * 0.2 + Vector3(0.0, -2.0, 0.0)
 		_extinguisher(parent, Vector3(cab_pos.x, 0.0, cab_pos.z) + Vector3(sin(yaw + PI * 0.5), 0.0, cos(yaw + PI * 0.5)) * 1.8, yaw)
 
@@ -521,6 +522,8 @@ class PalletBatch:
 	var box_cols := PackedColorArray()
 	var wraps: Array[Transform3D] = []
 	var wrap_cols := PackedColorArray()
+	var crates: Array[Transform3D] = []
+	var crate_cols := PackedColorArray()
 	var carton: Array[Color] = [Color(0.64, 0.47, 0.31), Color(0.58, 0.42, 0.27), Color(0.7, 0.53, 0.35),
 		Color(0.52, 0.38, 0.25), Color(0.74, 0.6, 0.42)]
 
@@ -549,6 +552,96 @@ class PalletBatch:
 		var film := ShaderMaterial.new()
 		film.shader = load("res://shaders/stretch_film.gdshader")
 		HallBuilder._mm(node, "Wrap", BoxMesh.new(), film, wraps, wrap_cols, false, 90.0)
+		var crate_mat := StandardMaterial3D.new()
+		crate_mat.vertex_color_use_as_albedo = true
+		crate_mat.roughness = 0.55
+		HallBuilder._mm(node, "Crates", HallDetails._crate_mesh(), crate_mat, crates, crate_cols, true, 100.0)
+
+
+## Euro-Kunststoffkiste 0,6 x 0,4 x 0,4 m, oben offen, mit Griffmulden und Rippen.
+static func _crate_mesh() -> ArrayMesh:
+	if _meshes.has("crate"):
+		return _meshes["crate"]
+	var b := MeshBuilder.new()
+	var w := 0.6
+	var d := 0.4
+	var h := 0.4
+	var t := 0.022
+	b.add_box(Vector3(0.0, t * 0.5, 0.0), Vector3(w, t, d))
+	for sz in [-1.0, 1.0]:
+		b.add_box(Vector3(0.0, h * 0.5, sz * (d * 0.5 - t * 0.5)), Vector3(w, h, t))
+	for sx in [-1.0, 1.0]:
+		b.add_box(Vector3(sx * (w * 0.5 - t * 0.5), h * 0.5, 0.0), Vector3(t, h, d - t * 2.0))
+	# umlaufender Rand und Stapelrippen
+	b.add_box(Vector3(0.0, h - 0.012, d * 0.5 - 0.004), Vector3(w + 0.012, 0.024, 0.016))
+	b.add_box(Vector3(0.0, h - 0.012, -d * 0.5 + 0.004), Vector3(w + 0.012, 0.024, 0.016))
+	for sx in [-1.0, 1.0]:
+		b.add_box(Vector3(sx * (w * 0.5 - 0.004), h - 0.012, 0.0), Vector3(0.016, 0.024, d + 0.012))
+	for k in 3:
+		for sz in [-1.0, 1.0]:
+			b.add_box(Vector3((float(k) - 1.0) * 0.18, h * 0.5, sz * (d * 0.5 + 0.002)), Vector3(0.03, h - 0.06, 0.008))
+	var m := b.build()
+	_meshes["crate"] = m
+	return m
+
+
+static func _crate_stack(parent: Node3D, batch: PalletBatch, pos: Vector3, yaw: float, rng: RandomNumberGenerator,
+		blockers: Array[Vector3]) -> void:
+	var basis := Basis(Vector3.UP, yaw)
+	batch.pallets.append(Transform3D(basis, pos))
+	var cols: Array[Color] = [Color(0.1, 0.28, 0.75), Color(0.75, 0.12, 0.1), Color(0.14, 0.14, 0.15),
+		Color(0.9, 0.62, 0.08), Color(0.12, 0.5, 0.25), Color(0.55, 0.57, 0.6)]
+	var col: Color = cols[rng.randi() % cols.size()]
+	var levels := rng.randi_range(3, 6)
+	for k in levels:
+		var jitter := Vector3(rng.randf_range(-0.012, 0.012), 0.0, rng.randf_range(-0.012, 0.012))
+		var rot := Basis(Vector3.UP, yaw + (PI * 0.5 if k % 2 == 1 and false else 0.0))
+		batch.crates.append(Transform3D(rot, pos + jitter + Vector3(0.0, 0.14 + 0.4 * float(k), 0.0)))
+		batch.crate_cols.push_back(col.lightened(rng.randf_range(-0.04, 0.04)))
+	var top := 0.14 + 0.4 * float(levels)
+	_collider(parent, pos + Vector3(0.0, top * 0.5, 0.0), Vector3(0.84, top, 1.24), yaw)
+	blockers.append(Vector3(pos.x, pos.z, 1.3))
+
+
+## Aufgemalter Text (Kreidespray/Lack) flach auf dem Boden; yaw 0 = von +Z aus lesbar.
+static func _floor_text(parent: Node3D, text: String, pos: Vector3, yaw: float, size: int, col: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font = UiKit.font(true)
+	l.font_size = size
+	l.pixel_size = 0.0065
+	l.modulate = col
+	l.shaded = true
+	l.double_sided = false
+	l.outline_size = 0
+	l.rotation = Vector3(-PI * 0.5, yaw, 0.0)
+	l.position = Vector3(pos.x, 0.013, pos.z)
+	l.visibility_range_end = 70.0
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(l)
+
+
+static func _floor_texts(parent: Node3D, rows: Array, hz: float) -> void:
+	var node := Node3D.new()
+	node.name = "FloorText"
+	parent.add_child(node)
+	var sorted_rows: Array = rows.duplicate()
+	sorted_rows.sort()
+	var white := Color(0.9, 0.9, 0.86, 0.8)
+	var aisle := 0
+	for ri in sorted_rows.size() - 1:
+		var a: float = sorted_rows[ri]
+		var b: float = sorted_rows[ri + 1]
+		if b - a > 8.0:
+			continue
+		aisle += 1
+		var cx := (a + b) * 0.5
+		_floor_text(node, "GANG %d" % aisle, Vector3(cx, 0.0, 37.4), 0.0, 90, white)
+		_floor_text(node, "GANG %d" % aisle, Vector3(cx, 0.0, -37.4), PI, 90, white)
+	for gx in GATE_X:
+		_floor_text(node, "TOR FREIHALTEN", Vector3(gx, 0.0, -hz + 6.8), 0.0, 90, Color(0.95, 0.72, 0.05, 0.85))
+	for dx in DOCK_X:
+		_floor_text(node, "RAMPE", Vector3(dx, 0.0, hz - PLAT_DEPTH - 8.4), PI, 80, Color(0.9, 0.9, 0.86, 0.7))
 
 
 static func _wrap_color(rng: RandomNumberGenerator) -> Color:
@@ -694,7 +787,9 @@ static func _staging(parent: Node3D, batch: PalletBatch, hz: float, rng: RandomN
 					_wrapped_stack(node, batch, Vector3(x + 1.1, 0.0, z + rng.randf_range(-0.2, 0.2)), rng.randf_range(-0.15, 0.15), rng, blockers)
 			elif r < 0.7:
 				_wire_cage(node, batch, Vector3(x, 0.0, z), rng.randf_range(-0.2, 0.2), rng, blockers, rng.randf() < 0.6, 2 if rng.randf() < 0.4 else 1)
-			elif r < 0.85:
+			elif r < 0.78:
+				_crate_stack(node, batch, Vector3(x, 0.0, z), rng.randf_range(-0.2, 0.2), rng, blockers)
+			elif r < 0.9:
 				_pallet_jack(node, batch, Vector3(x, 0.0, z), rng.randf_range(-PI, PI), rng, rng.randf() < 0.5, blockers)
 		x += 4.4
 	# Ware direkt auf der Rampe an den Toren
@@ -824,8 +919,10 @@ static func _side_zones(parent: Node3D, batch: PalletBatch, hx: float, rng: Rand
 			var r := rng.randf()
 			if r < 0.4:
 				_wrapped_stack(node, batch, p, rng.randf_range(-0.4, 0.4), rng, blockers)
-			elif r < 0.75:
+			elif r < 0.62:
 				_wire_cage(node, batch, p, rng.randf_range(-0.3, 0.3), rng, blockers, rng.randf() < 0.65, 2 if rng.randf() < 0.35 else 1)
+			elif r < 0.82:
+				_crate_stack(node, batch, p, rng.randf_range(-0.3, 0.3), rng, blockers)
 			else:
 				_pallet_jack(node, batch, p, rng.randf_range(-PI, PI), rng, rng.randf() < 0.5, blockers)
 
