@@ -84,6 +84,9 @@ func apply_window() -> void:
 # --- Eingabe ---------------------------------------------------------------
 
 func _setup_input() -> void:
+	# Godot belegt Menü-Bestätigung/Zurück nur mit Tastatur: Xbox A bestätigt, B geht zurück.
+	_add_joy_button_if_missing(&"ui_accept", JOY_BUTTON_A)
+	_add_joy_button_if_missing(&"ui_cancel", JOY_BUTTON_B)
 	_action("cart_forward", [KEY_W, KEY_UP], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("cart_back", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_action("cart_left", [KEY_A, KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
@@ -121,3 +124,12 @@ func use_menu_quality() -> void:
 
 func use_game_quality() -> void:
 	active_quality = quality
+
+
+func _add_joy_button_if_missing(action: StringName, button: int) -> void:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventJoypadButton and (e as InputEventJoypadButton).button_index == button:
+			return
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	InputMap.action_add_event(action, ev)

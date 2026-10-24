@@ -90,7 +90,78 @@ func _mp_ui() -> void:
 	get_tree().quit(0)
 
 
+func _pad_btn(button: int, pressed: bool = true) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.device = 0
+	ev.button_index = button
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+
+
+func _pad_tap(button: int) -> void:
+	_pad_btn(button, true)
+	await get_tree().create_timer(0.12).timeout
+	_pad_btn(button, false)
+	await get_tree().create_timer(0.25).timeout
+
+
+func _focus_name() -> String:
+	var f := get_viewport().gui_get_focus_owner()
+	if f == null:
+		return "KEINER"
+	var t: Variant = f.text if "text" in f else f.name
+	return "%s: %s" % [f.get_class(), str(t).replace("
+", " | ")]
+
+
+## Menü nur mit simuliertem Xbox-Controller bedienen.
+func _pad_menu() -> void:
+	await get_tree().create_timer(4.5).timeout
+	var menu := get_tree().current_scene
+	print("[PAD] Start-Fokus: ", _focus_name())
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	print("[PAD] nach Steuerkreuz unten: ", _focus_name())
+	await _pad_tap(JOY_BUTTON_A)
+	await get_tree().create_timer(0.8).timeout
+	print("[PAD] A auf Mehrspieler -> Fenster offen: ", is_instance_valid(menu._mp), " | Fokus: ", _focus_name())
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	print("[PAD] Mehrspieler: unten -> ", _focus_name())
+	await _pad_tap(JOY_BUTTON_B)
+	await get_tree().create_timer(0.6).timeout
+	print("[PAD] B -> Mehrspieler zu: ", not is_instance_valid(menu._mp) or menu._mp == null, " | Fokus: ", _focus_name())
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	await _pad_tap(JOY_BUTTON_A)
+	await get_tree().create_timer(0.8).timeout
+	print("[PAD] A auf Einstellungen -> offen: ", is_instance_valid(menu._settings_overlay), " | Fokus: ", _focus_name())
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	print("[PAD] Einstellungen: unten -> ", _focus_name())
+	await _pad_tap(JOY_BUTTON_B)
+	await get_tree().create_timer(0.6).timeout
+	print("[PAD] B -> Einstellungen zu: ", not is_instance_valid(menu._settings_overlay), " | Fokus: ", _focus_name())
+	print("[PAD] Einstellungen: Fokus nach Schliessen: ", _focus_name())
+	# Beitreten-Seite: Bildschirmtastatur
+	await _pad_tap(JOY_BUTTON_DPAD_UP)
+	await _pad_tap(JOY_BUTTON_A)
+	await get_tree().create_timer(0.8).timeout
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	await _pad_tap(JOY_BUTTON_A)
+	await get_tree().create_timer(0.8).timeout
+	print("[PAD] Beitreten-Seite, Fokus: ", _focus_name())
+	for i in 3:
+		await _pad_tap(JOY_BUTTON_A)
+		await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	var code_edit: LineEdit = menu._mp._code_edit
+	print("[PAD] Code getippt: '", code_edit.text, "' | Fokus: ", _focus_name())
+	await _pad_tap(JOY_BUTTON_B)
+	await get_tree().create_timer(0.5).timeout
+	print("[PAD] B auf Beitreten -> Startseite, Fokus: ", _focus_name())
+	get_tree().quit(0)
+
+
 func _run() -> void:
+	if OS.get_environment("DC_PAD") != "":
+		await _pad_menu()
+		return
 	if OS.get_environment("DC_MPUI") != "":
 		await _mp_ui()
 		return

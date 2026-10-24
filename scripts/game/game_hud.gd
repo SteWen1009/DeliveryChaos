@@ -652,3 +652,9 @@ func _show_result_mp(result: Dictionary) -> void:
 	v.add_child(leave)
 	(first if first != null else leave).grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _pause != null and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
+		get_viewport().set_input_as_handled()
+		toggle_pause()

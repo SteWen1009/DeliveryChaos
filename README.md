@@ -3,9 +3,12 @@
 Rennspiel mit Einkaufswagen im Hochregal-Lager. Pakete in der eigenen Farbe aufheben und zur Station
 mit der passenden Zahl bringen – allein (2 Minuten) oder online mit bis zu 5 Teilnehmern.
 
-## Starten
-`start.bat` doppelklicken. Sie sucht Godot 4.7.2 automatisch (Ordner `godot\` neben der Datei oder `Downloads`)
-und richtet das Projekt beim ersten Start selbst ein.
+## Starten (Windows)
+**`start.bat` doppelklicken – mehr ist nicht nötig.**
+- Ist Godot nicht vorhanden, lädt `start.bat` es **einmalig automatisch** herunter (offizielle Version 4.7.2 von
+  github.com/godotengine, ca. 86 MB, mit SHA-512-Prüfung) und legt es in den Ordner `godot\` neben der Datei. Dafür braucht man Internet.
+- Beim allerersten Start richtet das Spiel sich selbst ein (ca. 1 Minute), danach startet es sofort.
+- Ohne Internet: `Godot_v4.7.2-stable_win64.exe` von godotengine.org selbst in den Ordner `godot\` legen.
 
 ## Steuerung
 | Aktion | Tastatur | Controller |
@@ -37,7 +40,7 @@ Hauptmenü → **Mehrspieler** → *Spiel erstellen* oder *Spiel beitreten*.
 - Der Host rechnet alle Regeln (Pakete, Punkte, Zeit, Computergegner), jeder fährt seinen Wagen selbst.
 
 ## Controller (Xbox)
-Menüs: Steuerkreuz/Stick, **A** bestätigen, **B** zurück. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
+Alle Menüs (auch Lobby, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück. Den Spielcode kann man mit der Bildschirmtastatur eintippen. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
 **A** springen, **Y** Kamera, rechter Stick umsehen, **Start** zurücksetzen, **Back** Pause. Vibration bei Aufprall, Landung, Boost, Lieferung.
 
 ## Musik und Töne

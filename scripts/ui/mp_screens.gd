@@ -184,9 +184,35 @@ func _show_join() -> void:
 	row.add_child(go)
 	_status = UiKit.label("", 16, Color(1.0, 0.5, 0.45), false)
 	_page.add_child(_status)
+	# Bildschirmtastatur: der Code lässt sich auch nur mit dem Controller eintippen
+	var keys := GridContainer.new()
+	keys.columns = 11
+	keys.add_theme_constant_override("h_separation", 5)
+	keys.add_theme_constant_override("v_separation", 5)
+	_page.add_child(keys)
+	var first_key: Button = null
+	for ch in Net.CODE_CHARS:
+		var kb := UiKit.button(ch, ACCENT, 20, Vector2(56.0, 44.0))
+		var c: String = ch
+		kb.pressed.connect(func():
+			Audio.ui_click()
+			if _code_edit.text.length() < 6:
+				_code_edit.text += c
+				_code_edit.caret_column = _code_edit.text.length()
+			if _code_edit.text.length() == 6:
+				go.grab_focus())
+		keys.add_child(kb)
+		if first_key == null:
+			first_key = kb
+	var del := UiKit.button("⌫", ACCENT, 20, Vector2(56.0, 44.0))
+	del.pressed.connect(func():
+		Audio.ui_click()
+		_code_edit.text = _code_edit.text.substr(0, maxi(_code_edit.text.length() - 1, 0))
+		_code_edit.caret_column = _code_edit.text.length())
+	keys.add_child(del)
 	_page.add_child(UiKit.label("OFFENE SPIELE", 16, UiKit.MUTED, true))
 	_rooms_box = VBoxContainer.new()
-	_rooms_box.custom_minimum_size = Vector2(0.0, 200.0)
+	_rooms_box.custom_minimum_size = Vector2(0.0, 130.0)
 	_rooms_box.add_theme_constant_override("separation", 6)
 	_page.add_child(_rooms_box)
 	_rooms_box.add_child(_small("Suche läuft …"))
@@ -198,7 +224,10 @@ func _show_join() -> void:
 	_page.add_child(back)
 	_rooms_sig = "?"
 	Net.start_browse()
-	_code_edit.grab_focus()
+	if Input.get_connected_joypads().is_empty():
+		_code_edit.grab_focus()
+	else:
+		first_key.grab_focus()
 
 
 func _on_rooms(list: Array) -> void:

@@ -14,6 +14,7 @@ var _profile: Label
 var _swatches: Array[Button] = []
 var _mp: MpScreens
 var _first_button: Button
+var _menu_buttons: Array[Button] = []
 var _notice: Label
 var _settings_overlay: ColorRect
 var _menu_time := 0.0
@@ -187,6 +188,7 @@ func _menu_button(title: String, detail: String, primary: bool, action: Callable
 	button.pressed.connect(action)
 	if _first_button == null:
 		_first_button = button
+	_menu_buttons.append(button)
 	return button
 
 
@@ -224,7 +226,9 @@ func _open_multiplayer() -> void:
 	layer.add_child(_mp)
 	_mp.closed.connect(func() -> void:
 		layer.queue_free()
-		_mp = null)
+		_mp = null
+		if _menu_buttons.size() > 1:
+			_menu_buttons[1].grab_focus())
 	_mp.start_game.connect(func() -> void:
 		_notice.text = "RUNDE WIRD GELADEN …"
 		App.goto_arena())
@@ -287,6 +291,7 @@ func _open_settings() -> void:
 	close.pressed.connect(Audio.ui_confirm)
 	close.pressed.connect(_close_settings)
 	content.add_child(close)
+	quality.grab_focus()
 
 
 func _setting_label(text: String) -> Label:
@@ -336,10 +341,25 @@ func _set_cart_volume(value: float) -> void:
 	Audio.refresh_volumes()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and is_instance_valid(_settings_overlay):
+		get_viewport().set_input_as_handled()
+		_close_settings()
+
+
+## Controller: Wenn nichts den Fokus hat, ersten Knopf fokussieren (sonst reagiert A/Steuerkreuz nicht).
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.6):
+		if get_viewport().gui_get_focus_owner() == null and _first_button != null and not is_instance_valid(_mp) and not is_instance_valid(_settings_overlay):
+			_first_button.grab_focus()
+
+
 func _close_settings() -> void:
 	Settings.save_settings()
 	_settings_overlay.queue_free()
 	_settings_overlay = null
+	if _menu_buttons.size() > 2:
+		_menu_buttons[2].grab_focus()
 	_notice.text = "EINSTELLUNGEN GESPEICHERT"
 
 
