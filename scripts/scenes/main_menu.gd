@@ -13,6 +13,9 @@ var _cart_model: CartModel
 var _profile: Label
 var _swatches: Array[Button] = []
 var _mp: MpScreens
+var _name_dialog: NameDialog
+var _name_edit: LineEdit
+var _pivot: Node3D
 var _first_button: Button
 var _menu_buttons: Array[Button] = []
 var _notice: Label
@@ -68,8 +71,13 @@ func _build_world() -> void:
 	_rider.set_color(_accent)
 	_showcase.add_child(_rider)
 
-	_add_showcase_light(Vector3(-2.8, 4.2, 3.4), _accent, 5.0, 9.0)
-	_add_showcase_light(Vector3(2.8, 3.0, -1.6), Color("f29b4b"), 3.3, 7.0)
+	# Drehpunkt in der Mitte von Figur + Wagen: Kamera und Lichter kreisen gemeinsam darum
+	_pivot = Node3D.new()
+	_pivot.name = "OrbitPivot"
+	_pivot.position = Vector3(0.0, 1.0, 3.25)
+	add_child(_pivot)
+	_add_showcase_light(Vector3(-3.0, 3.4, 3.6), _accent, 5.0, 11.0)
+	_add_showcase_light(Vector3(3.0, 2.2, -3.4), Color("f29b4b"), 3.6, 9.0)
 
 	_camera = Camera3D.new()
 	_camera.name = "MenuCamera"
@@ -78,7 +86,7 @@ func _build_world() -> void:
 	_camera.near = 0.03
 	_camera.far = 180.0
 	_camera.attributes = EnvKit.make_camera_attributes(Settings.active_quality, true)
-	add_child(_camera)
+	_pivot.add_child(_camera)
 	_update_camera(0.0)
 
 
@@ -90,23 +98,29 @@ func _add_showcase_light(pos: Vector3, color: Color, energy: float, light_range:
 	light.omni_range = light_range
 	light.omni_attenuation = 1.7
 	light.shadow_enabled = true
-	add_child(light)
+	_pivot.add_child(light)
 
 
 func _process(delta: float) -> void:
 	_menu_time += delta
-	_showcase.rotation.y = sin(_menu_time * 0.18) * 0.09
 	if is_instance_valid(_rider):
 		_rider.update_pose(delta, 0.0, true, sin(_menu_time * 0.35) * 0.12)
 	_update_camera(delta)
 
 
+## Langsamer Drohnenflug im Kreis um Figur und Wagen (eine Runde dauert gut eine Minute).
+const ORBIT_SPEED := 0.095
+
+
 func _update_camera(_delta: float) -> void:
-	if not is_instance_valid(_camera):
+	if not is_instance_valid(_camera) or _pivot == null:
 		return
-	var sway := sin(_menu_time * 0.23)
-	_camera.position = Vector3(4.55 + sway * 0.22, 2.55 + sin(_menu_time * 0.31) * 0.07, 7.35)
-	_camera.look_at(Vector3(0.0, 1.1, 2.9), Vector3.UP)
+	_pivot.rotation.y = 0.85 + _menu_time * ORBIT_SPEED
+	var radius := 5.3 + sin(_menu_time * 0.17) * 0.5
+	var height := 1.25 + sin(_menu_time * 0.23 + 1.0) * 0.32
+	_camera.position = Vector3(0.0, height, radius)
+	_camera.look_at(_pivot.global_position + Vector3(0.0, 0.05, 0.0), Vector3.UP)
+	_camera.h_offset = -1.2  # Figur etwas nach rechts schieben, links ist das Menü
 
 
 func _build_interface() -> void:
@@ -350,7 +364,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Controller: Wenn nichts den Fokus hat, ersten Knopf fokussieren (sonst reagiert A/Steuerkreuz nicht).
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.6):
-		if get_viewport().gui_get_focus_owner() == null and _first_button != null and not is_instance_valid(_mp) and not is_instance_valid(_settings_overlay):
+		if get_viewport().gui_get_focus_owner() == null and _first_button != null and not is_instance_valid(_mp) and not is_instance_valid(_settings_overlay) and not is_instance_valid(_name_dialog):
 			_first_button.grab_focus()
 
 
@@ -380,18 +394,31 @@ func _build_customizer(layer: CanvasLayer) -> void:
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 	box.add_child(_setting_label("DEIN NAME"))
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	box.add_child(name_row)
 	var name_edit := LineEdit.new()
+	_name_edit = name_edit
 	name_edit.text = Settings.player_name
 	name_edit.max_length = 14
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_edit.custom_minimum_size = Vector2(0.0, 36.0)
 	name_edit.text_changed.connect(func(t: String) -> void:
 		Settings.player_name = t
+		Settings.name_set = not t.strip_edges().is_empty()
 		_update_profile())
 	name_edit.focus_exited.connect(Settings.save_settings)
 	name_edit.text_submitted.connect(func(_t: String) -> void:
 		Settings.save_settings()
 		name_edit.release_focus())
-	box.add_child(name_edit)
+	name_row.add_child(name_edit)
+	var name_btn := Button.new()
+	name_btn.text = "ÄNDERN"
+	name_btn.custom_minimum_size = Vector2(96.0, 36.0)
+	name_btn.pressed.connect(func() -> void:
+		Audio.ui_click()
+		_open_name_dialog(false))
+	name_row.add_child(name_btn)
 	box.add_child(_setting_label("FARBE"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -435,7 +462,37 @@ func _update_profile() -> void:
 
 
 ## Nach einer Online-Runde zurück im Menü: Warteraum wieder öffnen bzw. Hinweis zeigen.
+func _open_name_dialog(mandatory: bool) -> void:
+	if is_instance_valid(_name_dialog):
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 12
+	add_child(layer)
+	_name_dialog = NameDialog.new()
+	layer.add_child(_name_dialog)
+	_name_dialog.setup(mandatory, Settings.player_name)
+	_name_dialog.confirmed.connect(func(n: String) -> void:
+		Settings.player_name = n
+		Settings.name_set = true
+		Settings.save_settings()
+		if is_instance_valid(_name_edit):
+			_name_edit.text = n
+		_update_profile()
+		layer.queue_free()
+		_name_dialog = null
+		if _first_button != null:
+			_first_button.grab_focus())
+	_name_dialog.cancelled.connect(func() -> void:
+		layer.queue_free()
+		_name_dialog = null
+		if _first_button != null:
+			_first_button.grab_focus())
+
+
 func _after_ready() -> void:
+	if not Settings.name_set:
+		_open_name_dialog(true)  # erster Start: Name ist Pflicht
+		return
 	if _first_button != null and not Net.is_online():
 		_first_button.grab_focus()
 	if Net.is_online():

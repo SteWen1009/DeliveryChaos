@@ -8,6 +8,8 @@ const FILE := "user://settings.cfg"
 const QUALITY_NAMES: PackedStringArray = ["Niedrig", "Mittel", "Hoch", "Ultra"]
 
 var player_name: String = "Fahrer"
+## false = erster Start: der Fahrername wird abgefragt (steht nie im Repo, nur in der lokalen Einstellungsdatei)
+var name_set: bool = false
 var color_index: int = 0
 var quality: int = 1
 ## Qualität, die gerade gerendert wird (Menü: mindestens Hoch, Spiel: wie eingestellt).
@@ -30,6 +32,10 @@ func _ready() -> void:
 	if App.quality_override >= 0:
 		quality = clampi(App.quality_override, 0, 3)
 	active_quality = quality
+	if OS.get_environment("DC_FIRSTRUN") != "":
+		name_set = false  # nur Test: so tun, als wäre es der erste Start
+	elif OS.get_environment("DC_SKIPNAME") != "":
+		name_set = true  # nur Test: Namensabfrage überspringen
 	apply_window()
 
 
@@ -38,6 +44,7 @@ func load_settings() -> void:
 	if cf.load(FILE) != OK:
 		return
 	player_name = str(cf.get_value("player", "name", player_name)).substr(0, 14)
+	name_set = bool(cf.get_value("player", "name_set", false))
 	color_index = clampi(int(cf.get_value("player", "color", color_index)), 0, PlayerColors.COUNT - 1)
 	quality = clampi(int(cf.get_value("video", "quality", quality)), 0, 3)
 	fullscreen = bool(cf.get_value("video", "fullscreen", fullscreen))
@@ -53,8 +60,13 @@ func load_settings() -> void:
 
 
 func save_settings() -> void:
+	# Automatische Tests dürfen die Einstellungen des Spielers nie überschreiben
+	if App.test_mode or App.test_mp != "" or OS.get_environment("DC_NO_SAVE") != "":
+		changed.emit()
+		return
 	var cf := ConfigFile.new()
 	cf.set_value("player", "name", player_name)
+	cf.set_value("player", "name_set", name_set)
 	cf.set_value("player", "color", color_index)
 	cf.set_value("video", "quality", quality)
 	cf.set_value("video", "fullscreen", fullscreen)

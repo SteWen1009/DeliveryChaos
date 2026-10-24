@@ -168,6 +168,11 @@ func _run() -> void:
 	if OS.get_environment("DC_MENU") != "":
 		await get_tree().create_timer(5.0).timeout
 		await _shot("menu_hoch")
+		var m := get_tree().current_scene
+		for t in [14.0, 28.0, 42.0]:
+			m._menu_time = t
+			await get_tree().create_timer(0.6).timeout
+			await _shot("menu_orbit_%d" % int(t))
 		get_tree().quit(0)
 		return
 	if App.look_only:

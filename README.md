@@ -8,6 +8,8 @@ mit der passenden Zahl bringen – allein (2 Minuten) oder online mit bis zu 5 T
 - Ist Godot nicht vorhanden, lädt `start.bat` es **einmalig automatisch** herunter (offizielle Version 4.7.2 von
   github.com/godotengine, ca. 86 MB, mit SHA-512-Prüfung) und legt es in den Ordner `godot\` neben der Datei. Dafür braucht man Internet.
 - Beim allerersten Start richtet das Spiel sich selbst ein (ca. 1 Minute), danach startet es sofort.
+- Beim **ersten Start** fragt das Spiel nach deinem **Fahrernamen** (Pflicht, mit Bildschirmtastatur für den Controller). Der Name wird nur lokal bei dir
+  gespeichert, nie im Repo; später im Menü unter „Dein Name“ änderbar.
 - Ohne Internet: `Godot_v4.7.2-stable_win64.exe` von godotengine.org selbst in den Ordner `godot\` legen.
 
 ## Steuerung
