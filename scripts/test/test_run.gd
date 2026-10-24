@@ -158,7 +158,72 @@ func _pad_menu() -> void:
 	get_tree().quit(0)
 
 
+func _mp_client_ui(dir: String) -> void:
+	await get_tree().create_timer(4.0).timeout
+	var menu := get_tree().current_scene
+	var code := ""
+	var waited := 0.0
+	while waited < 40.0:
+		if FileAccess.file_exists(dir + "/code.txt"):
+			code = FileAccess.get_file_as_string(dir + "/code.txt")
+			if code.length() == 6:
+				break
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+	menu._open_multiplayer()
+	await get_tree().create_timer(0.8).timeout
+	var mp: MpScreens = menu._mp
+	mp._join(code)
+	await get_tree().create_timer(6.0).timeout
+	await _shot("mp_client_lobby")
+	print("[NET] client lobby: modus=", Net.lobby.get("mode"), " ich=", Net.my_id)
+	mp._pick_color(3)
+	await get_tree().create_timer(2.5).timeout
+	print("[CT] e fertig")
+	var mine := -1
+	for p in Net.lobby["players"]:
+		if int(p["id"]) == Net.my_id:
+			mine = int(p["color"])
+	print("[NET] client: Farbe nach Wunsch grün(3) -> Lobby sagt ", mine)
+	await _shot("mp_client_color")
+	Net.leave()
+	get_tree().quit(0)
+
+
+func _colortest() -> void:
+	await get_tree().create_timer(4.0).timeout
+	var menu := get_tree().current_scene
+	print("[CT] 1 restyle")
+	UiKit.restyle(menu)
+	await get_tree().create_timer(0.3).timeout
+	print("[CT] 2 cart model")
+	menu._cart_model.set_color(PlayerColors.color(3))
+	await get_tree().create_timer(0.3).timeout
+	print("[CT] 3 rider")
+	menu._rider.set_color(PlayerColors.color(3))
+	await get_tree().create_timer(0.3).timeout
+	print("[CT] 4 light")
+	menu._key_light.light_color = PlayerColors.color(3)
+	await get_tree().create_timer(0.3).timeout
+	print("[CT] 5 buttons")
+	for b in menu._menu_buttons:
+		menu._style_menu_button(b)
+	await get_tree().create_timer(0.3).timeout
+	print("[CT] 6 apply all")
+	Settings.color_index = 3
+	menu._apply_color_visual(3)
+	await get_tree().create_timer(1.0).timeout
+	print("[CT] fertig")
+	get_tree().quit(0)
+
+
 func _run() -> void:
+	if OS.get_environment("DC_COLORTEST") != "":
+		await _colortest()
+		return
+	if OS.get_environment("DC_MPCLIENT") != "":
+		await _mp_client_ui(OS.get_environment("DC_MPCLIENT"))
+		return
 	if OS.get_environment("DC_PAD") != "":
 		await _pad_menu()
 		return

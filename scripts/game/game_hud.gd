@@ -349,7 +349,7 @@ func _show_result(result: Dictionary) -> void:
 		_show_result_mp(result)
 		return
 	_result = _overlay()
-	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(1.0, 0.76, 0.1, 0.5))
+	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(UiKit.accent(), 0.5))
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -374,10 +374,10 @@ func _show_result(result: Dictionary) -> void:
 	var sep2 := Control.new()
 	sep2.custom_minimum_size = Vector2(0.0, 14.0)
 	v.add_child(sep2)
-	var again := UiKit.button("NOCHMAL", UiKit.ACCENT, 28, Vector2(0.0, 64.0))
+	var again := UiKit.button("NOCHMAL", UiKit.AUTO, 28, Vector2(0.0, 64.0))
 	again.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
 	v.add_child(again)
-	var menu := UiKit.button("HAUPTMENÜ", UiKit.ACCENT, 24, Vector2(0.0, 54.0))
+	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 24, Vector2(0.0, 54.0))
 	menu.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
 	v.add_child(menu)
 	again.grab_focus()
@@ -410,7 +410,7 @@ func toggle_pause() -> void:
 	if game.online:
 		cart.input_locked = true
 	_pause = _overlay()
-	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(1.0, 0.76, 0.1, 0.45))
+	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(UiKit.accent(), 0.5))
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -419,14 +419,14 @@ func toggle_pause() -> void:
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
 	v.add_child(UiKit.label("PAUSE", 54, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
-	var resume := UiKit.button("WEITER", UiKit.ACCENT, 26, Vector2(360.0, 60.0))
+	var resume := UiKit.button("WEITER", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	resume.pressed.connect(func(): Audio.ui_click(); toggle_pause())
 	v.add_child(resume)
-	var restart := UiKit.button("NEUSTART", UiKit.ACCENT, 26, Vector2(360.0, 60.0))
+	var restart := UiKit.button("NEUSTART", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	restart.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
 	if not game.online:
 		v.add_child(restart)
-	var menu := UiKit.button("HAUPTMENÜ", UiKit.ACCENT, 26, Vector2(360.0, 60.0))
+	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	menu.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
 	v.add_child(menu)
 	resume.grab_focus()
@@ -591,7 +591,7 @@ func _leave_to_menu() -> void:
 
 func _show_result_mp(result: Dictionary) -> void:
 	_result = _overlay()
-	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(1.0, 0.76, 0.1, 0.5))
+	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(UiKit.accent(), 0.5))
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -639,7 +639,7 @@ func _show_result_mp(result: Dictionary) -> void:
 	v.add_child(sep2)
 	var first: Button
 	if not game.online or Net.role == Net.Role.HOST:
-		first = UiKit.button("ZUR LOBBY", UiKit.ACCENT, 28, Vector2(0.0, 64.0))
+		first = UiKit.button("ZUR LOBBY", UiKit.AUTO, 28, Vector2(0.0, 64.0))
 		first.pressed.connect(func():
 			Audio.ui_click()
 			Net.return_to_lobby_as_host()
@@ -647,7 +647,7 @@ func _show_result_mp(result: Dictionary) -> void:
 		v.add_child(first)
 	else:
 		v.add_child(UiKit.label("Warte auf den Host …", 22, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_CENTER))
-	var leave := UiKit.button("VERLASSEN", UiKit.ACCENT, 24, Vector2(0.0, 54.0))
+	var leave := UiKit.button("VERLASSEN", UiKit.AUTO, 24, Vector2(0.0, 54.0))
 	leave.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
 	v.add_child(leave)
 	(first if first != null else leave).grab_focus()

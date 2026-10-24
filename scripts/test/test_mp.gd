@@ -119,6 +119,13 @@ func _host() -> void:
 	for p in Net.lobby["players"]:
 		names += "%s[%s,farbe %d] " % [p["name"], "Bot" if bool(p["bot"]) else "Mensch", int(p["color"])]
 	_log("host: lobby bereit: %s" % names)
+	var extra := float(OS.get_environment("DC_HOSTWAIT")) if OS.get_environment("DC_HOSTWAIT") != "" else 0.0
+	if extra > 0.0:
+		await get_tree().create_timer(extra).timeout
+		var cols := ""
+		for p in Net.lobby["players"]:
+			cols += "%s=farbe %d  " % [p["name"], int(p["color"])]
+		_log("host: Lobby nach Wartezeit: %s (modus %d)" % [cols, int(Net.lobby["mode"])])
 	await get_tree().create_timer(1.5).timeout
 	Net.start_game_as_host()
 	var game := await _wait_game()

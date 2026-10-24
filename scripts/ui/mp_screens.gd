@@ -5,8 +5,8 @@ extends Control
 
 signal closed
 signal start_game
+signal color_picked(index: int)
 
-const ACCENT := Color("ffc20e")
 const MODE_NAMES: PackedStringArray = ["Miteinander", "Gegeneinander"]
 const MODE_HINTS: PackedStringArray = [
 	"Ihr liefert gemeinsam – alle Pakete zählen fürs Team.",
@@ -47,7 +47,7 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	_frame = UiKit.panel(Color(0.02, 0.035, 0.055, 0.96), 12, Color(1.0, 0.76, 0.1, 0.4))
+	_frame = UiKit.panel(Color(0.02, 0.035, 0.055, 0.96), 12, Color(UiKit.accent(), 0.4))
 	_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(_frame)
 	_page = VBoxContainer.new()
@@ -109,13 +109,13 @@ func _show_home() -> void:
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0.0, 8.0)
 	_page.add_child(sp)
-	var create := UiKit.button("SPIEL ERSTELLEN", ACCENT, 26, Vector2(0.0, 64.0))
+	var create := UiKit.button("SPIEL ERSTELLEN", UiKit.AUTO, 26, Vector2(0.0, 64.0))
 	create.pressed.connect(_on_create)
 	_page.add_child(create)
-	var join := UiKit.button("SPIEL BEITRETEN", ACCENT, 26, Vector2(0.0, 64.0))
+	var join := UiKit.button("SPIEL BEITRETEN", UiKit.AUTO, 26, Vector2(0.0, 64.0))
 	join.pressed.connect(_show_join)
 	_page.add_child(join)
-	var back := UiKit.button("ZURÜCK", ACCENT, 22, Vector2(0.0, 52.0))
+	var back := UiKit.button("ZURÜCK", UiKit.AUTO, 22, Vector2(0.0, 52.0))
 	back.pressed.connect(func(): Audio.ui_click(); closed.emit())
 	_page.add_child(back)
 	_status = UiKit.label("", 16, Color(1.0, 0.5, 0.45), false)
@@ -179,7 +179,7 @@ func _show_join() -> void:
 			_code_edit.caret_column = pos)
 	_code_edit.text_submitted.connect(func(_t: String) -> void: _join(_code_edit.text))
 	row.add_child(_code_edit)
-	var go := UiKit.button("VERBINDEN", ACCENT, 24, Vector2(260.0, 60.0))
+	var go := UiKit.button("VERBINDEN", UiKit.AUTO, 24, Vector2(260.0, 60.0))
 	go.pressed.connect(func(): _join(_code_edit.text))
 	row.add_child(go)
 	_status = UiKit.label("", 16, Color(1.0, 0.5, 0.45), false)
@@ -192,7 +192,7 @@ func _show_join() -> void:
 	_page.add_child(keys)
 	var first_key: Button = null
 	for ch in Net.CODE_CHARS:
-		var kb := UiKit.button(ch, ACCENT, 20, Vector2(56.0, 44.0))
+		var kb := UiKit.button(ch, UiKit.AUTO, 20, Vector2(56.0, 44.0))
 		var c: String = ch
 		kb.pressed.connect(func():
 			Audio.ui_click()
@@ -204,7 +204,7 @@ func _show_join() -> void:
 		keys.add_child(kb)
 		if first_key == null:
 			first_key = kb
-	var del := UiKit.button("⌫", ACCENT, 20, Vector2(56.0, 44.0))
+	var del := UiKit.button("⌫", UiKit.AUTO, 20, Vector2(56.0, 44.0))
 	del.pressed.connect(func():
 		Audio.ui_click()
 		_code_edit.text = _code_edit.text.substr(0, maxi(_code_edit.text.length() - 1, 0))
@@ -216,7 +216,7 @@ func _show_join() -> void:
 	_rooms_box.add_theme_constant_override("separation", 6)
 	_page.add_child(_rooms_box)
 	_rooms_box.add_child(_small("Suche läuft …"))
-	var back := UiKit.button("ZURÜCK", ACCENT, 22, Vector2(0.0, 52.0))
+	var back := UiKit.button("ZURÜCK", UiKit.AUTO, 22, Vector2(0.0, 52.0))
 	back.pressed.connect(func():
 		Audio.ui_click()
 		Net.stop_browse()
@@ -248,7 +248,7 @@ func _on_rooms(list: Array) -> void:
 		var b := UiKit.button("%s   ·   %d Spieler%s   ·   %s   ·   %s%s" % [
 			str(r["host"]), int(r["humans"]), (" + %d Bot%s" % [int(r["bots"]), "s" if int(r["bots"]) != 1 else ""]) if int(r["bots"]) > 0 else "",
 			MODE_NAMES[clampi(int(r["mode"]), 0, 1)], str(r["code"]), "   (läuft schon)" if r["running"] else ""],
-			ACCENT, 20, Vector2(0.0, 48.0))
+			UiKit.accent(), 20, Vector2(0.0, 48.0))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = bool(r["running"])
 		var code := str(r["code"])
@@ -291,7 +291,7 @@ func _show_lobby() -> void:
 	var t := _title("WARTERAUM")
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	_code_label = UiKit.label("", 40, ACCENT, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_code_label = UiKit.label("", 40, UiKit.accent(), true, HORIZONTAL_ALIGNMENT_RIGHT)
 	head.add_child(_code_label)
 	_page.add_child(_small("Gib deinen Freunden den Spielcode: Sie wählen „Spiel beitreten“ und tippen ihn ein (oder suchen dein Spiel in der Liste)."
 		if is_host else "Warte, bis der Host die Runde startet. Du kannst deine Farbe wählen."))
@@ -334,7 +334,7 @@ func _show_lobby() -> void:
 	mrow.add_theme_constant_override("separation", 10)
 	right.add_child(mrow)
 	for m in 2:
-		var b := UiKit.button(MODE_NAMES[m].to_upper(), ACCENT, 22, Vector2(250.0, 56.0))
+		var b := UiKit.button(MODE_NAMES[m].to_upper(), UiKit.AUTO, 22, Vector2(250.0, 56.0))
 		b.disabled = not is_host
 		var mi := m
 		b.pressed.connect(func(): Audio.ui_click(); Net.set_mode(mi))
@@ -347,13 +347,13 @@ func _show_lobby() -> void:
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 10)
 	right.add_child(brow)
-	_bots_minus = UiKit.button("−", ACCENT, 28, Vector2(64.0, 52.0))
+	_bots_minus = UiKit.button("−", UiKit.AUTO, 28, Vector2(64.0, 52.0))
 	_bots_minus.pressed.connect(func(): Audio.ui_click(); Net.set_bots(int(Net.lobby.get("bots", 0)) - 1))
 	brow.add_child(_bots_minus)
 	_bots_label = UiKit.label("0", 28, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER)
 	_bots_label.custom_minimum_size = Vector2(240.0, 0.0)
 	brow.add_child(_bots_label)
-	_bots_plus = UiKit.button("+", ACCENT, 28, Vector2(64.0, 52.0))
+	_bots_plus = UiKit.button("+", UiKit.AUTO, 28, Vector2(64.0, 52.0))
 	_bots_plus.pressed.connect(func(): Audio.ui_click(); Net.set_bots(int(Net.lobby.get("bots", 0)) + 1))
 	brow.add_child(_bots_plus)
 
@@ -361,19 +361,19 @@ func _show_lobby() -> void:
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 10)
 	right.add_child(trow)
-	_time_minus = UiKit.button("−", ACCENT, 28, Vector2(64.0, 52.0))
+	_time_minus = UiKit.button("−", UiKit.AUTO, 28, Vector2(64.0, 52.0))
 	_time_minus.pressed.connect(func(): Audio.ui_click(); Net.set_round_minutes(int(Net.lobby.get("round", 3)) - 1))
 	trow.add_child(_time_minus)
 	_time_label = UiKit.label("3 Minuten", 28, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER)
 	_time_label.custom_minimum_size = Vector2(240.0, 0.0)
 	trow.add_child(_time_label)
-	_time_plus = UiKit.button("+", ACCENT, 28, Vector2(64.0, 52.0))
+	_time_plus = UiKit.button("+", UiKit.AUTO, 28, Vector2(64.0, 52.0))
 	_time_plus.pressed.connect(func(): Audio.ui_click(); Net.set_round_minutes(int(Net.lobby.get("round", 3)) + 1))
 	trow.add_child(_time_plus)
 	for b in [_bots_minus, _bots_plus, _time_minus, _time_plus]:
 		b.disabled = not is_host
 
-	right.add_child(UiKit.label("DEINE FARBE", 16, UiKit.MUTED, true))
+	right.add_child(UiKit.label("DEINE FARBE  (graue Farben hat schon jemand)", 16, UiKit.MUTED, true))
 	var crow := HBoxContainer.new()
 	crow.add_theme_constant_override("separation", 8)
 	right.add_child(crow)
@@ -389,14 +389,14 @@ func _show_lobby() -> void:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 14)
 	_page.add_child(bottom)
-	_start_btn = UiKit.button("RUNDE STARTEN", ACCENT, 28, Vector2(420.0, 66.0))
+	_start_btn = UiKit.button("RUNDE STARTEN", UiKit.AUTO, 28, Vector2(420.0, 66.0))
 	_start_btn.pressed.connect(func(): Audio.ui_click(); Net.start_game_as_host())
 	_wait_label = UiKit.label("Warte auf den Host …", 24, UiKit.MUTED, false)
 	if is_host:
 		bottom.add_child(_start_btn)
 	else:
 		bottom.add_child(_wait_label)
-	var leave := UiKit.button("VERLASSEN", ACCENT, 24, Vector2(260.0, 66.0))
+	var leave := UiKit.button("VERLASSEN", UiKit.AUTO, 24, Vector2(260.0, 66.0))
 	leave.pressed.connect(func(): Audio.ui_click(); _leave_lobby())
 	bottom.add_child(leave)
 	_status = UiKit.label("", 16, Color(1.0, 0.5, 0.45), false)
@@ -409,6 +409,9 @@ func _pick_color(i: int) -> void:
 	Settings.color_index = i
 	Settings.save_settings()
 	Net.request_color(i)
+	UiKit.restyle(self)
+	color_picked.emit(i)
+	_refresh_lobby()
 
 
 func _leave_lobby() -> void:
@@ -430,6 +433,7 @@ func _refresh_lobby() -> void:
 	var players: Array = lob.get("players", [])
 	var is_host := Net.role == Net.Role.HOST
 	_code_label.text = "CODE  %s" % Net.code
+	_code_label.add_theme_color_override("font_color", UiKit.accent())
 	_count_label.text = "TEILNEHMER  %d / %d" % [players.size(), Net.MAX_PLAYERS]
 	for i in _rows.size():
 		var r: Dictionary = _rows[i]
@@ -454,9 +458,13 @@ func _refresh_lobby() -> void:
 	var mode := int(lob.get("mode", 0))
 	for m in _mode_btns.size():
 		var sel := m == mode
-		_mode_btns[m].add_theme_stylebox_override("normal", UiKit.box(ACCENT if sel else Color(0.05, 0.09, 0.13, 0.85), 5, 1, Color.WHITE if sel else Color(1, 1, 1, 0.12)))
-		_mode_btns[m].add_theme_color_override("font_color", UiKit.INK if sel else UiKit.PAPER)
-		_mode_btns[m].add_theme_color_override("font_disabled_color", UiKit.INK if sel else Color(0.6, 0.65, 0.7))
+		var sel_box := UiKit.box(UiKit.accent(), 5, 3, Color.WHITE)
+		var off_box := UiKit.box(Color(0.05, 0.09, 0.13, 0.85), 5, 1, Color(1, 1, 1, 0.12))
+		_mode_btns[m].add_theme_stylebox_override("normal", sel_box if sel else off_box)
+		_mode_btns[m].add_theme_stylebox_override("disabled", sel_box if sel else UiKit.box(Color(0.04, 0.06, 0.09, 0.7), 5, 1, Color(1, 1, 1, 0.06)))
+		_mode_btns[m].add_theme_color_override("font_color", UiKit.on_accent() if sel else UiKit.PAPER)
+		_mode_btns[m].add_theme_color_override("font_disabled_color", UiKit.on_accent() if sel else Color(0.45, 0.5, 0.56))
+		_mode_btns[m].text = ("●  " if sel else "") + MODE_NAMES[m].to_upper()
 	_mode_hint.text = MODE_HINTS[clampi(mode, 0, 1)]
 	var bots := int(lob.get("bots", 0))
 	_bots_label.text = "%d Computergegner" % bots if bots != 1 else "1 Computergegner"

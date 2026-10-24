@@ -58,19 +58,50 @@ static func panel(color: Color = Color(0.02, 0.035, 0.055, 0.72), radius: int = 
 	return p
 
 
-## Knopf im Spiel-Stil (Akzentfarbe beim Überfahren).
-static func button(text: String, accent: Color = ACCENT, size: int = 24, min_size: Vector2 = Vector2(320, 58)) -> Button:
+const AUTO := Color(0.0, 0.0, 0.0, 0.0)  ## "Akzentfarbe automatisch = gewählte Spielerfarbe"
+
+
+## Aktuelle Akzentfarbe = die Farbe, die der Spieler gewählt hat.
+static func accent() -> Color:
+	return PlayerColors.color(Settings.color_index)
+
+
+## Lesbare Schriftfarbe auf der Akzentfarbe (dunkel auf hellen, hell auf dunklen Farben).
+static func on_accent() -> Color:
+	return PlayerColors.on_color(Settings.color_index)
+
+
+static func style_button(b: Button, acc: Color, on: Color) -> void:
+	b.add_theme_color_override("font_color", PAPER)
+	b.add_theme_color_override("font_hover_color", on)
+	b.add_theme_color_override("font_focus_color", on)
+	b.add_theme_color_override("font_pressed_color", on)
+	b.add_theme_color_override("font_disabled_color", Color(0.5, 0.55, 0.62))
+	b.add_theme_stylebox_override("normal", box(Color(0.05, 0.09, 0.13, 0.85), 5, 1, Color(1, 1, 1, 0.12)))
+	b.add_theme_stylebox_override("hover", box(acc, 5, 1, Color.WHITE))
+	b.add_theme_stylebox_override("focus", box(acc, 5, 2, Color.WHITE))
+	b.add_theme_stylebox_override("pressed", box(acc.darkened(0.25), 5, 1, Color.WHITE))
+	b.add_theme_stylebox_override("disabled", box(Color(0.04, 0.06, 0.09, 0.7), 5, 1, Color(1, 1, 1, 0.06)))
+
+
+## Knopf im Spiel-Stil. Ohne Farbangabe (AUTO) folgt er der gewählten Spielerfarbe, auch live (restyle).
+static func button(text: String, accent_arg: Color = AUTO, size: int = 24, min_size: Vector2 = Vector2(320, 58)) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.add_theme_font_override("font", font(true))
 	b.add_theme_font_size_override("font_size", size)
-	b.add_theme_color_override("font_color", PAPER)
-	b.add_theme_color_override("font_hover_color", INK)
-	b.add_theme_color_override("font_focus_color", INK)
-	b.add_theme_color_override("font_pressed_color", INK)
-	b.add_theme_stylebox_override("normal", box(Color(0.05, 0.09, 0.13, 0.85), 5, 1, Color(1, 1, 1, 0.12)))
-	b.add_theme_stylebox_override("hover", box(accent, 5, 1, Color.WHITE))
-	b.add_theme_stylebox_override("focus", box(accent, 5, 2, Color.WHITE))
-	b.add_theme_stylebox_override("pressed", box(accent.darkened(0.25), 5, 1, Color.WHITE))
+	if accent_arg.a <= 0.0:
+		b.set_meta("dc_auto_accent", true)
+		style_button(b, accent(), on_accent())
+	else:
+		style_button(b, accent_arg, INK)
 	return b
+
+
+## Alle automatisch gefärbten Knöpfe unter root auf die aktuelle Spielerfarbe umstellen.
+static func restyle(root: Node) -> void:
+	for c in root.get_children():
+		if c is Button and c.has_meta("dc_auto_accent"):
+			style_button(c as Button, accent(), on_accent())
+		restyle(c)

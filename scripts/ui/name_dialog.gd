@@ -7,7 +7,6 @@ signal confirmed(player_name: String)
 signal cancelled
 
 const MAX_LEN := 14
-const ACCENT := Color("ffc20e")
 const ROWS: Array[String] = ["1234567890", "QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "YXCVBNMß"]
 
 var mandatory: bool = true
@@ -30,7 +29,7 @@ func _build(current: String) -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var frame := UiKit.panel(Color(0.02, 0.035, 0.055, 0.97), 12, Color(1.0, 0.76, 0.1, 0.5))
+	var frame := UiKit.panel(Color(0.02, 0.035, 0.055, 0.97), 12, Color(UiKit.accent(), 0.5))
 	frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(frame)
 	var page := VBoxContainer.new()
@@ -64,25 +63,25 @@ func _build(current: String) -> void:
 		row.add_theme_constant_override("separation", 5)
 		board.add_child(row)
 		for ch in row_chars:
-			var b := UiKit.button(ch, ACCENT, 22, Vector2(64.0, 52.0))
+			var b := UiKit.button(ch, UiKit.AUTO, 22, Vector2(64.0, 52.0))
 			var c: String = ch
 			b.pressed.connect(func(): _type(c))
 			row.add_child(b)
 			if first_key == null:
 				first_key = b
 		if row_chars == ROWS[ROWS.size() - 1]:
-			var back := UiKit.button("⌫", ACCENT, 22, Vector2(96.0, 52.0))
+			var back := UiKit.button("⌫", UiKit.AUTO, 22, Vector2(96.0, 52.0))
 			back.pressed.connect(_backspace)
 			row.add_child(back)
-	var space := UiKit.button("LEERZEICHEN", ACCENT, 20, Vector2(0.0, 52.0))
+	var space := UiKit.button("LEERZEICHEN", UiKit.AUTO, 20, Vector2(0.0, 52.0))
 	space.pressed.connect(func(): _type(" "))
 	board.add_child(space)
 
-	_ok = UiKit.button("LOS GEHT'S" if mandatory else "ÜBERNEHMEN", ACCENT, 30, Vector2(0.0, 68.0))
+	_ok = UiKit.button("LOS GEHT'S" if mandatory else "ÜBERNEHMEN", UiKit.AUTO, 30, Vector2(0.0, 68.0))
 	_ok.pressed.connect(_confirm)
 	page.add_child(_ok)
 	if not mandatory:
-		var cancel := UiKit.button("ABBRECHEN", ACCENT, 22, Vector2(0.0, 52.0))
+		var cancel := UiKit.button("ABBRECHEN", UiKit.AUTO, 22, Vector2(0.0, 52.0))
 		cancel.pressed.connect(func(): Audio.ui_click(); cancelled.emit())
 		page.add_child(cancel)
 	_update_ok()

@@ -430,9 +430,6 @@ static func _build_parts() -> void:
 		var r := MeshBuilder.ring_at(torso, y)
 		zip.push_back(Vector3(0.0, y, r.w - r.z + 0.001))
 	_bld(d, R.DARK).add_polyline_tube(zip, 0.0045, 6)
-	# Brusttasche (flach gewölbt) + Logo
-	_bld(d, R.TRIM).add_ellipsoid(Vector3(-0.082, 0.27, -0.121), Vector3(0.042, 0.016, 0.009), Basis.IDENTITY, 12, 4)
-	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.08, 0.3, -0.12), Vector3(0.034, 0.017, 0.005), Basis.IDENTITY, 12, 4)
 	# Seitentaschen
 	for s in [-1.0, 1.0]:
 		_bld(d, R.TRIM).add_ellipsoid(Vector3(s * 0.07, -0.02, -0.103), Vector3(0.045, 0.034, 0.009), Basis(Vector3(0, 0, 1), s * -0.15), 12, 4)

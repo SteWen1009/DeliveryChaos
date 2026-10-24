@@ -16,6 +16,8 @@ var _mp: MpScreens
 var _name_dialog: NameDialog
 var _name_edit: LineEdit
 var _pivot: Node3D
+var _studio_label: Label
+var _key_light: OmniLight3D
 var _first_button: Button
 var _menu_buttons: Array[Button] = []
 var _notice: Label
@@ -76,7 +78,7 @@ func _build_world() -> void:
 	_pivot.name = "OrbitPivot"
 	_pivot.position = Vector3(0.0, 1.0, 3.25)
 	add_child(_pivot)
-	_add_showcase_light(Vector3(-3.0, 3.4, 3.6), _accent, 5.0, 11.0)
+	_key_light = _add_showcase_light(Vector3(-3.0, 3.4, 3.6), _accent, 5.0, 11.0)
 	_add_showcase_light(Vector3(3.0, 2.2, -3.4), Color("f29b4b"), 3.6, 9.0)
 
 	_camera = Camera3D.new()
@@ -90,7 +92,7 @@ func _build_world() -> void:
 	_update_camera(0.0)
 
 
-func _add_showcase_light(pos: Vector3, color: Color, energy: float, light_range: float) -> void:
+func _add_showcase_light(pos: Vector3, color: Color, energy: float, light_range: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.position = pos
 	light.light_color = color
@@ -99,6 +101,7 @@ func _add_showcase_light(pos: Vector3, color: Color, energy: float, light_range:
 	light.omni_attenuation = 1.7
 	light.shadow_enabled = true
 	_pivot.add_child(light)
+	return light
 
 
 func _process(delta: float) -> void:
@@ -136,6 +139,7 @@ func _build_interface() -> void:
 	var studio := Label.new()
 	studio.text = "NACHTSCHICHT  •  LAGER 07"
 	studio.add_theme_color_override("font_color", _accent)
+	_studio_label = studio
 	studio.add_theme_font_size_override("font_size", 14)
 	logo.add_child(studio)
 	var title := Label.new()
@@ -192,11 +196,8 @@ func _menu_button(title: String, detail: String, primary: bool, action: Callable
 	button.add_theme_font_size_override("font_size", 17)
 	button.add_theme_color_override("font_color", PAPER)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
-	var normal_color := Color(0.04, 0.09, 0.13, 0.68) if not primary else Color(_accent, 0.78)
-	button.add_theme_stylebox_override("normal", _panel_style(normal_color, 5, 0, Color.TRANSPARENT))
-	button.add_theme_stylebox_override("hover", _panel_style(Color(_accent, 0.92), 5, 1, Color.WHITE))
-	button.add_theme_stylebox_override("pressed", _panel_style(_accent.darkened(0.38), 5, 1, Color.WHITE))
-	button.add_theme_stylebox_override("focus", _panel_style(Color(_accent, 0.92), 5, 2, Color.WHITE))
+	button.set_meta("primary", primary)
+	_style_menu_button(button)
 	button.mouse_entered.connect(Audio.ui_hover)
 	button.pressed.connect(Audio.ui_confirm)
 	button.pressed.connect(action)
@@ -204,6 +205,39 @@ func _menu_button(title: String, detail: String, primary: bool, action: Callable
 		_first_button = button
 	_menu_buttons.append(button)
 	return button
+
+
+func _style_menu_button(button: Button) -> void:
+	var primary: bool = button.get_meta("primary", false)
+	var on := UiKit.on_accent()
+	button.add_theme_color_override("font_hover_color", on)
+	button.add_theme_color_override("font_focus_color", on)
+	button.add_theme_color_override("font_pressed_color", on)
+	if primary:
+		button.add_theme_color_override("font_color", on)
+	var normal_color := Color(0.04, 0.09, 0.13, 0.68) if not primary else Color(_accent, 0.9)
+	button.add_theme_stylebox_override("normal", _panel_style(normal_color, 5, 0, Color.TRANSPARENT))
+	button.add_theme_stylebox_override("hover", _panel_style(Color(_accent, 0.95), 5, 1, Color.WHITE))
+	button.add_theme_stylebox_override("pressed", _panel_style(_accent.darkened(0.38), 5, 1, Color.WHITE))
+	button.add_theme_stylebox_override("focus", _panel_style(Color(_accent, 0.95), 5, 2, Color.WHITE))
+
+
+## Gewählte Spielerfarbe überall im Menü anwenden: Figur, Knöpfe, Lichter, Schriften.
+func _apply_color_visual(i: int) -> void:
+	_accent = PlayerColors.color(i)
+	if _cart_model != null:
+		_cart_model.set_color(_accent)
+	if _rider != null:
+		_rider.set_color(_accent)
+	for b in _menu_buttons:
+		_style_menu_button(b)
+	if is_instance_valid(_studio_label):
+		_studio_label.add_theme_color_override("font_color", _accent)
+	if is_instance_valid(_key_light):
+		_key_light.light_color = _accent
+	UiKit.restyle(self)
+	_update_swatches()
+	_update_profile()
 
 
 func _panel_style(color: Color, radius: int, border: int, border_color: Color) -> StyleBoxFlat:
@@ -243,6 +277,7 @@ func _open_multiplayer() -> void:
 		_mp = null
 		if _menu_buttons.size() > 1:
 			_menu_buttons[1].grab_focus())
+	_mp.color_picked.connect(_apply_color_visual)
 	_mp.start_game.connect(func() -> void:
 		_notice.text = "RUNDE WIRD GELADEN …"
 		App.goto_arena())
@@ -439,12 +474,7 @@ func _pick_color(i: int) -> void:
 	Settings.color_index = i
 	Settings.save_settings()
 	Audio.ui_click()
-	_accent = PlayerColors.color(i)
-	var c := _accent
-	_cart_model.set_color(c)
-	_rider.set_color(c)
-	_update_swatches()
-	_update_profile()
+	_apply_color_visual(i)
 
 
 func _update_swatches() -> void:
