@@ -276,7 +276,7 @@ func _run() -> void:
 		print("[PAD] RB -> Reiter ", scr._tab, " Fokus: ", _focus_name())
 		await _pad_tap(JOY_BUTTON_B)
 		await get_tree().create_timer(0.6).timeout
-		print("[PAD] B -> zu: ", not is_instance_valid(sm._settings_overlay))
+		print("[PAD] B -> zu (Menue wird neu geladen, weil sich die Grafik geaendert hat): ", not is_instance_valid(scr))
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_MENU") != "":

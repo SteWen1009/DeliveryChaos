@@ -32,12 +32,35 @@ const GFX: Array = [
 		"Unter 100 % rechnet das Spiel kleiner und skaliert hoch (FSR). Bringt Bildrate auf schwachen Geräten."],
 ]
 
+## Was der Spieler im Menü sieht: sechs zusammengefasste Zeilen. Jede Stufe setzt mehrere der Einzelwerte oben.
+## sets[i] = Einzelwerte, die Stufe i setzt (Stufen aufsteigend; die Namen stehen in levels).
+const GFX_GROUPS: Array = [
+	{"title": "Texturen & Details", "levels": ["Niedrig", "Mittel", "Hoch", "Ultra"],
+		"hint": "Schärfe von Beton, Karton, Metall und Stoff und wie voll die Regale sind. Höhere Stufen brauchen mehr Grafikspeicher.",
+		"sets": [{"tex": 0, "detail": 0}, {"tex": 1, "detail": 1}, {"tex": 2, "detail": 2}, {"tex": 3, "detail": 3}]},
+	{"title": "Schatten", "levels": ["Niedrig", "Mittel", "Hoch", "Ultra"],
+		"hint": "Schärfe und Reichweite der Schatten. Ab Hoch kommen dunkle Kontaktschatten in Ecken und unter Regalen dazu.",
+		"sets": [{"shadow": 0, "ao": 0}, {"shadow": 1, "ao": 0}, {"shadow": 2, "ao": 2}, {"shadow": 3, "ao": 4}]},
+	{"title": "Globale Beleuchtung (SDFGI)", "levels": ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
+		"hint": "Licht prallt von Wänden und Boden ab. Der größte Look-Sprung, aber teuer: auf schwachen Laptops Aus oder Niedrig.",
+		"sets": [{"gi": 0}, {"gi": 1}, {"gi": 2}, {"gi": 3}, {"gi": 4}]},
+	{"title": "Volumennebel", "levels": ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
+		"hint": "Staub in der Luft: Lichtstrahlen aus den Oberlichtern werden sichtbar. Kostet wenig Leistung.",
+		"sets": [{"fog": 0}, {"fog": 1}, {"fog": 2}, {"fog": 3}, {"fog": 4}]},
+	{"title": "Reflexionen & Bloom", "levels": ["Aus", "Nur Bloom", "Spiegelung Niedrig", "Spiegelung Mittel", "Spiegelung Hoch"],
+		"hint": "Bloom lässt Lampen und Leuchtstreifen strahlen. Spiegelung: glatter Boden und Metall spiegeln die Umgebung.",
+		"sets": [{"bloom": 0, "ssr": 0}, {"bloom": 1, "ssr": 0}, {"bloom": 1, "ssr": 1}, {"bloom": 1, "ssr": 2}, {"bloom": 1, "ssr": 3}]},
+	{"title": "Bildschärfe", "levels": ["Sparsam", "Niedrig", "Mittel", "Hoch", "Ultra"],
+		"hint": "Kantenglättung und Render-Auflösung. Sparsam/Niedrig rechnen kleiner und skalieren hoch (mehr Bildrate), Hoch/Ultra glätten mit MSAA.",
+		"sets": [{"aa": 1, "res": 0}, {"aa": 1, "res": 1}, {"aa": 2, "res": 3}, {"aa": 3, "res": 3}, {"aa": 4, "res": 3}]},
+]
+
 ## Die vier Voreinstellungen, in der Reihenfolge von GFX.
 const PRESETS: Array = [
 	{"tex": 0, "detail": 0, "shadow": 0, "gi": 0, "fog": 0, "ao": 0, "ssr": 0, "bloom": 0, "aa": 1, "res": 1},
 	{"tex": 1, "detail": 1, "shadow": 1, "gi": 0, "fog": 1, "ao": 0, "ssr": 0, "bloom": 1, "aa": 2, "res": 3},
 	{"tex": 2, "detail": 2, "shadow": 2, "gi": 2, "fog": 2, "ao": 2, "ssr": 1, "bloom": 1, "aa": 3, "res": 3},
-	{"tex": 3, "detail": 3, "shadow": 3, "gi": 4, "fog": 4, "ao": 4, "ssr": 3, "bloom": 1, "aa": 3, "res": 3},
+	{"tex": 3, "detail": 3, "shadow": 3, "gi": 4, "fog": 4, "ao": 4, "ssr": 3, "bloom": 1, "aa": 4, "res": 3},
 ]
 ## Im Menü wird die Kulisse mindestens so schön gezeichnet (Licht/Nebel bleiben wie eingestellt).
 const MENU_MIN := {"tex": 2, "detail": 2, "shadow": 2, "ao": 2, "bloom": 1, "aa": 3, "res": 3}
@@ -198,6 +221,29 @@ func use_game_quality() -> void:
 ## Voreinstellung 0..3 auf alle Einzelwerte anwenden.
 func apply_preset(index: int) -> void:
 	gfx = (PRESETS[clampi(index, 0, PRESETS.size() - 1)] as Dictionary).duplicate()
+
+
+## Stufe einer Gruppe: die, deren Einzelwerte am besten passen (bei gemischten Werten die nächste).
+func group_level(group: int) -> int:
+	var g: Dictionary = GFX_GROUPS[group]
+	var best := 0
+	var best_score := -1000
+	var sets: Array = g["sets"]
+	for i in sets.size():
+		var score := 0
+		for key in (sets[i] as Dictionary):
+			score -= absi(int(gfx[key]) - int((sets[i] as Dictionary)[key]))
+		if score > best_score:
+			best_score = score
+			best = i
+	return best
+
+
+func apply_group(group: int, level: int) -> void:
+	var sets: Array = (GFX_GROUPS[group] as Dictionary)["sets"]
+	var s: Dictionary = sets[clampi(level, 0, sets.size() - 1)]
+	for key in s:
+		gfx[key] = s[key]
 
 
 ## Welche Voreinstellung die Einzelwerte genau ergeben – oder -1 ("Eigene").

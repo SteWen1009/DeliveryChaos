@@ -26,11 +26,12 @@ mit der passenden Zahl bringen – allein (2 Minuten) oder online mit bis zu 5 T
 | Bildrate | F3 | – |
 
 ## Grafik einstellen
-Hauptmenü → **Einstellungen** → Reiter **Grafik**. Oben eine **Voreinstellung** (Niedrig / Mittel / Hoch / Ultra), darunter lässt sich
-**jede Option einzeln** ändern (dann steht oben „Eigene“): Texturen, Objekt-Details, Schatten, **Globale Beleuchtung (SDFGI)**,
-**Volumennebel**, Umgebungsverdeckung (SSAO), Spiegelungen, Bloom, Kantenglättung und Render-Auflösung.
-So kann ein Laptop z. B. Texturen auf *Hoch* und Licht auf *Niedrig/Aus* fahren, ein starker PC alles auf *Ultra*.
-SDFGI und Volumennebel gibt es in vier Stufen (Niedrig, Mittel, Hoch, Ultra) und sind auf *Niedrig/Mittel* dezent.
+Hauptmenü → **Einstellungen** → Reiter **Grafik**. Oben eine **Voreinstellung** (Niedrig / Mittel / Hoch / Ultra), darunter sechs
+zusammengefasste Zeilen, die sich **einzeln** ändern lassen (dann steht oben „Eigene“):
+**Texturen & Details**, **Schatten** (mit Kontaktschatten), **Globale Beleuchtung (SDFGI)**, **Volumennebel**,
+**Reflexionen & Bloom** und **Bildschärfe** (Kantenglättung + Render-Auflösung).
+So kann ein Laptop z. B. Texturen auf *Hoch* und Licht auf *Aus/Niedrig* fahren, ein starker PC alles auf *Ultra*.
+SDFGI und Volumennebel gibt es in fünf Stufen (Aus bis Ultra) und sind auf *Niedrig/Mittel* dezent.
 Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoch* gezeichnet, Licht und Nebel bleiben wie eingestellt.
 
 ## Regeln
@@ -65,6 +66,6 @@ Godot_console.exe --headless --path . -- --broker 127.0.0.1:18830 --mp-host 1 1 
 Godot_console.exe --headless --path . -- --broker 127.0.0.1:18830 --mp-join <Ordner>        # Mitspieler
 Godot_console.exe --path . --resolution 1600x900 -- --test-shots <Ordner>   # Screenshots + [WH]-Log
 Godot_console.exe --path . -- --test-shots <Ordner> --perf --quality 1       # Bildrate (Voreinstellung 0-3)
-DC_GFX="gi=2,fog=1" Godot_console.exe --path . -- --test-shots <Ordner> --look   # einzelne Grafikstufen (tex, detail, shadow, gi, fog, ao, ssr, bloom, aa, res)
+DC_GFX="gi=2,fog=1" Godot_console.exe --path . -- --test-shots <Ordner> --look   # einzelne Grafikwerte (tex, detail, shadow, gi, fog, ao, ssr, bloom, aa, res)
 ```
 Details zum Gesamtprojekt: `ANGABE.md`.

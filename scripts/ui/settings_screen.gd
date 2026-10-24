@@ -141,14 +141,14 @@ func _build_graphics() -> VBoxContainer:
 	_preset_row.value_changed.connect(_on_preset)
 	_hook_hint(_preset_row)
 	v.add_child(_preset_row)
-	v.add_child(_section("EINZELNE OPTIONEN"))
-	for opt in Settings.GFX:
-		var key: String = opt[0]
-		var row := ChoiceRow.new().setup(opt[1], opt[2], int(Settings.gfx[key]), opt[3])
-		row.value_changed.connect(_on_option.bind(key))
+	v.add_child(_section("ODER JEDES EINZELN"))
+	for gi in Settings.GFX_GROUPS.size():
+		var g: Dictionary = Settings.GFX_GROUPS[gi]
+		var row := ChoiceRow.new().setup(g["title"], g["levels"], Settings.group_level(gi), g["hint"])
+		row.value_changed.connect(_on_group.bind(gi))
 		_hook_hint(row)
 		v.add_child(row)
-		_rows[key] = row
+		_rows[gi] = row
 	v.add_child(_section("FENSTER"))
 	var full := ChoiceRow.new().setup("Vollbild", ["Aus", "An"], 1 if Settings.fullscreen else 0, "Spiel im ganzen Bildschirm statt im Fenster.")
 	full.value_changed.connect(func(i: int) -> void:
@@ -179,12 +179,12 @@ func _on_preset(index: int) -> void:
 	if index >= Settings.QUALITY_NAMES.size():
 		return  # "Eigene" ist nur eine Anzeige
 	Settings.apply_preset(index)
-	for key in _rows:
-		(_rows[key] as ChoiceRow).set_value(int(Settings.gfx[key]))
+	for gi in _rows:
+		(_rows[gi] as ChoiceRow).set_value(Settings.group_level(gi))
 
 
-func _on_option(index: int, key: String) -> void:
-	Settings.gfx[key] = index
+func _on_group(index: int, group: int) -> void:
+	Settings.apply_group(group, index)
 	_preset_row.set_value(_preset_value())
 
 
