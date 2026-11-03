@@ -659,7 +659,7 @@ func _input(event: InputEvent) -> void:
 func _update_hint() -> void:
 	if _hint == null:
 		return
-	_hint.text = "RT Gas  ·  LT Bremse/Rückwärts  ·  Stick lenken  ·  A springen  ·  Y Kamera  ·  Start zurücksetzen  ·  Back Pause" if _using_pad \
+	_hint.text = "RT Gas  ·  LT Bremse/Rückwärts  ·  Stick lenken  ·  A springen  ·  Y Kamera  ·  X zurücksetzen  ·  Menü-Taste Pause" if _using_pad \
 		else "WASD fahren   ·   Leertaste springen   ·   C Kamera   ·   R zurücksetzen   ·   Esc Pause   ·   M Musik"
 	_hint_t = 8.0
 

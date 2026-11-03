@@ -778,7 +778,7 @@ static func _staging(parent: Node3D, batch: PalletBatch, hz: float, rng: RandomN
 		for rx in DOCK_RAMP_X:
 			if absf(x - rx) < 3.6:
 				near_ramp = true
-		if not near_ramp and absf(x) > 9.0:
+		if not near_ramp and absf(x) > 9.0 and rng.randf() > 0.3:
 			var r := rng.randf()
 			var z := z_front - 4.6 + rng.randf_range(-0.4, 0.4)
 			if r < 0.45:
@@ -799,7 +799,7 @@ static func _staging(parent: Node3D, batch: PalletBatch, hz: float, rng: RandomN
 			_collider(node, Vector3(dx, PLAT_H + top * 0.5, hz - 2.8), Vector3(0.86, top, 1.26), 0.0, false)
 	# Wareneingang (Norden): Paletten und Hubwagen vor den Toren
 	for gx in GATE_X:
-		for k in rng.randi_range(1, 2):
+		for k in rng.randi_range(0, 1):
 			var p := Vector3(gx + rng.randf_range(-3.0, 3.0), 0.0, -hz + 6.5 + rng.randf_range(-0.5, 1.5))
 			if rng.randf() < 0.65:
 				_wrapped_stack(node, batch, p, rng.randf_range(-0.3, 0.3), rng, blockers)
@@ -907,7 +907,7 @@ static func _side_zones(parent: Node3D, batch: PalletBatch, hx: float, rng: Rand
 		# Staugut, Folienwickler, Gitterboxen
 		_wrapper_machine(node, batch, Vector3(sx * 68.0, 0.0, 30.0), rng, blockers)
 		_wrapper_machine(node, batch, Vector3(sx * 68.0, 0.0, -38.0), rng, blockers)
-		for k in 6:
+		for k in 4:
 			var p := Vector3(sx * rng.randf_range(62.0, 75.0), 0.0, rng.randf_range(-18.0, 28.0))
 			var ok := true
 			for bl in blockers:

@@ -20,8 +20,8 @@ mit der passenden Zahl bringen – allein (2 Minuten) oder online mit bis zu 5 T
 | Springen | Leertaste | A |
 | Kamera wechseln | C | Y |
 | Umschauen | Maustaste halten | rechter Stick |
-| Zurücksetzen | R | Start |
-| Pause | Esc | Back |
+| Zurücksetzen | R | X |
+| Pause-Menü | Esc | Menü-Taste (drei Striche) |
 | Musik an/aus | M | – |
 | Bildrate | F3 | – |
 
@@ -56,7 +56,7 @@ Hauptmenü → **Mehrspieler** → *Spiel erstellen* oder *Spiel beitreten*.
 
 ## Controller (Xbox)
 Alle Menüs (auch Lobby, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück. Den Spielcode kann man mit der Bildschirmtastatur eintippen. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
-**A** springen, **Y** Kamera, rechter Stick umsehen, **Start** zurücksetzen, **Back** Pause. Der Controller **vibriert** bei Aufprall, Landung, Sprung, Boost, Essen aufnehmen/abliefern/verlieren, falscher Station,
+**A** springen, **Y** Kamera, rechter Stick umsehen, **X** zurücksetzen, **Menü-Taste** (die mit den drei Strichen) öffnet das Pause-Menü. Der Controller **vibriert** bei Aufprall, Landung, Sprung, Boost, Essen aufnehmen/abliefern/verlieren, falscher Station,
 Countdown und Rundenende, dazu ein leises Rattern beim schnellen Fahren und Driften. Einstellungen → **Steuerung**: Vibration an/aus und Stärke.
 
 ## Musik und Töne

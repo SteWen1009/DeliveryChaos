@@ -177,9 +177,9 @@ func _setup_input() -> void:
 	_action("cart_left", [KEY_A, KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
 	_action("cart_right", [KEY_D, KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
 	_action("cart_jump", [KEY_SPACE], [JOY_BUTTON_A], [])
-	_action("cart_reset", [KEY_R], [JOY_BUTTON_START], [])
+	_action("cart_reset", [KEY_R], [JOY_BUTTON_X], [])
 	_action("cam_toggle", [KEY_C], [JOY_BUTTON_Y], [])
-	_action("pause", [KEY_ESCAPE], [JOY_BUTTON_BACK], [])
+	_action("pause", [KEY_ESCAPE], [JOY_BUTTON_START, JOY_BUTTON_BACK], [])
 	_action("toggle_fps", [KEY_F3], [], [])
 	_action("toggle_music", [KEY_M], [], [])
 

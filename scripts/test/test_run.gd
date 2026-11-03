@@ -290,6 +290,26 @@ func _run() -> void:
 	if OS.get_environment("DC_MPUI") != "":
 		await _mp_ui()
 		return
+	if OS.get_environment("DC_PADGAME") != "":
+		# Controller im Spiel: Menü-Taste (Start) öffnet/schließt das Pause-Menü, X setzt den Wagen zurück
+		App.goto_arena()
+		await get_tree().create_timer(9.0).timeout
+		var ar := get_tree().current_scene
+		var hud: GameHud = ar.hud
+		var c: Cart = ar.cart
+		await _pad_tap(JOY_BUTTON_START)
+		print("[PAD] Start -> Pause offen: ", hud._pause != null)
+		await _pad_tap(JOY_BUTTON_START)
+		print("[PAD] Start nochmal -> Pause zu: ", hud._pause == null)
+		# Wagen umkippen, dann mit X wieder aufstellen
+		c.global_transform = Transform3D(c.global_transform.basis.rotated(Vector3.FORWARD, PI * 0.9), c.global_position + Vector3(0.0, 1.0, 0.0))
+		c.linear_velocity = Vector3.ZERO
+		print("[PAD] Wagen gekippt: Oben-Achse y=%.2f" % c.global_transform.basis.y.y)
+		await _pad_tap(JOY_BUTTON_X)
+		await get_tree().create_timer(0.4).timeout
+		print("[PAD] X -> Wagen steht wieder: ", c.global_transform.basis.y.y > 0.8, " (y=%.2f)" % c.global_transform.basis.y.y)
+		get_tree().quit(0)
+		return
 	if OS.get_environment("DC_FOOD") != "":
 		await _food_sheet()
 		return

@@ -230,7 +230,8 @@ func _build_controls() -> VBoxContainer:
 	v.add_child(_info("Linker Stick", "Lenken"))
 	v.add_child(_info("A", "Springen / im Menü bestätigen"))
 	v.add_child(_info("Y", "Kamera wechseln"))
-	v.add_child(_info("Start / Back", "Zurücksetzen / Pause"))
+	v.add_child(_info("X", "Wagen zurücksetzen"))
+	v.add_child(_info("Menü-Taste (drei Striche)", "Pause-Menü"))
 	return v
 
 
