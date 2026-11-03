@@ -161,11 +161,36 @@ static func watch_dynamic(tree: SceneTree) -> void:
 		if not (n is GeometryInstance3D):
 			return
 		var p := n.get_parent()
+		var dynamic := false
 		while p != null:
-			if p is Cart or p is RemoteCart or p is Parcel or p is Rider or p is CartModel or p is Station or p is GuideArrow or p.has_meta("dynamic_gi"):
-				(n as GeometryInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
-				return
-			p = p.get_parent())
+			if p is Cart or p is RemoteCart or p is Rider or p is CartModel:
+				# Wagen und Figur liegen zusätzlich auf Ebene 2: nur sie bekommen das weiche Aufhelllicht
+				(n as GeometryInstance3D).layers |= 2
+				dynamic = true
+			elif p is Parcel or p is Station or p is GuideArrow or p.has_meta("dynamic_gi"):
+				dynamic = true
+			p = p.get_parent()
+		if dynamic:
+			(n as GeometryInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC)
+
+
+## Weiches Aufhelllicht für Wagen und Figur (nur Ebene 2): mit SDFGI bekommen Dinge im Schatten sonst zu wenig Streulicht,
+## und die Figur wirkt schwarz. Wirft keine Schatten und beleuchtet weder Boden noch Regale.
+static func add_character_fill(parent: Node3D) -> void:
+	if Settings.lvl("gi") < 1:
+		return
+	var l := OmniLight3D.new()
+	l.name = "CharacterFill"
+	l.light_color = Color(1.0, 0.96, 0.9)
+	l.light_energy = 1.1
+	l.omni_range = 6.0
+	l.omni_attenuation = 0.8
+	l.shadow_enabled = false
+	l.light_cull_mask = 2
+	l.light_bake_mode = Light3D.BAKE_DISABLED
+	l.light_specular = 0.3
+	l.position = Vector3(0.0, 2.6, 0.9)
+	parent.add_child(l)
 
 
 static func make_sun() -> DirectionalLight3D:

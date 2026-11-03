@@ -45,7 +45,8 @@ var feet: Array[Node3D] = []
 var head_meshes: Array[MeshInstance3D] = []
 
 var mat_jacket: StandardMaterial3D
-var mat_skin: StandardMaterial3D
+var mat_skin: ShaderMaterial
+var mat_neck: ShaderMaterial
 var _role_mats: Dictionary = {}
 
 var phase: float = 0.0
@@ -66,18 +67,19 @@ func _init() -> void:
 	if _parts.is_empty():
 		_build_parts()
 	mat_jacket = Mats.fabric_color(_color)
-	mat_skin = Mats.skin()
+	mat_skin = Mats.skin_shader(Color(0.82, 0.6, 0.47), 1.0)
+	mat_neck = Mats.skin_shader(Color(0.82, 0.6, 0.47), 0.0)
 	_role_mats = {
 		Role.JACKET: mat_jacket,
 		Role.PANTS: Mats.fabric(Color(0.095, 0.105, 0.135), 0.88),
 		Role.SKIN: mat_skin,
 		Role.GLOVE: Mats.fabric(Color(0.1, 0.1, 0.11), 0.55),
 		Role.SHOE: Mats.fabric(Color(0.07, 0.07, 0.08), 0.6),
-		Role.SOLE: Mats.std(Color(0.3, 0.3, 0.32), 0.8),
+		Role.SOLE: Mats.std(Color(0.78, 0.78, 0.75), 0.65),
 		Role.REFLECT: Mats.reflective(),
 		Role.HAIR: Mats.hair(Color(0.13, 0.085, 0.055)),
-		Role.EYE_W: Mats.std(Color(0.93, 0.93, 0.92), 0.25),
-		Role.IRIS: Mats.std(Color(0.16, 0.1, 0.07), 0.2),
+		Role.EYE_W: _eye_white(),
+		Role.IRIS: _iris(),
 		Role.LIP: Mats.std(Color(0.55, 0.3, 0.28), 0.45),
 		Role.DARK: Mats.plastic_dark(),
 		Role.SCREEN: Mats.glow(Color(0.55, 0.9, 1.0), 1.6),
@@ -86,6 +88,22 @@ func _init() -> void:
 	}
 	_idle_offset = randf() * 10.0
 	_build_rig()
+
+
+static func _eye_white() -> StandardMaterial3D:
+	var m := Mats.std(Color(0.93, 0.9, 0.88), 0.18)
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.9
+	m.clearcoat_roughness = 0.04
+	return m
+
+
+static func _iris() -> StandardMaterial3D:
+	var m := Mats.std(Color(0.28, 0.17, 0.09), 0.15)
+	m.clearcoat_enabled = true
+	m.clearcoat = 1.0
+	m.clearcoat_roughness = 0.03
+	return m
 
 
 func set_color(c: Color) -> void:
@@ -98,7 +116,8 @@ func get_color() -> Color:
 
 
 func set_skin_tone(c: Color) -> void:
-	mat_skin.albedo_color = c
+	mat_skin.set_shader_parameter("tone", c)
+	mat_neck.set_shader_parameter("tone", c)
 
 
 ## Kopf in der Ego-Ansicht unsichtbar machen (wirft weiter Schatten).
@@ -129,7 +148,10 @@ func _mesh_on(parent: Node3D, part_key: String) -> MeshInstance3D:
 	mi.mesh = part["mesh"]
 	var roles: Array = part["roles"]
 	for s in roles.size():
-		mi.set_surface_override_material(s, _role_mats[roles[s]])
+		var role_mat: Material = _role_mats[roles[s]]
+		if part_key == "neck" and roles[s] == Role.SKIN:
+			role_mat = mat_neck
+		mi.set_surface_override_material(s, role_mat)
 	parent.add_child(mi)
 	return mi
 
@@ -404,6 +426,26 @@ static func _torso_rings() -> Array:
 	]
 
 
+## Stoffwülste: zwischen y0 und y1 zusätzliche Ringe mit leicht schwankendem Radius (Knitter am Bund der Jacke).
+static func _wrinkled(rings: Array, y0: float, y1: float, waves: int, amp: float) -> Array:
+	var out: Array = []
+	var inserted := false
+	for r in rings:
+		var v: Vector4 = r
+		if v.x > y0 and v.x < y1:
+			continue
+		if v.x >= y1 and not inserted:
+			inserted = true
+			for k in range(waves * 4 + 1):
+				var t := float(k) / float(waves * 4)
+				var y := lerpf(y0, y1, t)
+				var base := MeshBuilder.ring_at(rings, y)
+				var mod := 1.0 + amp * sin(TAU * float(waves) * t) * sin(PI * t)
+				out.append(Vector4(y, base.y * mod, base.z * mod, base.w))
+		out.append(v)
+	return out
+
+
 static func _skull_rings() -> Array:
 	return [
 		Vector4(-0.116, 0.002, 0.002, -0.050),
@@ -526,7 +568,7 @@ static func _build_parts() -> void:
 
 	# --- Oberkörper: Jacke ---
 	d = {}
-	var torso := _torso_rings()
+	var torso := _wrinkled(_torso_rings(), -0.1, 0.05, 3, 0.012)
 	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.2)
 	# dunkler Saum und Schulterpasse (zweifarbige Arbeitsjacke)
 	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(torso, -0.12, -0.065, 0.003, 3), Transform3D.IDENTITY, 44, 2.2)
@@ -601,6 +643,8 @@ static func _build_parts() -> void:
 		_bld(d, R.HAIR).add_ellipsoid(Vector3(hs * 0.066, 0.0, -0.034), Vector3(0.0105, 0.034, 0.014), Basis(Vector3(0, 0, 1), hs * 0.1), 10, 5)
 		_bld(d, R.BROW).add_ellipsoid(Vector3(hs * 0.032, 0.0225, -0.0887), Vector3(0.0165, 0.0017, 0.006), Basis.IDENTITY, 12, 3)
 		_bld(d, R.BROW).add_ellipsoid(Vector3(hs * 0.0325, 0.012, -0.0969), Vector3(0.0036, 0.0036, 0.0018), Basis.IDENTITY, 8, 3)
+		_bld(d, R.SCREEN).add_ellipsoid(Vector3(hs * 0.0325 + 0.0026, 0.0152, -0.0966), Vector3(0.0013, 0.0013, 0.0008), Basis.IDENTITY, 6, 3)
+		_bld(d, R.LIP).add_ellipsoid(Vector3(hs * 0.0752, -0.006, -0.0015), Vector3(0.0032, 0.016, 0.009), Basis.IDENTITY, 8, 4)
 		_bld(d, R.DARK).add_ellipsoid(Vector3(hs * 0.0082, -0.0455, -0.1032), Vector3(0.0042, 0.0028, 0.004), Basis.IDENTITY, 8, 3)
 	_parts["face_details"] = _finish(d)
 
@@ -612,6 +656,7 @@ static func _build_parts() -> void:
 	_bld(d, R.JACKET).add_ellipsoid(Vector3(0.0, 0.036, -0.108), Vector3(0.064, 0.0045, 0.062), Basis(Vector3.RIGHT, -0.2), 24, 6)
 	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(skull, 0.036, 0.046, 0.0085, 2), Transform3D.IDENTITY, 40, 2.0)
 	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.0, 0.07, -0.0985), Vector3(0.02, 0.011, 0.004), Basis(Vector3.RIGHT, 0.12), 12, 4)
+	_bld(d, R.TRIM).add_ellipsoid(Vector3(0.0, 0.1235, 0.017), Vector3(0.011, 0.007, 0.011), Basis.IDENTITY, 8, 3)
 	_parts["cap"] = _finish(d)
 
 	# --- Arme ---

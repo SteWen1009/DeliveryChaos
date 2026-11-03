@@ -49,6 +49,7 @@ func _init() -> void:
 	rider.position = Vector3(0.0, 0.0, CartModel.STANCE_Z)
 	rider.model = model
 	visual.add_child(rider)
+	EnvKit.add_character_fill(visual)
 	model.set_flag_visible(true)
 
 

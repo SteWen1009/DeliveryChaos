@@ -162,6 +162,19 @@ static func hair(c: Color) -> StandardMaterial3D:
 	return m
 
 
+## Haut-Shader für Kopf (head = 1) und Hals (head = 0): Wangenröte, Augenschatten, Bartschatten, Poren, Streulicht.
+static func skin_shader(c: Color, head: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/skin.gdshader")
+	m.set_shader_parameter("tone", c)
+	m.set_shader_parameter("head", head)
+	m.set_shader_parameter("pores", HallBuilder.noise_tex(0.3, 2, false, 73, 512))
+	m.set_shader_parameter("mottle", HallBuilder.noise_tex(0.05, 3, false, 5, 256))
+	m.set_shader_parameter("pore_strength", 0.0 if Settings.lvl("tex") < 1 else 0.9)
+	m.set_shader_parameter("stubble", 0.3)
+	return m
+
+
 static func skin(c: Color = Color(0.82, 0.60, 0.47)) -> StandardMaterial3D:
 	var m := std(c, 0.52, 0.0)
 	m.rim_enabled = true
