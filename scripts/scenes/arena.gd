@@ -149,7 +149,6 @@ func _hook_rumble() -> void:
 	game.parcel_delivered.connect(func(_st, _e, _p, bonus: bool) -> void:
 		Rumble.pulse(0.6, 0.3, 0.35 if bonus else 0.22))
 	game.parcel_dropped.connect(func() -> void: Rumble.pulse(0.2, 0.8, 0.35))
-	game.wrong_station.connect(func(_want) -> void: Rumble.pulse(0.1, 0.6, 0.25))
 	game.countdown.connect(func(n: int) -> void:
 		Rumble.pulse(0.4 if n == 0 else 0.0, 0.8 if n == 0 else 0.3, 0.14 if n == 0 else 0.08))
 	game.round_over.connect(func(_r) -> void: Rumble.pulse(0.5, 0.5, 0.6))

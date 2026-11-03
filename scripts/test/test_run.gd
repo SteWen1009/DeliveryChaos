@@ -290,6 +290,20 @@ func _run() -> void:
 	if OS.get_environment("DC_MPUI") != "":
 		await _mp_ui()
 		return
+	if OS.get_environment("DC_MAPTEST") != "":
+		App.goto_arena()
+		await get_tree().create_timer(9.0).timeout
+		var arm := get_tree().current_scene
+		var cm: Cart = arm.cart
+		cm.teleport(Vector3(-22.0, 0.0, 8.0), 2.2)
+		await get_tree().create_timer(1.2).timeout
+		for rot in [false, true]:
+			Settings.map_rotate = rot
+			await get_tree().create_timer(0.5).timeout
+			print("[MAP] rot=", rot, " forward=", cm.get_forward(), " pos=", cm.global_position)
+			await _shot("map_%s" % ("dreh" if rot else "norden"))
+		get_tree().quit(0)
+		return
 	if OS.get_environment("DC_PADGAME") != "":
 		# Controller im Spiel: Menü-Taste (Start) öffnet/schließt das Pause-Menü, X setzt den Wagen zurück
 		App.goto_arena()

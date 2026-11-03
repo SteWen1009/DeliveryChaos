@@ -257,11 +257,7 @@ func _pickup_deliver_step(p: PlayerState) -> void:
 			if st.contains(cp) and cp.y < 2.2:
 				if st.number == p.carrying.number:
 					_deliver(p, st)
-				elif p.wrong_cd <= 0.0:
-					p.wrong_cd = 1.5
-					_notify(p, Ev.MSG, "Falsche Station! %s gehört zur %d" % [Food.food_name(p.carrying.kind), p.carrying.number], "ff7366")
-					_notify(p, Ev.WRONG, p.carrying.number)
-				break
+				break  # eine falsche Station zählt nicht und meldet nichts: man fährt oft nur darüber
 
 
 func _attach(pc: Parcel, p: PlayerState) -> void:

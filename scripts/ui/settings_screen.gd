@@ -208,6 +208,13 @@ func _build_audio() -> VBoxContainer:
 
 func _build_controls() -> VBoxContainer:
 	var v := _page_box()
+	v.add_child(_section("MINIKARTE"))
+	var maprow := ChoiceRow.new().setup("Ansicht der Minikarte", ["Norden oben (ganze Halle)", "Drehend (Pfeil immer oben)"],
+		1 if Settings.map_rotate else 0,
+		"Norden oben zeigt die ganze Halle. Drehend hält deinen Pfeil in der Mitte, die Karte dreht sich mit. Im Spiel umschalten: N bzw. Back-Taste.")
+	maprow.value_changed.connect(func(i: int) -> void: Settings.map_rotate = i == 1)
+	_hook_hint(maprow)
+	v.add_child(maprow)
 	v.add_child(_section("CONTROLLER"))
 	var rumble := ChoiceRow.new().setup("Vibration", ["Aus", "An"], 1 if Settings.rumble else 0,
 		"Der Controller vibriert bei Aufprall, Landung, Boost, Lieferung und fallen gelassenem Essen.")
@@ -223,6 +230,7 @@ func _build_controls() -> VBoxContainer:
 	v.add_child(_info("W A S D / Pfeile", "Fahren und lenken"))
 	v.add_child(_info("Leertaste", "Springen"))
 	v.add_child(_info("C", "Kamera wechseln"))
+	v.add_child(_info("N", "Minikarte umschalten"))
 	v.add_child(_info("R", "Wagen zurücksetzen"))
 	v.add_child(_info("Esc", "Pause"))
 	v.add_child(_section("CONTROLLER (XBOX)"))
@@ -230,6 +238,7 @@ func _build_controls() -> VBoxContainer:
 	v.add_child(_info("Linker Stick", "Lenken"))
 	v.add_child(_info("A", "Springen / im Menü bestätigen"))
 	v.add_child(_info("Y", "Kamera wechseln"))
+	v.add_child(_info("Back (Ansicht-Taste)", "Minikarte umschalten"))
 	v.add_child(_info("X", "Wagen zurücksetzen"))
 	v.add_child(_info("Menü-Taste (drei Striche)", "Pause-Menü"))
 	return v

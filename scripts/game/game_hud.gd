@@ -234,7 +234,7 @@ func _build_bottom(info: Dictionary) -> void:
 	sp.add_child(_speed_label)
 	sp.add_child(UiKit.label("KM/H", 16, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
 
-	_hint = UiKit.label("WASD fahren   ·   Leertaste springen   ·   C Kamera   ·   R zurücksetzen   ·   Esc Pause   ·   M Musik",
+	_hint = UiKit.label("WASD fahren   ·   Leertaste springen   ·   C Kamera   ·   R zurücksetzen   ·   N Karte   ·   Esc Pause   ·   M Musik",
 		17, Color(0.9, 0.94, 0.98, 0.9), false, HORIZONTAL_ALIGNMENT_CENTER)
 	_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -562,22 +562,55 @@ class Compass extends Control:
 # --- Minikarte -------------------------------------------------------------------
 
 class MiniMap extends Control:
+	## Zwei Ansichten (Einstellung Settings.map_rotate, Umschalten mit N bzw. Back/Ansicht-Taste am Controller):
+	##  - Norden oben: die ganze Halle, der Pfeil wandert über die Karte
+	##  - Drehend: der Pfeil bleibt in der Mitte und zeigt nach oben, die Karte dreht und verschiebt sich (wie im Landwirtschafts-Simulator)
+	const ROT_SCALE := 3.2  ## Pixel pro Meter in der drehenden Ansicht
+
 	var game: DeliveryGame
 	var cart: Cart
+	var rotating: bool = false
+
+	var _f := Vector2(0.0, -1.0)  ## Fahrtrichtung in Weltkoordinaten (x, z)
+	var _r := Vector2(1.0, 0.0)  ## "rechts" davon
+
+	func _ready() -> void:
+		clip_contents = true
 
 	func _process(_d: float) -> void:
 		queue_redraw()
 
 	func _w2m(x: float, z: float) -> Vector2:
-		return Vector2((x + ArenaProps.HALF_X) / (ArenaProps.HALF_X * 2.0) * size.x,
-			(z + ArenaProps.HALF_Z) / (ArenaProps.HALF_Z * 2.0) * size.y)
+		if not rotating:
+			return Vector2((x + ArenaProps.HALF_X) / (ArenaProps.HALF_X * 2.0) * size.x,
+				(z + ArenaProps.HALF_Z) / (ArenaProps.HALF_Z * 2.0) * size.y)
+		var cp := cart.global_position
+		var d := Vector2(x - cp.x, z - cp.z)
+		return size * 0.5 + Vector2(d.dot(_r), -d.dot(_f)) * ROT_SCALE
+
+	## Weltrechteck als (in der drehenden Ansicht gedrehtes) Viereck.
+	func _quad(x0: float, z0: float, x1: float, z1: float) -> PackedVector2Array:
+		return PackedVector2Array([_w2m(x0, z0), _w2m(x1, z0), _w2m(x1, z1), _w2m(x0, z1)])
+
+	func _fill(x0: float, z0: float, x1: float, z1: float, color: Color) -> void:
+		draw_colored_polygon(_quad(x0, z0, x1, z1), color)
+
+	func _outline(x0: float, z0: float, x1: float, z1: float, color: Color, width: float) -> void:
+		var q := _quad(x0, z0, x1, z1)
+		q.append(q[0])
+		draw_polyline(q, color, width)
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.045, 0.065, 0.9))
+		rotating = Settings.map_rotate and cart != null
+		if rotating:
+			var fwd := cart.get_forward()
+			_f = Vector2(fwd.x, fwd.z).normalized() if Vector2(fwd.x, fwd.z).length() > 0.01 else _f
+			_r = Vector2(-_f.y, _f.x)
+		# Hintergrund außerhalb der Halle dunkler, die Halle selbst etwas heller
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.015, 0.02, 0.03, 0.92))
+		_fill(-ArenaProps.HALF_X, -ArenaProps.HALF_Z, ArenaProps.HALF_X, ArenaProps.HALF_Z, Color(0.03, 0.045, 0.065, 0.95))
 		for cx in ArenaProps.ROWS:
-			var a := _w2m(cx - 1.25, -ArenaProps.ROW_LEN * 0.5)
-			var b := _w2m(cx + 1.25, ArenaProps.ROW_LEN * 0.5)
-			draw_rect(Rect2(a, b - a), Color(0.2, 0.32, 0.5, 0.95))
+			_fill(cx - 1.25, -ArenaProps.ROW_LEN * 0.5, cx + 1.25, ArenaProps.ROW_LEN * 0.5, Color(0.2, 0.32, 0.5, 0.95))
 		if game == null:
 			return
 		var want := -1
@@ -585,14 +618,13 @@ class MiniMap extends Control:
 			want = game.carrying.number
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
 		for st in game.stations:
-			var a := _w2m(st.position.x - 3.5, st.position.z - 3.5)
-			var b := _w2m(st.position.x + 3.5, st.position.z + 3.5)
-			var r := Rect2(a, b - a)
-			draw_rect(r, st.color.darkened(0.2))
+			var x0: float = st.position.x - 3.5
+			var z0: float = st.position.z - 3.5
+			_fill(x0, z0, x0 + 7.0, z0 + 7.0, st.color.darkened(0.2))
 			if st.number == want:
-				draw_rect(r.grow(2.0 + 2.0 * pulse), Color(1, 1, 1, 0.5 + 0.5 * pulse), false, 2.0)
-			draw_string(UiKit.font(true), r.position + Vector2(0.0, r.size.y * 0.5 + 8.0), str(st.number),
-				HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE)
+				_outline(x0 - 0.8 - pulse, z0 - 0.8 - pulse, x0 + 7.8 + pulse, z0 + 7.8 + pulse, Color(1, 1, 1, 0.5 + 0.5 * pulse), 2.0)
+			var c := _w2m(st.position.x, st.position.z)
+			draw_string(UiKit.font(true), c + Vector2(-20.0, 7.0), str(st.number), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 18, Color.WHITE)
 		for pid2 in game.parcels:
 			var p: Parcel = game.parcels[pid2]
 			if p.carried or p.owner_id != game.local_id:
@@ -609,11 +641,23 @@ class MiniMap extends Control:
 			var om := _w2m(other.cart.global_position.x, other.cart.global_position.z)
 			draw_circle(om, 5.0, other.color())
 			draw_arc(om, 5.0, 0.0, TAU, 14, Color(0, 0, 0, 0.8), 1.5)
+		# der eigene Pfeil: in der drehenden Ansicht fest in der Mitte und nach oben
 		var cp := _w2m(cart.global_position.x, cart.global_position.z)
-		var fwd := cart.get_forward()
-		var f := Vector2(fwd.x, fwd.z).normalized()
+		var f := Vector2(0.0, -1.0)
+		if not rotating:
+			var fwd2 := cart.get_forward()
+			f = Vector2(fwd2.x, fwd2.z).normalized()
 		var perp := Vector2(-f.y, f.x)
 		draw_colored_polygon(PackedVector2Array([cp + f * 10.0, cp - f * 6.0 + perp * 6.0, cp - f * 6.0 - perp * 6.0]), Color.WHITE)
+		if rotating:
+			# Nordmarke am Kartenrand (Norden = -Z der Halle)
+			var n := Vector2(Vector2(0.0, -1.0).dot(_r), -Vector2(0.0, -1.0).dot(_f))
+			var half := size * 0.5 - Vector2(13.0, 13.0)
+			var t := minf(half.x / maxf(absf(n.x), 0.001), half.y / maxf(absf(n.y), 0.001))
+			var np := size * 0.5 + n * t
+			draw_circle(np, 9.0, Color(0.02, 0.03, 0.05, 0.9))
+			draw_arc(np, 9.0, 0.0, TAU, 16, Color(1, 1, 1, 0.8), 1.2)
+			draw_string(UiKit.font(true), np + Vector2(-8.0, 6.0), "N", HORIZONTAL_ALIGNMENT_CENTER, 16.0, 15, Color(1.0, 0.82, 0.3))
 
 
 func _update_scoreboard() -> void:
@@ -648,6 +692,10 @@ func _update_scoreboard() -> void:
 func _input(event: InputEvent) -> void:
 	var pad := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5)
 	var kb := event is InputEventKey or event is InputEventMouseButton
+	if event.is_action_pressed("map_toggle") and not event.is_echo():
+		Settings.map_rotate = not Settings.map_rotate
+		Settings.save_settings()
+		_add_message("Karte: Pfeil immer oben (Karte dreht sich)" if Settings.map_rotate else "Karte: Norden oben", Color(0.8, 0.92, 1.0))
 	if pad and not _using_pad:
 		_using_pad = true
 		_update_hint()
@@ -659,8 +707,8 @@ func _input(event: InputEvent) -> void:
 func _update_hint() -> void:
 	if _hint == null:
 		return
-	_hint.text = "RT Gas  ·  LT Bremse/Rückwärts  ·  Stick lenken  ·  A springen  ·  Y Kamera  ·  X zurücksetzen  ·  Menü-Taste Pause" if _using_pad \
-		else "WASD fahren   ·   Leertaste springen   ·   C Kamera   ·   R zurücksetzen   ·   Esc Pause   ·   M Musik"
+	_hint.text = "RT Gas  ·  LT Bremse/Rückwärts  ·  Stick lenken  ·  A springen  ·  Y Kamera  ·  X zurücksetzen  ·  Back Karte  ·  Menü-Taste Pause" if _using_pad \
+		else "WASD fahren   ·   Leertaste springen   ·   C Kamera   ·   R zurücksetzen   ·   N Karte   ·   Esc Pause   ·   M Musik"
 	_hint_t = 8.0
 
 

@@ -75,6 +75,8 @@ var gfx: Dictionary = PRESETS[1].duplicate()
 var active: Dictionary = PRESETS[1].duplicate()
 ## Controller-Vibration an/aus und Stärke (0..1)
 var rumble: bool = true
+## Minikarte: false = Norden oben (ganze Halle), true = der Pfeil bleibt in der Mitte und zeigt nach oben, die Karte dreht sich
+var map_rotate: bool = false
 var rumble_strength: float = 1.0
 var fullscreen: bool = false
 var vsync: bool = true
@@ -115,6 +117,7 @@ func load_settings() -> void:
 		var key: String = opt[0]
 		gfx[key] = clampi(int(cf.get_value("graphics", key, gfx[key])), 0, (opt[2] as Array).size() - 1)
 	rumble = bool(cf.get_value("input", "rumble", rumble))
+	map_rotate = bool(cf.get_value("input", "map_rotate", map_rotate))
 	rumble_strength = clampf(float(cf.get_value("input", "rumble_strength", rumble_strength)), 0.0, 1.0)
 	fullscreen = bool(cf.get_value("video", "fullscreen", fullscreen))
 	vsync = bool(cf.get_value("video", "vsync", vsync))
@@ -141,6 +144,7 @@ func save_settings() -> void:
 	for opt in GFX:
 		cf.set_value("graphics", opt[0], gfx[opt[0]])
 	cf.set_value("input", "rumble", rumble)
+	cf.set_value("input", "map_rotate", map_rotate)
 	cf.set_value("input", "rumble_strength", rumble_strength)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("video", "vsync", vsync)
@@ -179,7 +183,8 @@ func _setup_input() -> void:
 	_action("cart_jump", [KEY_SPACE], [JOY_BUTTON_A], [])
 	_action("cart_reset", [KEY_R], [JOY_BUTTON_X], [])
 	_action("cam_toggle", [KEY_C], [JOY_BUTTON_Y], [])
-	_action("pause", [KEY_ESCAPE], [JOY_BUTTON_START, JOY_BUTTON_BACK], [])
+	_action("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
+	_action("map_toggle", [KEY_N], [JOY_BUTTON_BACK], [])
 	_action("toggle_fps", [KEY_F3], [], [])
 	_action("toggle_music", [KEY_M], [], [])
 

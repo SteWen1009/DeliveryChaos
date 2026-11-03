@@ -9,7 +9,6 @@ const HALF_X := 78.0
 const HALF_Z := 46.0
 const ROWS: Array[float] = [-57.0, -51.0, -45.0, -39.0, -33.0, 33.0, 39.0, 45.0, 51.0, 57.0]
 const ROW_LEN := 64.0
-const PAD_RADIUS := 2.3  ## Boost-Felder sind rund und von allen Seiten befahrbar
 const STATION_X: Array[float] = [-21.0, -7.0, 7.0, 21.0]
 const STATION_Z: Array[float] = [-14.0, 14.0]
 
@@ -141,15 +140,17 @@ static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 		_solid(p, Vector2(1.5, 0.8))
 		blockers.append(Vector3(p.x, p.z, 2.5))
 
-	# --- Boost-Felder: 10 in der Arena, 8 in den Regalgängen ---
-	var pad_pos: Array = [[0.0, -29.5, 0.0], [0.0, -8.0, 0.0], [0.0, 10.0, 0.0], [0.0, 26.0, PI],
-		[-14.0, -24.0, 0.0], [14.0, -22.0, PI], [-14.0, 22.0, 0.0], [14.0, 22.0, PI],
-		[-3.0, 34.0, 0.0], [10.0, -38.0, 0.0]]
+	# --- Boost-Felder: wenige, und vor den Rampen, damit der Schwung für den Sprung reicht ---
+	# Rampen der Arena: Auffahrt aus -Z (links) bzw. +Z (rechts); Laderampen: Auffahrt aus der Arena nach +Z
+	var pad_pos: Array = [
+		[-14.0, -4.0, 0.0], [14.0, 4.0, PI],        # vor den Arena-Rampen
+		[-12.0, 30.2, 0.0], [12.0, 30.2, 0.0],      # vor den Auffahrten der Laderampe
+		[0.0, -29.5, 0.0], [0.0, 10.0, 0.0], [-14.0, -24.0, 0.0]]
 	for r in [-1.0, 1.0]:
-		for aisle in [36.0, 42.0, 48.0, 54.0]:
-			pad_pos.append([r * aisle, rng.randf_range(-18.0, 18.0), 0.0, 1.6])  # in den schmalen Regalgängen kleiner
+		for aisle in [36.0, 48.0]:
+			pad_pos.append([r * aisle, rng.randf_range(-18.0, 18.0), 0.0 if r < 0.0 else PI])
 	for pp in pad_pos:
-		pads.append(_boost_pad(root, Vector3(pp[0], 0.0, pp[1]), pp[2], float(pp[3]) if pp.size() > 3 else PAD_RADIUS))
+		pads.append(_boost_pad(root, Vector3(pp[0], 0.0, pp[1]), pp[2]))
 
 	# --- Spawnplätze der Lebensmittel: Raster in der Arena + Regalgänge ---
 	var spots := PackedVector3Array()
@@ -198,7 +199,7 @@ static func _free(p: Vector3, blockers: Array[Vector3], margin: float) -> bool:
 
 static func _clear_of_pads(p: Vector3, pads: Array[Node3D]) -> bool:
 	for pd in pads:
-		if Vector2(p.x - pd.position.x, p.z - pd.position.z).length() < float(pd.get_meta("r", PAD_RADIUS)) + 1.6:
+		if absf(p.x - pd.position.x) < 3.0 and absf(p.z - pd.position.z) < 4.0:
 			return false
 	return true
 
@@ -425,31 +426,24 @@ static func _ramp(root: Node3D, pos: Vector3, yaw: float, w: float = 4.0, l: flo
 	root.add_child(body)
 
 
-static func _boost_pad(root: Node3D, pos: Vector3, yaw: float, radius: float = PAD_RADIUS) -> Node3D:
+static func _boost_pad(root: Node3D, pos: Vector3, yaw: float) -> Node3D:
 	var pad := Area3D.new()
-	pad.set_meta("r", radius)
 	pad.position = pos + Vector3(0.0, 0.02, 0.0)
 	pad.rotation.y = yaw
 	pad.collision_layer = 8
 	pad.collision_mask = 2
 	var cs := CollisionShape3D.new()
-	var bs := CylinderShape3D.new()
-	bs.radius = radius
-	bs.height = 1.2
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(3.0, 1.2, 5.0)
 	cs.shape = bs
 	cs.position = Vector3(0.0, 0.5, 0.0)
 	pad.add_child(cs)
 	var mi := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = radius
-	bm.bottom_radius = radius
-	bm.height = 0.04
-	bm.radial_segments = 48
-	bm.rings = 1
+	var bm := BoxMesh.new()
+	bm.size = Vector3(3.0, 0.04, 5.0)
 	mi.mesh = bm
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/boost_pad.gdshader")
-	mat.set_shader_parameter("pad_radius", radius)
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC  # leuchtet, strahlt aber nicht ins SDFGI

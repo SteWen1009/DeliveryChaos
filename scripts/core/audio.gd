@@ -100,7 +100,6 @@ func use_arena_audio(cart: Cart, game: DeliveryGame = null) -> void:
 		game.parcel_dropped.connect(func():
 			sfx_file("canFall", -6.0, 1.0, Settings.vol_sfx)
 			sfx_file("canBounce", -10.0, randf_range(0.95, 1.1), Settings.vol_sfx))
-		game.wrong_station.connect(func(_n): sfx_synth("wrong", -4.0, 1.0, Settings.vol_sfx))
 		game.countdown.connect(func(n: int):
 			if n > 0:
 				sfx_synth("tick", -4.0, 0.9 + 0.1 * float(4 - n), Settings.vol_sfx)
