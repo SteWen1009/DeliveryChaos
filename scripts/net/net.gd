@@ -23,7 +23,7 @@ enum Role { OFFLINE, HOST, CLIENT }
 enum Msg { HELLO, WELCOME, LOBBY, START, CART, SNAP, EVENT, IMPACT, RESULT, TOLOBBY, PING, PONG, BYE, PROFILE }
 enum Mode { COOP, VERSUS }
 
-const VERSION := 2
+const VERSION := 3
 const MAX_PLAYERS := 5
 const BOT_ID_BASE := 10
 const ROOT := "deliverychaos/v2"

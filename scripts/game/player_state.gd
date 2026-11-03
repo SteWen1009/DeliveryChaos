@@ -16,7 +16,6 @@ var streak: int = 0
 var best_streak: int = 0
 var last_delivery_t: float = 999999.0  ## Zeitpunkt der letzten Lieferung (Gleichstand: wer zuerst)
 var wrong_cd: float = 0.0
-var express_timer: float = 25.0
 
 
 func color() -> Color:

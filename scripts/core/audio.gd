@@ -95,13 +95,12 @@ func use_arena_audio(cart: Cart, game: DeliveryGame = null) -> void:
 		game.parcel_picked.connect(func(_p):
 			sfx_synth("pickup", -4.0, 1.0, Settings.vol_sfx)
 			sfx_file("can", -14.0, randf_range(1.0, 1.15), Settings.vol_sfx))
-		game.parcel_delivered.connect(func(_st, express, _pts, _bonus):
-			sfx_synth("deliver", -2.0, 1.0 if not express else 1.12, Settings.vol_sfx))
+		game.parcel_delivered.connect(func(_st, spoiled, _pts, _bonus):
+			sfx_synth("deliver", -2.0, 1.0 if not spoiled else 0.82, Settings.vol_sfx))
 		game.parcel_dropped.connect(func():
 			sfx_file("canFall", -6.0, 1.0, Settings.vol_sfx)
 			sfx_file("canBounce", -10.0, randf_range(0.95, 1.1), Settings.vol_sfx))
 		game.wrong_station.connect(func(_n): sfx_synth("wrong", -4.0, 1.0, Settings.vol_sfx))
-		game.express_appeared.connect(func(): sfx_synth("express", -3.0, 1.0, Settings.vol_sfx))
 		game.countdown.connect(func(n: int):
 			if n > 0:
 				sfx_synth("tick", -4.0, 0.9 + 0.1 * float(4 - n), Settings.vol_sfx)

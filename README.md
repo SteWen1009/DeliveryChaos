@@ -1,6 +1,6 @@
 # Delivery Chaos (Godot 4.7)
 
-Rennspiel mit Einkaufswagen im Hochregal-Lager. Pakete in der eigenen Farbe aufheben und zur Station
+Rennspiel mit Einkaufswagen im Hochregal-Lager. Lebensmittel aufladen und zur Station
 mit der passenden Zahl bringen – allein (2 Minuten) oder online mit bis zu 5 Teilnehmern.
 
 ## Starten (Windows)
@@ -35,24 +35,28 @@ SDFGI und Volumennebel gibt es in fünf Stufen (Aus bis Ultra) und sind auf *Nie
 Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoch* gezeichnet, Licht und Nebel bleiben wie eingestellt.
 
 ## Regeln
-- Immer 6 eigene Pakete in der Halle (Zahl 1–8 = Zielstation). Boost-Felder geben Schub.
-- Normales Paket 1 Punkt, goldenes Express-Paket 3 Punkte, jede 3. Lieferung in Folge +1 Bonus.
-- Harter Aufprall (≥ 8 m/s) lässt das Paket fallen und setzt die Serie zurück.
+- Du lieferst **Lebensmittel**: Milch, Pizza, Bananen, Eis, Burger, Salat, Brot, Fisch, Erdbeeren, Hähnchen, Joghurt und Käse.
+  Immer **genau 3** davon liegen zur Auswahl in der Halle bereit. Über jedem schwebt die **Zahl der Zielstation** (1–8), sie steht auch
+  oben im Bild und auf der Minikarte.
+- Das Essen **verdirbt**, sobald es erscheint: Milch wird sauer, Pizza und Burger werden kalt (der Dampf hört auf), Bananen werden braun,
+  Eis schmilzt, Salat welkt, Brot, Käse und Erdbeeren schimmeln, Fisch fängt an zu stinken. Wer zu lange braucht, liefert Abgelaufenes –
+  das zählt **trotzdem einen Punkt**. Jede 3. Lieferung in Folge gibt +1 Bonus. Boost-Felder geben Schub.
+- Harter Aufprall (≥ 8 m/s) lässt das Essen fallen und setzt die Serie zurück.
 
 ## Mehrspieler (online, ohne Router-Einstellungen)
 Hauptmenü → **Mehrspieler** → *Spiel erstellen* oder *Spiel beitreten*.
-- **Miteinander:** alle liefern gemeinsam, die Pakete zählen fürs Team.
+- **Miteinander:** alle liefern gemeinsam, die Lieferungen zählen fürs Team.
 - **Gegeneinander:** jeder für sich, wer die meisten Punkte hat, gewinnt.
 - Bis zu **5 Teilnehmer** (Menschen + Computergegner). Der Host stellt im Warteraum Modus, Computergegner (jeder Name nur einmal),
   Rundenzeit (2–5 Minuten) ein; jede Farbe gibt es nur einmal.
 - Beitreten mit **Spielcode** (z. B. `HK7Q2D`) oder aus der **Liste offener Spiele**.
 - Verbindung über kostenlose öffentliche MQTT-Server (HiveMQ, EMQX, Mosquitto, Port 1883). In Netzen, die Port 1883 sperren
   (Schule, Firma), geht das nicht. Spielcodes nicht öffentlich posten.
-- Der Host rechnet alle Regeln (Pakete, Punkte, Zeit, Computergegner), jeder fährt seinen Wagen selbst.
+- Der Host rechnet alle Regeln (Lebensmittel, Punkte, Zeit, Computergegner), jeder fährt seinen Wagen selbst.
 
 ## Controller (Xbox)
 Alle Menüs (auch Lobby, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück. Den Spielcode kann man mit der Bildschirmtastatur eintippen. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
-**A** springen, **Y** Kamera, rechter Stick umsehen, **Start** zurücksetzen, **Back** Pause. Der Controller **vibriert** bei Aufprall, Landung, Sprung, Boost, Paket aufnehmen/abliefern/verlieren, falscher Station,
+**A** springen, **Y** Kamera, rechter Stick umsehen, **Start** zurücksetzen, **Back** Pause. Der Controller **vibriert** bei Aufprall, Landung, Sprung, Boost, Essen aufnehmen/abliefern/verlieren, falscher Station,
 Countdown und Rundenende, dazu ein leises Rattern beim schnellen Fahren und Driften. Einstellungen → **Steuerung**: Vibration an/aus und Stärke.
 
 ## Musik und Töne

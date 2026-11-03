@@ -1,5 +1,5 @@
 extends Node3D
-## Runde "Paket-Rush": große Lagerhalle, 8 Stationen. Einzelspieler, Miteinander oder Gegeneinander
+## Runde "Lieferrausch": große Lagerhalle, 8 Stationen. Einzelspieler, Miteinander oder Gegeneinander
 ## (online, mit Computergegnern). Die Konfiguration kommt aus Net.game_config bzw. wird für Einzelspieler gebaut.
 
 var cart: Cart  ## eigener Wagen

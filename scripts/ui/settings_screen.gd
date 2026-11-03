@@ -197,7 +197,7 @@ func _build_audio() -> VBoxContainer:
 		Audio.refresh_volumes(), "Lautstärke der Musik und des Hallenbrummens."))
 	v.add_child(_slider_row("Effekte", Settings.vol_sfx, func(x: float) -> void:
 		Settings.vol_sfx = x
-		Audio.refresh_volumes(), "Pakete, Aufprall, Lieferung, Menü."))
+		Audio.refresh_volumes(), "Aufprall, Lieferung, Menü."))
 	v.add_child(_slider_row("Wagen & Figur", Settings.vol_cart, func(x: float) -> void:
 		Settings.vol_cart = x
 		Audio.refresh_volumes(), "Räder, Klappern, Schritte."))
@@ -210,7 +210,7 @@ func _build_controls() -> VBoxContainer:
 	var v := _page_box()
 	v.add_child(_section("CONTROLLER"))
 	var rumble := ChoiceRow.new().setup("Vibration", ["Aus", "An"], 1 if Settings.rumble else 0,
-		"Der Controller vibriert bei Aufprall, Landung, Boost, Lieferung und verlorenem Paket.")
+		"Der Controller vibriert bei Aufprall, Landung, Boost, Lieferung und fallen gelassenem Essen.")
 	rumble.value_changed.connect(func(i: int) -> void:
 		Settings.rumble = i == 1
 		Rumble.pulse(0.5, 0.5, 0.25))

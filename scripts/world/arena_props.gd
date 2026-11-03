@@ -1,7 +1,7 @@
 class_name ArenaProps
 extends RefCounted
 ## Füllt die Halle: 8 Lieferstationen, Container, Gabelstapler, Palettenstapel, Absperrungen,
-## Hütchen, Kistenpyramiden, Rampen und Boost-Felder. Liefert außerdem die Paket-Spawnplätze.
+## Hütchen, Kistenpyramiden, Rampen und Boost-Felder. Liefert außerdem die Spawnplätze der Lebensmittel.
 ##
 ## Ergebnis (Dictionary): stations, spots (Vector3[]), blockers (Vector3(x, z, r)[]), pads, spawn.
 
@@ -150,7 +150,7 @@ static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 	for pp in pad_pos:
 		pads.append(_boost_pad(root, Vector3(pp[0], 0.0, pp[1]), pp[2]))
 
-	# --- Paket-Spawnplätze: Raster in der Arena + Regalgänge ---
+	# --- Spawnplätze der Lebensmittel: Raster in der Arena + Regalgänge ---
 	var spots := PackedVector3Array()
 	var xx := -29.0
 	while xx <= 29.0:
@@ -170,7 +170,7 @@ static func build(parent: Node3D, seed_v: int = 4711) -> Dictionary:
 					spots.push_back(p)
 				zz += 5.0
 
-	# Seitenzonen (Förderbänder) bekommen auch Pakete
+	# Seitenzonen (Förderbänder) bekommen auch Lebensmittel
 	for sx in [-1.0, 1.0]:
 		var sxx := 62.0
 		while sxx <= 75.0:

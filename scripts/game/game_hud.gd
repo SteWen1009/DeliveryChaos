@@ -36,6 +36,8 @@ var _scoreboard: VBoxContainer
 var _team_label: Label
 var _sb_t: float = 0.0
 var _using_pad: bool = false
+var _chips: Array = []  ## die drei Lebensmittel zur Auswahl: {panel, num, name, fill}
+var _food_t: float = 0.0
 
 
 func setup(g: DeliveryGame, c: Cart, r: CameraRig, info: Dictionary) -> void:
@@ -82,7 +84,7 @@ func _build_top_left() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", -4)
 	p.add_child(v)
-	v.add_child(UiKit.label("PAKETE GELIEFERT", 15, UiKit.MUTED, false))
+	v.add_child(UiKit.label("LIEFERUNGEN", 15, UiKit.MUTED, false))
 	_delivered_label = UiKit.label("0", 76, PlayerColors.color(Settings.color_index).lightened(0.15))
 	v.add_child(_delivered_label)
 	var h := HBoxContainer.new()
@@ -102,12 +104,15 @@ func _build_top_left() -> void:
 
 
 func _build_top_center() -> void:
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	col.add_theme_constant_override("separation", 10)
+	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	col.position = Vector2(-330.0, 30.0)
+	_root.add_child(col)
 	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	row.add_theme_constant_override("separation", 14)
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	row.position = Vector2(-330.0, 30.0)
-	_root.add_child(row)
+	col.add_child(row)
 	var p := UiKit.panel()
 	p.custom_minimum_size = Vector2(560.0, 104.0)
 	row.add_child(p)
@@ -120,7 +125,7 @@ func _build_top_center() -> void:
 	h.add_child(v)
 	_carry_caption = UiKit.label("AUFTRAG", 15, UiKit.MUTED, false)
 	v.add_child(_carry_caption)
-	_carry_text = UiKit.label("Hol dir ein Paket in deiner Farbe!", 28, UiKit.PAPER)
+	_carry_text = UiKit.label("Hol dir eines deiner 3 Lebensmittel!", 28, UiKit.PAPER)
 	v.add_child(_carry_text)
 	_carry_badge_panel = UiKit.panel(Color(0.5, 0.5, 0.5, 1.0), 10, Color.WHITE)
 	_carry_badge_panel.custom_minimum_size = Vector2(84.0, 84.0)
@@ -134,6 +139,46 @@ func _build_top_center() -> void:
 	compass.cart = cart
 	compass.custom_minimum_size = Vector2(104.0, 104.0)
 	row.add_child(compass)
+	_build_food_chips(col)
+
+
+## Die drei Lebensmittel zur Auswahl: Zielzahl, Name, Frischebalken (die Zahl steht auch schwebend über dem Essen).
+func _build_food_chips(col: VBoxContainer) -> void:
+	var holder := HBoxContainer.new()
+	holder.add_theme_constant_override("separation", 10)
+	col.add_child(holder)
+	for i in DeliveryGame.FOODS_PER_PLAYER:
+		var panel := UiKit.panel(Color(0.02, 0.035, 0.055, 0.78), 8, Color(0.7, 0.8, 0.9, 0.16))
+		panel.custom_minimum_size = Vector2(176.0, 0.0)
+		holder.add_child(panel)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		panel.add_child(h)
+		var badge := PanelContainer.new()
+		badge.custom_minimum_size = Vector2(46.0, 46.0)
+		var num := UiKit.label("1", 34, Color.WHITE, true, HORIZONTAL_ALIGNMENT_CENTER)
+		num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_child(num)
+		h.add_child(badge)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		var nm := UiKit.label("", 18, UiKit.PAPER, true)
+		v.add_child(nm)
+		var bar := Control.new()
+		bar.custom_minimum_size = Vector2(96.0, 8.0)
+		var bg := ColorRect.new()
+		bg.color = Color(1, 1, 1, 0.14)
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bar.add_child(bg)
+		var fill := ColorRect.new()
+		fill.color = Color(0.45, 0.9, 0.5)
+		fill.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+		fill.offset_right = 96.0
+		bar.add_child(fill)
+		v.add_child(bar)
+		_chips.append({"panel": panel, "badge": badge, "num": num, "name": nm, "fill": fill})
 
 
 func _build_top_right() -> void:
@@ -212,24 +257,23 @@ func _build_center() -> void:
 	_msg_box.add_theme_constant_override("separation", 2)
 	_root.add_child(_msg_box)
 
+	# Beide Texte liegen in einem Container, der den ganzen Bildschirm füllt und sie genau in die Mitte setzt
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.offset_bottom = -180.0  # etwas über der Bildmitte
+	_root.add_child(center)
 	_countdown_label = UiKit.label("", 240, Color.WHITE, true, HORIZONTAL_ALIGNMENT_CENTER)
-	_countdown_label.set_anchors_preset(Control.PRESET_CENTER)
-	_countdown_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_countdown_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_countdown_label.custom_minimum_size = Vector2(700.0, 300.0)
 	_countdown_label.pivot_offset = Vector2(350.0, 150.0)
-	_countdown_label.position = Vector2(-350.0, -190.0)
 	_countdown_label.visible = false
-	_root.add_child(_countdown_label)
+	center.add_child(_countdown_label)
 
-	_end_banner = UiKit.label("ZEIT ABGELAUFEN!", 120, Color(1.0, 0.8, 0.15), true, HORIZONTAL_ALIGNMENT_CENTER)
-	_end_banner.set_anchors_preset(Control.PRESET_CENTER)
-	_end_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_end_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_end_banner.custom_minimum_size = Vector2(1400.0, 160.0)
-	_end_banner.position = Vector2(-700.0, -100.0)
+	_end_banner = UiKit.label("ZEIT ABGELAUFEN!", 112, Color(1.0, 0.8, 0.15), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_end_banner.custom_minimum_size = Vector2(1300.0, 160.0)
+	_end_banner.pivot_offset = Vector2(650.0, 80.0)
 	_end_banner.visible = false
-	_root.add_child(_end_banner)
+	center.add_child(_end_banner)
 
 
 # --- Laufende Aktualisierung ----------------------------------------------------
@@ -244,6 +288,11 @@ func _process(delta: float) -> void:
 	else:
 		_time_label.add_theme_color_override("font_color", UiKit.PAPER)
 	_speed_label.text = "%d" % roundi(absf(cart.forward_speed) * 3.6)
+
+	_food_t += delta
+	if _food_t >= 0.2:
+		_food_t = 0.0
+		_update_food_ui()
 
 	_sb_t += delta
 	if _sb_t >= 0.25:
@@ -279,15 +328,50 @@ func _refresh() -> void:
 	if game.carrying != null:
 		var n := game.carrying.number
 		var sc := Station.station_color(n)
-		_carry_caption.text = "AUFTRAG" if not game.carrying.express else "EXPRESS  ·  ZÄHLT DREIFACH"
-		_carry_text.text = "Bring es zu Station %d" % n
+		_carry_text.text = "Bring %s zu Station %d" % [Food.food_name(game.carrying.kind), n]
 		_carry_badge.text = str(n)
 		_carry_badge_panel.add_theme_stylebox_override("panel", UiKit.box(sc, 10, 2, Color.WHITE, 6.0))
 		_carry_badge_panel.visible = true
 	else:
-		_carry_caption.text = "AUFTRAG"
-		_carry_text.text = "Hol dir ein Paket in deiner Farbe!"
+		_carry_text.text = "Hol dir eines deiner 3 Lebensmittel!"
 		_carry_badge_panel.visible = false
+	_update_food_ui()
+
+
+## Frische des getragenen Essens in der Auftragsüberschrift und die drei Auswahl-Chips aktualisieren.
+func _update_food_ui() -> void:
+	if game == null or _chips.is_empty():
+		return
+	if game.carrying != null and is_instance_valid(game.carrying):
+		var fr := game.carrying.fresh()
+		var st := Food.state_of(fr)
+		_carry_caption.text = "AUFTRAG  ·  %s" % ["FRISCH", "WIRD SCHLECHT", "ABGELAUFEN – ZÄHLT TROTZDEM"][st]
+		_carry_caption.add_theme_color_override("font_color", Food.fresh_color(fr))
+	else:
+		_carry_caption.text = "AUFTRAG"
+		_carry_caption.add_theme_color_override("font_color", UiKit.MUTED)
+	var mine: Array = []
+	for pid in game.parcels:
+		var pc: Parcel = game.parcels[pid]
+		if is_instance_valid(pc) and pc.owner_id == game.local_id:
+			mine.append(pc)
+	mine.sort_custom(func(a: Parcel, b: Parcel) -> bool: return a.id < b.id)
+	for i in _chips.size():
+		var chip: Dictionary = _chips[i]
+		var panel: Control = chip["panel"]
+		if i >= mine.size():
+			panel.visible = false
+			continue
+		var pc2: Parcel = mine[i]
+		panel.visible = true
+		var fr2 := pc2.fresh()
+		(chip["num"] as Label).text = str(pc2.number)
+		(chip["badge"] as PanelContainer).add_theme_stylebox_override("panel",
+			UiKit.box(Station.station_color(pc2.number), 8, 2 if pc2.carried else 0, Color.WHITE, 4.0))
+		(chip["name"] as Label).text = ("▶ " if pc2.carried else "") + Food.food_name(pc2.kind)
+		var fill: ColorRect = chip["fill"]
+		fill.offset_right = 96.0 * fr2
+		fill.color = Food.fresh_color(fr2)
 
 
 func _add_message(text: String, color: Color) -> void:
@@ -300,7 +384,7 @@ func _add_message(text: String, color: Color) -> void:
 		(old["label"] as Label).queue_free()
 
 
-func _on_delivered(_st: Station, _express: bool, pts: int, _bonus: bool) -> void:
+func _on_delivered(_st: Station, _spoiled: bool, pts: int, _bonus: bool) -> void:
 	var pop := UiKit.label("+%d" % pts, 120, Color(0.6, 1.0, 0.7), true, HORIZONTAL_ALIGNMENT_CENTER)
 	pop.anchor_left = 0.5
 	pop.anchor_right = 0.5
@@ -335,7 +419,6 @@ func _on_countdown(n: int) -> void:
 func _on_round_over(result: Dictionary) -> void:
 	_end_banner.visible = true
 	_end_banner.scale = Vector2(1.3, 1.3)
-	_end_banner.pivot_offset = Vector2(700.0, 80.0)
 	var tw := create_tween()
 	tw.tween_property(_end_banner, "scale", Vector2.ONE, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tw.tween_interval(2.0)
@@ -361,7 +444,7 @@ func _show_result(result: Dictionary) -> void:
 	v.add_child(UiKit.label("RUNDE VORBEI", 26, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER))
 	var big := UiKit.label("%d" % int(result["delivered"]), 150, PlayerColors.color(Settings.color_index).lightened(0.2), true, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(big)
-	v.add_child(UiKit.label("PAKETE IN 2 MINUTEN GELIEFERT", 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UiKit.label("LIEFERUNGEN IN 2 MINUTEN", 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
 	var sep := Control.new()
 	sep.custom_minimum_size = Vector2(0.0, 12.0)
 	v.add_child(sep)
@@ -370,7 +453,7 @@ func _show_result(result: Dictionary) -> void:
 	if bool(result["record"]):
 		v.add_child(UiKit.label("NEUER REKORD!", 34, Color(1.0, 0.8, 0.15), true, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
-		v.add_child(UiKit.label("Dein Rekord: %d Pakete" % int(result["best_deliveries"]), 22, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UiKit.label("Dein Rekord: %d Lieferungen" % int(result["best_deliveries"]), 22, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_CENTER))
 	var sep2 := Control.new()
 	sep2.custom_minimum_size = Vector2(0.0, 14.0)
 	v.add_child(sep2)
@@ -515,12 +598,10 @@ class MiniMap extends Control:
 			if p.carried or p.owner_id != game.local_id:
 				continue
 			var m := _w2m(p.global_position.x, p.global_position.z)
-			if p.express:
-				draw_circle(m, 6.5, Color(1.0, 0.82, 0.2))
-				draw_arc(m, 8.5, 0.0, TAU, 20, Color(1, 1, 1, 0.9), 1.5)
-			else:
-				draw_circle(m, 4.0, game.color.lightened(0.1))
-				draw_arc(m, 4.0, 0.0, TAU, 12, Color(0, 0, 0, 0.7), 1.0)
+			var sc := Station.station_color(p.number)
+			draw_circle(m, 6.0, sc)
+			draw_arc(m, 6.0, 0.0, TAU, 16, Color(1, 1, 1, 0.9), 1.5)
+			draw_string(UiKit.font(true), m + Vector2(-5.0, 5.0), str(p.number), HORIZONTAL_ALIGNMENT_CENTER, 10.0, 12, Color(0.05, 0.05, 0.08))
 		for pid3 in game.players:
 			var other: PlayerState = game.players[pid3]
 			if other.is_local or other.away or not is_instance_valid(other.cart):
@@ -537,7 +618,7 @@ class MiniMap extends Control:
 
 func _update_scoreboard() -> void:
 	if game.mode == Net.Mode.COOP:
-		_team_label.text = "TEAM  %d Pakete  ·  %d Punkte" % [game.team_delivered(), game.team_points()]
+		_team_label.text = "TEAM  %d Lieferungen  ·  %d Punkte" % [game.team_delivered(), game.team_points()]
 	if _scoreboard == null:
 		return
 	for c in _scoreboard.get_children():
@@ -604,7 +685,7 @@ func _show_result_mp(result: Dictionary) -> void:
 	var rank: Array = result["ranking"]
 	if int(result["mode"]) == Net.Mode.COOP:
 		v.add_child(UiKit.label("%d" % int(result["team_delivered"]), 140, Color(0.6, 1.0, 0.7), true, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(UiKit.label("PAKETE ALS TEAM GELIEFERT  ·  %d PUNKTE" % int(result["team_points"]), 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UiKit.label("LIEFERUNGEN ALS TEAM  ·  %d PUNKTE" % int(result["team_points"]), 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
 		var head := "Unentschieden!"
 		var hc := Color(1.0, 0.8, 0.15)
@@ -631,7 +712,7 @@ func _show_result_mp(result: Dictionary) -> void:
 		var nm := UiKit.label(str(e["name"]) + ("  (Computer)" if bool(e["bot"]) else ""), 26, UiKit.PAPER, true)
 		nm.custom_minimum_size = Vector2(300.0, 0.0)
 		row.add_child(nm)
-		row.add_child(UiKit.label("%d Pakete   %d Punkte" % [int(e["delivered"]), int(e["points"])], 22, UiKit.PAPER, false, HORIZONTAL_ALIGNMENT_RIGHT))
+		row.add_child(UiKit.label("%d Lieferungen   %d Punkte" % [int(e["delivered"]), int(e["points"])], 22, UiKit.PAPER, false, HORIZONTAL_ALIGNMENT_RIGHT))
 		v.add_child(row)
 		place += 1
 	var sep2 := Control.new()

@@ -242,6 +242,41 @@ func _colortest() -> void:
 	get_tree().quit(0)
 
 
+## Alle Lebensmittel in zwei Reihen (frisch / verdorben) in der Arena aufstellen und fotografieren.
+func _food_sheet() -> void:
+	App.goto_arena()
+	await get_tree().create_timer(8.0).timeout
+	var arena := get_tree().current_scene
+	var game: DeliveryGame = arena.game
+	var cart: Cart = arena.cart
+	cart.input_locked = true
+	var rig: CameraRig = arena.rig
+	rig.set_process(false)
+	var items: Array[Parcel] = []
+	for k in Food.COUNT:
+		for row in 2:
+			var pc := Parcel.new()
+			arena.add_child(pc)
+			pc.setup(k % 8 + 1, k, Color(0.14, 0.4, 0.9))
+			pc.set_process(false)
+			pc.set_beam_allowed(false)
+			pc.on_pallet = true
+			pc.position = Vector3(-8.0 + float(k) * 1.5, 0.0, 40.0 - float(row) * 1.6 - 14.0)
+			pc.age = 0.0 if row == 0 else Food.LIFE[k] * 1.01
+			pc._update_look(true)
+			pc._model.rotation.y = 0.5
+			items.append(pc)
+	await get_tree().create_timer(1.0).timeout
+	for k in Food.COUNT:
+		var x := -8.0 + float(k) * 1.5
+		var from := Vector3(x + 0.35, 0.95, 28.2)
+		var to := Vector3(x, 0.15, 25.4)
+		rig.global_transform = Transform3D(Basis.looking_at(to - from, Vector3.UP), from)
+		rig.camera.fov = 38.0
+		await _shot("food_%02d" % k)
+	get_tree().quit(0)
+
+
 func _run() -> void:
 	if OS.get_environment("DC_COLORTEST") != "":
 		await _colortest()
@@ -254,6 +289,9 @@ func _run() -> void:
 		return
 	if OS.get_environment("DC_MPUI") != "":
 		await _mp_ui()
+		return
+	if OS.get_environment("DC_FOOD") != "":
+		await _food_sheet()
 		return
 	if OS.get_environment("DC_SETTINGS") != "":
 		await get_tree().create_timer(4.0).timeout

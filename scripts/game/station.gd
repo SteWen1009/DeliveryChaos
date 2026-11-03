@@ -14,7 +14,6 @@ var color: Color = Color.WHITE
 var _sign: Node3D
 var _sign_mat: StandardMaterial3D
 var _sparks: CPUParticles3D
-var _column_mat: StandardMaterial3D
 
 
 static func station_color(n: int) -> Color:
@@ -67,19 +66,6 @@ func setup(n: int) -> void:
 	fl.position = Vector3(0.0, 0.05, 0.0)
 	add_child(fl)
 
-	# Leuchtsäule in einer Ecke
-	_column_mat = Mats.glow(color, 2.6)
-	var col := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.2
-	cm.bottom_radius = 0.2
-	cm.height = 6.5
-	cm.radial_segments = 12
-	col.mesh = cm
-	col.material_override = _column_mat
-	col.position = Vector3(SIZE * 0.5 - 0.5, 3.25, -SIZE * 0.5 + 0.5)
-	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(col)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = color
 	lamp.light_energy = 2.2

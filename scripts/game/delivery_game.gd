@@ -1,32 +1,32 @@
 class_name DeliveryGame
 extends Node
-## Spielregeln "Paket-Rush" für Einzelspieler, Miteinander (Koop) und Gegeneinander (Versus).
+## Spielregeln "Lieferrausch" für Einzelspieler, Miteinander (Koop) und Gegeneinander (Versus).
 ##
-## Host (auch im Einzelspieler): rechnet alle Regeln – Aufheben, Liefern, Punkte, Serie, Zeit, Express,
-## Paketverlust – für alle Teilnehmer (Menschen online + Bots) und schickt Snapshots.
-## Mitspieler: fahren lokal, spiegeln nur die Snapshots des Hosts (Pakete, Punkte, Zeit, andere Wagen).
+## Host (auch im Einzelspieler): rechnet alle Regeln – Aufheben, Liefern, Punkte, Serie, Zeit,
+## Verlust der Lieferung – für alle Teilnehmer (Menschen online + Bots) und schickt Snapshots.
+## Mitspieler: fahren lokal, spiegeln nur die Snapshots des Hosts (Lieferungen, Punkte, Zeit, andere Wagen).
 ##
-## Jeder hat eigene Pakete in seiner Farbe (Strahl nur für den Besitzer). Koop: gemeinsame Teamwertung.
+## Jeder hat genau 3 eigene Lebensmittel zur Auswahl (Strahl und schwebende Zahl nur für den Besitzer). Die Lebensmittel
+## verderben mit der Zeit (Milch sauer, Pizza kalt, Banane braun ...), zählen aber immer einen Punkt. Koop: Teamwertung.
 
 signal state_changed(new_state: int)
 signal message(text: String, color: Color)
 signal changed
 signal parcel_picked(p: Parcel)
-signal parcel_delivered(station: Station, express: bool, pts: int, bonus: bool)
+signal parcel_delivered(station: Station, spoiled: bool, pts: int, bonus: bool)
 signal parcel_dropped
 signal wrong_station(want: int)
-signal express_appeared
 signal countdown(n: int)
 signal round_over(result: Dictionary)
 
 enum State { INTRO, COUNTDOWN, RUNNING, ENDED }
-enum Ev { MSG, PICK, DELIVER, WRONG, DROP, EXPRESS }
+enum Ev { MSG, PICK, DELIVER, WRONG, DROP }
 
 const MODE_SOLO := -1
 const ROUND_TIME := 120.0
 const DROP_IMPACT := 8.0
 const PICKUP_R := 1.8
-const EXPRESS_LIFETIME := 40.0
+const FOODS_PER_PLAYER := 3  ## so viele Lebensmittel liegen gleichzeitig zur Auswahl bereit
 const SNAP_HZ := 20.0
 
 var mode: int = MODE_SOLO
@@ -68,7 +68,6 @@ var _snap_seq: int = 0
 var _cart_t: float = 0.0
 var _result_repeats: int = 0
 var _result_t: float = 0.0
-var _per_player: int = 6
 var _last_snap_seq: int = -1
 var _last_ranking_sig: String = ""
 
@@ -94,7 +93,6 @@ func setup(info: Dictionary, parcel_root: Node3D, cfg: Dictionary, carts: Dictio
 		p.cart = carts.get(p.id)
 		players[p.id] = p
 		order.append(p.id)
-	_per_player = 6 if players.size() <= 3 else 5
 	for id in players:
 		var p: PlayerState = players[id]
 		if p.cart is Cart:
@@ -165,7 +163,6 @@ func start_round() -> void:
 		p.streak = 0
 		p.best_streak = 0
 		p.last_delivery_t = 999999.0
-		p.express_timer = _rng.randf_range(18.0, 32.0)
 		_lock_cart(p, true)
 	time_left = round_sec
 	new_record = false
@@ -175,8 +172,8 @@ func start_round() -> void:
 		var p2: PlayerState = players[id]
 		if p2.away:
 			continue
-		for i in _per_player:
-			_spawn_for(p2, false)
+		for i in FOODS_PER_PLAYER:
+			_spawn_for(p2)
 	_set_state(State.COUNTDOWN)
 	changed.emit()
 
@@ -231,32 +228,17 @@ func _update_running(dt: float) -> void:
 		if p.away:
 			continue
 		p.wrong_cd = maxf(p.wrong_cd - dt, 0.0)
-		_express_step(p, dt)
 		_pickup_deliver_step(p)
-	for pid in parcels.keys():
+	# Getragenes Essen, das gerade verdorben ist: einmal Bescheid sagen (zählt trotzdem)
+	for pid in parcels:
 		var pc: Parcel = parcels[pid]
-		if pc.express and not pc.carried and pc.age > EXPRESS_LIFETIME:
-			parcels.erase(pid)
-			pc.queue_free()
+		if pc.carried and not pc.told_expired and pc.is_expired():
+			pc.told_expired = true
 			var own: PlayerState = players.get(pc.owner_id)
 			if own != null:
-				_notify(own, Ev.MSG, "Das Express-Paket ist verschwunden.", "ccccd2")
-			changed.emit()
+				_notify(own, Ev.MSG, "%s – zählt trotzdem!" % Food.SPOIL_TEXT[pc.kind], "ff8c6e")
 	if time_left <= 0.0:
 		_end_round()
-
-
-func _express_step(p: PlayerState, dt: float) -> void:
-	p.express_timer -= dt
-	if p.express_timer > 0.0:
-		return
-	if _find_express(p.id) == null:
-		_spawn_for(p, true)
-		_notify(p, Ev.MSG, "EXPRESS-Paket aufgetaucht – zählt dreifach!", "ffd133")
-		_notify(p, Ev.EXPRESS)
-		p.express_timer = _rng.randf_range(35.0, 55.0)
-	else:
-		p.express_timer = 4.0
 
 
 func _pickup_deliver_step(p: PlayerState) -> void:
@@ -277,7 +259,7 @@ func _pickup_deliver_step(p: PlayerState) -> void:
 					_deliver(p, st)
 				elif p.wrong_cd <= 0.0:
 					p.wrong_cd = 1.5
-					_notify(p, Ev.MSG, "Falsche Station! Dein Paket gehört zur %d" % p.carrying.number, "ff7366")
+					_notify(p, Ev.MSG, "Falsche Station! %s gehört zur %d" % [Food.food_name(p.carrying.kind), p.carrying.number], "ff7366")
 					_notify(p, Ev.WRONG, p.carrying.number)
 				break
 
@@ -298,7 +280,7 @@ func _attach(pc: Parcel, p: PlayerState) -> void:
 
 func _pick_up(p: PlayerState, pc: Parcel) -> void:
 	_attach(pc, p)
-	_notify(p, Ev.PICK, pc.number)
+	_notify(p, Ev.PICK, pc.number, pc.kind)
 	changed.emit()
 
 
@@ -315,12 +297,11 @@ func _deliver(p: PlayerState, st: Station) -> void:
 	p.delivered += 1
 	p.last_delivery_t = round_sec - time_left
 	st.pulse(p.color())
-	var was_express := pc.express
+	var code := pc.kind * 10 + Food.state_of(pc.fresh())  # Art und Zustand (0 frisch, 1 wird schlecht, 2 abgelaufen)
 	parcels.erase(pc.id)
 	pc.queue_free()
-	_notify(p, Ev.DELIVER, pts, bonus, was_express, st.number)
-	if not was_express:
-		_spawn_for(p, false)
+	_notify(p, Ev.DELIVER, pts, bonus, code, st.number)
+	_spawn_for(p)
 	changed.emit()
 
 
@@ -331,7 +312,7 @@ func _on_cart_impact(id: int, strength: float) -> void:
 	on_impact(id, strength)
 
 
-## Aufprall eines Wagens: ab 8 m/s fällt das getragene Paket herunter (Host entscheidet).
+## Aufprall eines Wagens: ab 8 m/s fällt das getragene Essen herunter (Host entscheidet).
 func on_impact(id: int, strength: float) -> void:
 	if state != State.RUNNING or strength < DROP_IMPACT or not players.has(id):
 		return
@@ -353,7 +334,7 @@ func on_impact(id: int, strength: float) -> void:
 	var tw := pc.create_tween()
 	tw.tween_property(pc, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	p.streak = 0
-	_notify(p, Ev.MSG, "Paket verloren! Serie zurückgesetzt.", "ff8066")
+	_notify(p, Ev.MSG, "%s fallen gelassen! Serie zurückgesetzt." % Food.food_name(pc.kind), "ff8066")
 	_notify(p, Ev.DROP)
 	changed.emit()
 
@@ -428,14 +409,25 @@ func _build_result() -> Dictionary:
 	}
 
 
-# --- Pakete ---------------------------------------------------------------------------------------
+# --- Lieferungen (Lebensmittel) ----------------------------------------------------------------------
 
-func _find_express(owner: int) -> Parcel:
+## Art des nächsten Lebensmittels: eine, die der Besitzer gerade am seltensten zur Auswahl hat (also drei verschiedene).
+func _pick_kind(owner: int) -> int:
+	var counts: Array[int] = []
+	counts.resize(Food.COUNT)
+	counts.fill(0)
 	for pid in parcels:
 		var pc: Parcel = parcels[pid]
-		if pc.owner_id == owner and pc.express:
-			return pc
-	return null
+		if pc.owner_id == owner:
+			counts[pc.kind] += 1
+	var low := 999
+	for c in counts:
+		low = mini(low, c)
+	var options: Array[int] = []
+	for i in Food.COUNT:
+		if counts[i] == low:
+			options.append(i)
+	return options[_rng.randi() % options.size()]
 
 
 func _pick_number(owner: int) -> int:
@@ -454,7 +446,7 @@ func _pick_number(owner: int) -> int:
 	return options[_rng.randi() % options.size()]
 
 
-func _spawn_for(p: PlayerState, express: bool) -> void:
+func _spawn_for(p: PlayerState) -> void:
 	var spots: PackedVector3Array = _info["spots"]
 	var cp := p.world_pos()
 	var good: Array[int] = []
@@ -474,7 +466,7 @@ func _spawn_for(p: PlayerState, express: bool) -> void:
 	pc.id = _next_pid
 	_next_pid += 1
 	pc.owner_id = p.id
-	pc.setup(_pick_number(p.id), express, p.color())
+	pc.setup(_pick_number(p.id), _pick_kind(p.id), p.color())
 	pc.set_beam_allowed(p.id == local_id)
 	pc.position = spot
 	pc.rotation.y = _rng.randf_range(-0.3, 0.3)
@@ -504,14 +496,11 @@ func target_for(p: PlayerState) -> Dictionary:
 		if pc.owner_id != p.id or pc.carried or pc.lock_t > 0.0:
 			continue
 		var d := Vector2(cp.x - pc.global_position.x, cp.z - pc.global_position.z).length()
-		if pc.express:
-			d *= 0.25
 		if d < best_d:
 			best_d = d
 			best = pc
 	if best != null:
-		var c := Color(1.0, 0.82, 0.2) if best.express else p.color()
-		return {"pos": best.global_position, "color": c, "kind": "parcel", "number": best.number}
+		return {"pos": best.global_position, "color": p.color(), "kind": "parcel", "number": best.number, "food": best.kind}
 	return {}
 
 
@@ -536,12 +525,20 @@ func _apply_event(kind: int, a: Variant, b: Variant, c: Variant, d: Variant) -> 
 			message.emit(str(a), Color.html(str(b)))
 		Ev.PICK:
 			var n := int(a)
-			message.emit("Paket aufgehoben – bring es zu Station %d" % n, Station.station_color(n).lightened(0.2))
+			message.emit("%s eingeladen – ab zu Station %d!" % [Food.food_name(int(b)), n], Station.station_color(n).lightened(0.2))
 			parcel_picked.emit(local().carrying)
 		Ev.DELIVER:
 			var pts := int(a)
 			var bonus := bool(b)
-			message.emit("Geliefert! +%d" % pts, Color(0.55, 1.0, 0.65))
+			var food_state := int(c) % 10
+			var food_kind := int(c) / 10
+			match food_state:
+				0:
+					message.emit("Frisch geliefert! +%d" % pts, Color(0.55, 1.0, 0.65))
+				1:
+					message.emit("Geliefert! +%d" % pts, Color(1.0, 0.85, 0.4))
+				_:
+					message.emit("%s – zählt trotzdem! +%d" % [Food.SPOIL_TEXT[posmod(food_kind, Food.COUNT)], pts], Color(1.0, 0.6, 0.45))
 			if bonus:
 				message.emit("Serie x%d: +1 Bonus!" % local().streak, Color(1.0, 0.82, 0.2))
 			var st: Station = null
@@ -550,13 +547,11 @@ func _apply_event(kind: int, a: Variant, b: Variant, c: Variant, d: Variant) -> 
 					st = s
 			if st != null and not is_host:
 				st.pulse(local().color())
-			parcel_delivered.emit(st, bool(c), pts, bonus)
+			parcel_delivered.emit(st, food_state == 2, pts, bonus)
 		Ev.WRONG:
 			wrong_station.emit(int(a))
 		Ev.DROP:
 			parcel_dropped.emit()
-		Ev.EXPRESS:
-			express_appeared.emit()
 	changed.emit()
 
 
@@ -594,14 +589,14 @@ func _make_snapshot() -> Array:
 		var arr: Array = []
 		for pid in parcels:
 			var pc: Parcel = parcels[pid]
-			var flags := (1 if pc.express else 0) | (2 if pc.carried else 0) | (4 if pc.on_pallet else 0)
+			var flags := (2 if pc.carried else 0) | (4 if pc.on_pallet else 0)
 			var carrier := -1
 			if pc.carried:
 				for id in players:
 					if (players[id] as PlayerState).carrying == pc:
 						carrier = id
 			var gp := pc.global_position if not pc.carried else Vector3.ZERO
-			arr.append([pc.id, pc.owner_id, pc.number, flags, carrier, gp.x, gp.z, pc.lock_t])
+			arr.append([pc.id, pc.owner_id, pc.number, flags, carrier, gp.x, gp.z, pc.lock_t, pc.kind, pc.age])
 		plist = arr
 	return [Net.Msg.SNAP, _snap_seq, state, time_left, maxf(_cd, 0.0), carts, scores, plist]
 
@@ -685,10 +680,11 @@ func _sync_parcels(list: Array) -> void:
 			_root.add_child(pc)
 			pc.id = pid
 			pc.owner_id = owner.id
-			pc.setup(int(e[2]), (flags & 1) != 0, owner.color())
+			pc.setup(int(e[2]), int(e[8]), owner.color())
 			pc.set_beam_allowed(owner.id == local_id)
 			parcels[pid] = pc
 		pc.lock_t = float(e[7])
+		pc.age = float(e[9])  # Frische vom Host übernehmen
 		var carrier := int(e[4])
 		if (flags & 2) != 0 and players.has(carrier):
 			var cp: PlayerState = players[carrier]

@@ -9,7 +9,7 @@ signal color_picked(index: int)
 
 const MODE_NAMES: PackedStringArray = ["Miteinander", "Gegeneinander"]
 const MODE_HINTS: PackedStringArray = [
-	"Ihr liefert gemeinsam – alle Pakete zählen fürs Team.",
+	"Ihr liefert gemeinsam – alle Lieferungen zählen fürs Team.",
 	"Jeder für sich – wer die meisten Punkte hat, gewinnt."]
 
 var _page: VBoxContainer
