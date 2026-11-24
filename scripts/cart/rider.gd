@@ -597,17 +597,15 @@ static func _build_parts() -> void:
 	_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(_scaled(pelvis_rings, 1.04, 1.1), -0.07, -0.045, 0.004, 2), Transform3D.IDENTITY, 32, 2.0)
 	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.0, -0.058, -0.103), Vector3(0.018, 0.013, 0.005), Basis.IDENTITY, 12, 4)
 	_bld(d, R.DARK).add_ellipsoid(Vector3(0.172, -0.085, -0.03), Vector3(0.017, 0.05, 0.028), Basis.IDENTITY, 12, 5)
-	for ps in [-1.0, 1.0]:
-		_bld(d, R.TRIM).add_ellipsoid(Vector3(ps * 0.056, -0.072, 0.0975), Vector3(0.042, 0.045, 0.0075), Basis(Vector3(0, 0, 1), ps * 0.08), 14, 5)
 	_bld(d, R.SCREEN).add_box(Vector3(0.188, -0.072, -0.03), Vector3(0.0035, 0.042, 0.034))
 	_parts["pelvis"] = _finish(d)
 
 	# --- Oberkörper: Jacke ---
 	d = {}
 	var base_torso := _scaled(_torso_rings(), 1.03, 1.16)
-	# Jackensaum etwas weiter nach unten über die Hüfte, leicht ausgestellt
-	base_torso.push_front(Vector4(-0.215, 0.172, 0.118, 0.004))
-	base_torso.push_front(Vector4(-0.2155, 0.001, 0.001, 0.004))
+	# Saum liegt eng an der Hüfte an (kein ausgestellter "Rock")
+	base_torso.push_front(Vector4(-0.19, 0.152, 0.112, 0.0))
+	base_torso.push_front(Vector4(-0.1905, 0.001, 0.001, 0.0))
 	var torso := _smooth_rings(_wrinkled(base_torso, -0.1, 0.05, 3, 0.012), 3)
 	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.0)
 	# dunkler Saum und Schulterpasse (zweifarbige Arbeitsjacke)
