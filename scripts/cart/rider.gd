@@ -12,7 +12,7 @@ const SHIN := 0.41
 const ANKLE_Y := 0.085
 const UPPER_ARM := 0.30
 const FOREARM := 0.30
-const HIP_X := 0.088
+const HIP_X := 0.078
 const SHOULDER_X := 0.185
 const SPINE_Y := 0.06  ## Wirbelsäulen-Drehpunkt über dem Becken
 const SHOULDER_Y := 0.455  ## Schulter über dem Drehpunkt
@@ -610,12 +610,10 @@ static func _build_parts() -> void:
 	var base_torso := _scaled(_torso_rings(), 1.09, 1.2)
 	# Saum liegt eng an der Hüfte an (kein ausgestellter "Rock")
 	# Der Saum läuft nach unten nach innen in die Hose (liegt innerhalb der Hüfte), damit keine Platte absteht
-	# Rund auslaufender Saum (kein flacher Rand): reicht tief genug, um die Oberschenkelansätze zu verdecken
-	base_torso.push_front(Vector4(-0.15, 0.182, 0.124, 0.0))
-	base_torso.push_front(Vector4(-0.175, 0.166, 0.112, 0.0))
-	base_torso.push_front(Vector4(-0.192, 0.13, 0.088, 0.0))
-	base_torso.push_front(Vector4(-0.2, 0.06, 0.042, 0.0))
-	base_torso.push_front(Vector4(-0.2015, 0.001, 0.001, 0.0))
+	# Der Jackenboden ist OFFEN (kein Deckel): die Jacke ist nur ein Schlauch bis zur Hüfte. Ein Deckel unten würde als
+	# flache Scheibe unter dem Shirt abstehen, weil die Jacke breiter ist als die Hose.
+	base_torso.pop_front()  # winziger Abschlussring unten
+	base_torso.push_front(Vector4(-0.15, 0.172, 0.122, 0.0))
 	var torso := _smooth_rings(_wrinkled(base_torso, -0.1, 0.05, 3, 0.012), 3)
 	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.0)
 	# dunkler Saum und Schulterpasse (zweifarbige Arbeitsjacke)
@@ -739,7 +737,7 @@ static func _build_parts() -> void:
 
 		# --- Beine ---
 		d = {}
-		var th_rings := _limb(THIGH, [0.096, 0.097, 0.09, 0.078, 0.068], 0.98, [[0.5, 0.2, 0.02, 2.0], [0.92, 0.07, 0.04, 3.0]])
+		var th_rings := _limb(THIGH, [0.082, 0.095, 0.09, 0.078, 0.068], 0.98, [[0.5, 0.2, 0.02, 2.0], [0.92, 0.07, 0.04, 3.0]])
 		_bld(d, R.PANTS).add_loft(th_rings, Transform3D.IDENTITY, 28)
 		_bld(d, R.PANTS).add_ellipsoid(Vector3(s * 0.092, -0.2, -0.002), Vector3(0.024, 0.08, 0.056), Basis(Vector3(0, 0, 1), s * 0.05), 14, 6)
 		_bld(d, R.DARK).add_ellipsoid(Vector3(s * 0.098, -0.15, -0.002), Vector3(0.004, 0.011, 0.034), Basis.IDENTITY, 8, 3)
