@@ -485,9 +485,10 @@ static func _skull_rings() -> Array:
 	return [
 		Vector4(-0.116, 0.002, 0.002, -0.050),
 		Vector4(-0.112, 0.024, 0.032, -0.049),
-		Vector4(-0.095, 0.050, 0.058, -0.040),
-		Vector4(-0.068, 0.065, 0.076, -0.021),
-		Vector4(-0.036, 0.074, 0.086, -0.010),
+		Vector4(-0.095, 0.046, 0.056, -0.040),
+		Vector4(-0.068, 0.061, 0.074, -0.024),
+		Vector4(-0.036, 0.072, 0.083, -0.012),
+		Vector4(-0.012, 0.078, 0.09, -0.007),
 		Vector4(0.000, 0.077, 0.093, -0.005),
 		Vector4(0.032, 0.077, 0.095, -0.004),
 		Vector4(0.063, 0.074, 0.093, 0.002),
@@ -611,16 +612,16 @@ static func _build_parts() -> void:
 	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.0)
 	# dunkler Saum und Schulterpasse (zweifarbige Arbeitsjacke)
 	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(torso, -0.12, -0.065, 0.003, 3), Transform3D.IDENTITY, 44, 2.2)
-	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(torso, 0.425, 0.5, 0.003, 4), Transform3D.IDENTITY, 44, 2.2)
+	# flacher Jackenkragen, der den Hals frei lässt (statt hohem Wulst)
 	var collar: Array = [
-		Vector4(0.50, 0.095, 0.085, 0.0),
-		Vector4(0.54, 0.085, 0.077, 0.004),
-		Vector4(0.563, 0.076, 0.07, 0.006),
-		Vector4(0.568, 0.07, 0.064, 0.006),
-		Vector4(0.558, 0.064, 0.058, 0.006),
-		Vector4(0.52, 0.06, 0.056, 0.002),
+		Vector4(0.495, 0.088, 0.078, 0.0),
+		Vector4(0.52, 0.074, 0.068, 0.004),
+		Vector4(0.533, 0.066, 0.062, 0.006),
+		Vector4(0.535, 0.058, 0.055, 0.006),
+		Vector4(0.52, 0.056, 0.052, 0.004),
+		Vector4(0.495, 0.058, 0.054, 0.002),
 	]
-	_bld(d, R.TRIM).add_loft(collar, Transform3D.IDENTITY, 32, 2.0)
+	_bld(d, R.JACKET).add_loft(collar, Transform3D.IDENTITY, 32, 2.0)
 	_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(torso, 0.085, 0.108, 0.0035, 2), Transform3D.IDENTITY, 44, 2.2)
 	_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(torso, 0.2, 0.223, 0.0035, 2), Transform3D.IDENTITY, 44, 2.2)
 	var zip := PackedVector3Array()
@@ -633,8 +634,8 @@ static func _build_parts() -> void:
 	for s in [-1.0, 1.0]:
 		_bld(d, R.TRIM).add_ellipsoid(Vector3(s * 0.07, -0.02, -0.103), Vector3(0.045, 0.034, 0.009), Basis(Vector3(0, 0, 1), s * -0.15), 12, 4)
 	# gerollte Kapuze im Nacken und Mittelnaht am Rücken
-	_bld(d, R.JACKET).add_ellipsoid(Vector3(0.0, 0.5, 0.086), Vector3(0.074, 0.032, 0.036), Basis.IDENTITY, 18, 6)
-	_bld(d, R.TRIM).add_ellipsoid(Vector3(0.0, 0.512, 0.1), Vector3(0.058, 0.012, 0.02), Basis.IDENTITY, 14, 4)
+	_bld(d, R.JACKET).add_ellipsoid(Vector3(0.0, 0.49, 0.082), Vector3(0.056, 0.02, 0.028), Basis.IDENTITY, 18, 6)
+	_bld(d, R.TRIM).add_ellipsoid(Vector3(0.0, 0.5, 0.093), Vector3(0.044, 0.008, 0.014), Basis.IDENTITY, 14, 4)
 	var seam := PackedVector3Array()
 	for k in 14:
 		var y2 := lerpf(-0.1, 0.44, float(k) / 13.0)
@@ -663,7 +664,7 @@ static func _build_parts() -> void:
 
 	d = {}
 	for s in [-1.0, 1.0]:
-		_bld(d, R.EYE_W).add_ellipsoid(Vector3(s * 0.032, 0.012, -0.0865), Vector3(0.0135, 0.0105, 0.0085), Basis.IDENTITY, 14, 6)
+		_bld(d, R.EYE_W).add_ellipsoid(Vector3(s * 0.032, 0.012, -0.0865), Vector3(0.0155, 0.0118, 0.0095), Basis.IDENTITY, 14, 6)
 		_bld(d, R.IRIS).add_ellipsoid(Vector3(s * 0.0325, 0.012, -0.0932), Vector3(0.0075, 0.0075, 0.0042), Basis.IDENTITY, 12, 5)
 		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.032, 0.0215, -0.0855), Vector3(0.0155, 0.0055, 0.0085), Basis.IDENTITY, 12, 4)
 		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.032, 0.0025, -0.0855), Vector3(0.0145, 0.0045, 0.0075), Basis.IDENTITY, 12, 4)
@@ -673,6 +674,14 @@ static func _build_parts() -> void:
 		_bld(d, R.SKIN).add_ellipsoid(Vector3(s * 0.0105, -0.039, -0.0985), Vector3(0.0075, 0.0085, 0.0085), Basis.IDENTITY, 10, 5)
 	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.02, -0.0985), Vector3(0.0085, 0.024, 0.0115), Basis(Vector3.RIGHT, 0.12), 12, 6)
 	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.037, -0.1055), Vector3(0.0105, 0.0095, 0.0095), Basis.IDENTITY, 12, 5)
+	# Gesichtsformen: Stirn-/Brauenwulst, Nasenrücken, Wangenknochen, Kinn, Unterkieferlinie
+	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, 0.037, -0.0925), Vector3(0.05, 0.008, 0.01), Basis(Vector3.RIGHT, 0.15), 18, 5)
+	_bld(d, R.SKIN).add_tube(Vector3(0.0, 0.026, -0.093), Vector3(0.0, -0.028, -0.1065), 0.0105, 0.0125, 8, true)
+	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.054, -0.0925), Vector3(0.02, 0.0105, 0.012), Basis.IDENTITY, 12, 4)
+	_bld(d, R.SKIN).add_ellipsoid(Vector3(0.0, -0.091, -0.071), Vector3(0.024, 0.016, 0.013), Basis(Vector3.RIGHT, 0.2), 14, 5)
+	for fs in [-1.0, 1.0]:
+		_bld(d, R.BROW).add_tube(Vector3(fs * 0.01, 0.0415, -0.099), Vector3(fs * 0.056, 0.0445, -0.083), 0.0062, 0.0046, 8, true)
+		_bld(d, R.BROW).add_ellipsoid(Vector3(fs * 0.032, 0.0205, -0.0892), Vector3(0.0155, 0.0022, 0.005), Basis.IDENTITY, 10, 3)
 	_bld(d, R.LIP).add_ellipsoid(Vector3(0.0, -0.0615, -0.0925), Vector3(0.0195, 0.0042, 0.0046), Basis.IDENTITY, 14, 5)
 	_bld(d, R.LIP).add_ellipsoid(Vector3(0.0, -0.0695, -0.0915), Vector3(0.0165, 0.0048, 0.0048), Basis.IDENTITY, 14, 5)
 	# Haare: Hinterkopf und Nacken unter der Mütze, kurzer Haaransatz (Fade), Koteletten

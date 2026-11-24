@@ -177,7 +177,20 @@ static func watch_dynamic(tree: SceneTree) -> void:
 ## Weiches Aufhelllicht für Wagen und Figur (nur Ebene 2): mit SDFGI bekommen Dinge im Schatten sonst zu wenig Streulicht,
 ## und die Figur wirkt schwarz. Wirft keine Schatten und beleuchtet weder Boden noch Regale.
 static func add_character_fill(parent: Node3D) -> void:
-	if Settings.lvl("gi") < 1:
+	var gi := Settings.lvl("gi")
+	# von vorn (Gesicht, Brust) – schwach, damit Gegenlicht das Gesicht nicht schwarz lässt
+	var front := OmniLight3D.new()
+	front.name = "FaceFill"
+	front.light_color = Color(1.0, 0.95, 0.9)
+	front.light_energy = 0.9
+	front.omni_range = 5.0
+	front.omni_attenuation = 0.9
+	front.shadow_enabled = false
+	front.light_cull_mask = 2
+	front.light_specular = 0.2
+	front.position = Vector3(0.3, 2.0, -1.6)
+	parent.add_child(front)
+	if gi < 1:
 		return
 	var l := OmniLight3D.new()
 	l.name = "CharacterFill"

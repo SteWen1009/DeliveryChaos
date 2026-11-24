@@ -50,6 +50,6 @@ void fragment() {
 	SSS_STRENGTH = 0.25;
 	SSS_TRANSMITTANCE_COLOR = vec4(0.75, 0.5, 0.4, 1.0);
 	SSS_TRANSMITTANCE_DEPTH = 0.012;
-	RIM = 0.12;
-	RIM_TINT = 0.7;
+	RIM = 0.05;
+	RIM_TINT = 0.2;
 }
