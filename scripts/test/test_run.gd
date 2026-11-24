@@ -290,6 +290,33 @@ func _run() -> void:
 	if OS.get_environment("DC_MPUI") != "":
 		await _mp_ui()
 		return
+	if OS.get_environment("DC_GAIT") != "":
+		# Laufzyklus einfrieren: acht Phasen bei einem Tempo (DC_GAIT=Tempo in m/s), Seitenansicht
+		App.goto_arena()
+		await get_tree().create_timer(9.0).timeout
+		var ga := get_tree().current_scene
+		var gc: Cart = ga.cart
+		gc.input_locked = true
+		gc.set_physics_process(false)
+		var grig: CameraRig = ga.rig
+		grig.set_process(false)
+		gc.rider.set_head_visible(true)
+		var gspd := float(OS.get_environment("DC_GAIT"))
+		var gbase := gc.global_position - Vector3(0.0, Cart.RIDE_H, 0.0)
+		var gfwd := gc.get_forward()
+		var gright := gfwd.cross(Vector3.UP)
+		for i in 8:
+			gc.rider.phase = float(i) / 8.0
+			for k in 4:
+				gc.rider.phase = float(i) / 8.0
+				gc.rider.update_pose(0.0001, gspd, true, 0.0, false)
+				await get_tree().process_frame
+			var from := gbase + gright * 5.2 + Vector3(0.0, 1.0, 0.9)
+			grig.global_transform = Transform3D(Basis.looking_at(gbase + Vector3(0.0, 0.9, 0.9) - from, Vector3.UP), from)
+			grig.camera.fov = 30.0
+			await _shot("gait_%d" % i)
+		get_tree().quit(0)
+		return
 	if OS.get_environment("DC_MAPTEST") != "":
 		App.goto_arena()
 		await get_tree().create_timer(9.0).timeout

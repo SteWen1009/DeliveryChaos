@@ -12,7 +12,7 @@ const SHIN := 0.41
 const ANKLE_Y := 0.085
 const UPPER_ARM := 0.30
 const FOREARM := 0.30
-const HIP_X := 0.095
+const HIP_X := 0.1
 const SHOULDER_X := 0.185
 const SPINE_Y := 0.06  ## Wirbelsäulen-Drehpunkt über dem Becken
 const SHOULDER_Y := 0.455  ## Schulter über dem Drehpunkt
@@ -215,9 +215,11 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	air_t = move_toward(air_t, 0.0 if on_ground else 1.0, dt * (10.0 if not on_ground else 7.0))
 
 	# Schritt-Takt: Schrittlänge wächst mit dem Tempo, die Schrittfrequenz ist begrenzt
-	var stride := clampf(0.3 + 0.15 * spd, 0.0, 1.5)
-	var duty := lerpf(0.64, 0.38, run_t)
-	var cadence := minf(duty * maxf(spd, 0.01) / maxf(stride, 0.05), 3.3)
+	# "stride" = Weg, den der Fuß am Boden zurücklegt (Landung vor, Absprung hinter der Hüfte): beim Sprint nie mehr als
+	# etwa 0,7 m, sonst würde das Bein überstrecken. Bei hohem Tempo wird der Bodenkontakt kürzer und der Takt schneller.
+	var stride := clampf(0.22 + 0.075 * spd, 0.0, 0.7)
+	var duty := lerpf(0.64, 0.27, smoothstep(1.2, 10.0, spd))
+	var cadence := minf(duty * maxf(spd, 0.01) / maxf(stride, 0.05), 3.4)
 	if on_ground:
 		var old_phase := phase
 		phase = fposmod(phase + signf(fwd_speed) * cadence * dt * move_t, 1.0)
@@ -236,7 +238,7 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	jolt = move_toward(jolt, 0.0, dt * 3.2)
 
 	# Oberkörper: 7° im Stand bis ca. 20° bei Höchsttempo, dazu die Beschleunigung
-	var lean_target := deg_to_rad(lerpf(7.0, 20.0, ratio)) + clampf(accel_s * 0.0055, -0.06, 0.08)
+	var lean_target := deg_to_rad(lerpf(13.0, 25.0, smoothstep(0.0, 0.8, ratio))) + clampf(accel_s * 0.0055, -0.06, 0.08)
 	if braking and fwd_speed > 3.0:
 		lean_target = deg_to_rad(4.0)
 	lean = lerpf(lean, lean_target, 1.0 - exp(-6.0 * dt))
@@ -249,7 +251,7 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	var shake := Vector3(sin(_time * 53.0), sin(_time * 61.0 + 1.3), sin(_time * 47.0 + 0.4)) * rough
 	hips.position = Vector3(
 		0.006 * sin(_time * 0.8 + _idle_offset) * (1.0 - move_t) + 0.011 * run_t * sway + shake.x,
-		HIP_Y - 0.02 - 0.03 * run_t - 0.06 * air_t + bob + 0.002 * breathe - squat * 0.85
+		HIP_Y - 0.055 * (1.0 - move_t) - 0.01 - 0.02 * run_t - 0.015 * smoothstep(4.0, 11.0, spd) - 0.06 * air_t + bob + 0.002 * breathe - squat * 0.85
 			- 0.012 * jolt * sin(_time * 38.0) + shake.y,
 		0.0)
 	var pelvis_roll := 0.042 * run_t * sway
@@ -330,23 +332,26 @@ func on_impact(strength: float) -> void:
 func _foot_target(s: float, stride: float, duty: float, run_t: float, move_t: float,
 		dirn: float, spd: float) -> Array:
 	# Stand
-	var idle_pos := Vector3(s * 0.12, ANKLE_Y, 0.0 if s > 0.0 else -0.05)
+	var idle_pos := Vector3(s * 0.13, ANKLE_Y, 0.17 if s > 0.0 else -0.1)  # Schrittstellung: rechter Fuß hinten
 	# Gehen/Laufen
 	var t := fposmod(phase + (0.0 if s > 0.0 else 0.5), 1.0)
 	var z := 0.0
 	var y := 0.0
 	var pitch := 0.0
-	var lift := lerpf(0.11, 0.30, run_t)
+	var lift := lerpf(0.10, 0.36, run_t)
 	if t < duty:
+		# Standphase: Fuß landet etwas vor der Hüfte, rollt über die Sohle und stößt sich hinter der Hüfte ab
 		var u := t / duty
-		z = lerpf(-stride * 0.5, stride * 0.5, u)
-		pitch = lerpf(0.22, -0.4, smoothstep(0.55, 1.0, u))
+		z = lerpf(-stride * 0.42, stride * 0.58, u)
+		pitch = lerpf(0.25, -0.65, smoothstep(0.5, 1.0, u))
+		y = 0.012 * (1.0 - u) * run_t
 	else:
+		# Schwungphase: erst Ferse zum Gesäß (Knie knickt stark), dann Knie nach vorn und Fuß streckt sich zur Landung
 		var u := (t - duty) / (1.0 - duty)
 		var e := u * u * (3.0 - 2.0 * u)
-		z = lerpf(stride * 0.5, -stride * 0.5, e)
-		y = lift * pow(sin(PI * u), 0.85)
-		pitch = lerpf(-0.5, 0.3, u)
+		z = lerpf(stride * 0.58, -stride * 0.42, e)
+		y = lift * sin(PI * pow(u, 0.72))
+		pitch = lerpf(-0.75, 0.3, smoothstep(0.1, 0.95, u))
 	var gait_pos := Vector3(s * lerpf(0.115, 0.085, run_t), ANKLE_Y + y, z * dirn)
 	var pos := idle_pos.lerp(gait_pos, move_t)
 	var pit := lerpf(0.0, pitch, move_t)
@@ -443,6 +448,36 @@ static func _wrinkled(rings: Array, y0: float, y1: float, waves: int, amp: float
 				var mod := 1.0 + amp * sin(TAU * float(waves) * t) * sin(PI * t)
 				out.append(Vector4(y, base.y * mod, base.z * mod, base.w))
 		out.append(v)
+	return out
+
+
+## Ringe per Catmull-Rom glätten (jeder Abschnitt wird in per_seg Teile geteilt): runde statt kantige Übergänge.
+static func _smooth_rings(rings: Array, per_seg: int = 3) -> Array:
+	var n := rings.size()
+	var out: Array = []
+	for i in n - 1:
+		var p0: Vector4 = rings[maxi(i - 1, 0)]
+		var p1: Vector4 = rings[i]
+		var p2: Vector4 = rings[i + 1]
+		var p3: Vector4 = rings[mini(i + 2, n - 1)]
+		for k in per_seg:
+			var t := float(k) / float(per_seg)
+			var t2 := t * t
+			var t3 := t2 * t
+			var v := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+			v.y = maxf(v.y, 0.001)
+			v.z = maxf(v.z, 0.001)
+			out.append(v)
+	out.append(rings[n - 1])
+	return out
+
+
+## Breite/Tiefe der Ringe skalieren (Schuhe, Körperteile).
+static func _scaled(rings: Array, kx: float, kz: float) -> Array:
+	var out: Array = []
+	for r in rings:
+		var v: Vector4 = r
+		out.append(Vector4(v.x, v.y * kx, v.z * kz, v.w))
 	return out
 
 
@@ -557,8 +592,8 @@ static func _build_parts() -> void:
 		Vector4(0.04, 0.154, 0.096, 0.0),
 		Vector4(0.065, 0.02, 0.02, 0.0),
 	]
-	_bld(d, R.PANTS).add_loft(pelvis_rings, Transform3D.IDENTITY, 32, 2.2)
-	_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(pelvis_rings, -0.07, -0.045, 0.004, 2), Transform3D.IDENTITY, 32, 2.2)
+	_bld(d, R.PANTS).add_loft(_smooth_rings(_scaled(pelvis_rings, 1.04, 1.1), 3), Transform3D.IDENTITY, 32, 2.0)
+	_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(_scaled(pelvis_rings, 1.04, 1.1), -0.07, -0.045, 0.004, 2), Transform3D.IDENTITY, 32, 2.0)
 	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.0, -0.058, -0.103), Vector3(0.018, 0.013, 0.005), Basis.IDENTITY, 12, 4)
 	_bld(d, R.DARK).add_ellipsoid(Vector3(0.172, -0.085, -0.03), Vector3(0.017, 0.05, 0.028), Basis.IDENTITY, 12, 5)
 	for ps in [-1.0, 1.0]:
@@ -568,8 +603,12 @@ static func _build_parts() -> void:
 
 	# --- Oberkörper: Jacke ---
 	d = {}
-	var torso := _wrinkled(_torso_rings(), -0.1, 0.05, 3, 0.012)
-	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.2)
+	var base_torso := _scaled(_torso_rings(), 1.03, 1.16)
+	# Jackensaum etwas weiter nach unten über die Hüfte, leicht ausgestellt
+	base_torso.push_front(Vector4(-0.215, 0.172, 0.118, 0.004))
+	base_torso.push_front(Vector4(-0.2155, 0.001, 0.001, 0.004))
+	var torso := _smooth_rings(_wrinkled(base_torso, -0.1, 0.05, 3, 0.012), 3)
+	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.0)
 	# dunkler Saum und Schulterpasse (zweifarbige Arbeitsjacke)
 	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(torso, -0.12, -0.065, 0.003, 3), Transform3D.IDENTITY, 44, 2.2)
 	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(torso, 0.425, 0.5, 0.003, 4), Transform3D.IDENTITY, 44, 2.2)
@@ -664,7 +703,7 @@ static func _build_parts() -> void:
 		var s: float = -1.0 if i == 0 else 1.0
 		var tag := "L" if i == 0 else "R"
 		d = {}
-		var up_rings := _limb(UPPER_ARM, [0.056, 0.055, 0.05, 0.046, 0.043], 0.93, [[0.9, 0.09, 0.045, 3.0]])
+		var up_rings := _limb(UPPER_ARM, [0.064, 0.06, 0.054, 0.048, 0.044], 0.95, [[0.9, 0.09, 0.045, 3.0]])
 		_bld(d, R.JACKET).add_loft(up_rings, Transform3D.IDENTITY, 28)
 		_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(up_rings, -0.185, -0.162, 0.0032, 2), Transform3D.IDENTITY, 28)
 		_parts["arm_upper_" + tag] = _finish(d)
@@ -682,14 +721,14 @@ static func _build_parts() -> void:
 
 		# --- Beine ---
 		d = {}
-		var th_rings := _limb(THIGH, [0.095, 0.094, 0.084, 0.072, 0.064], 0.96, [[0.5, 0.2, 0.02, 2.0], [0.92, 0.07, 0.04, 3.0]])
+		var th_rings := _limb(THIGH, [0.106, 0.105, 0.094, 0.08, 0.069], 0.98, [[0.5, 0.2, 0.02, 2.0], [0.92, 0.07, 0.04, 3.0]])
 		_bld(d, R.PANTS).add_loft(th_rings, Transform3D.IDENTITY, 28)
-		_bld(d, R.PANTS).add_ellipsoid(Vector3(s * 0.082, -0.2, -0.002), Vector3(0.017, 0.066, 0.048), Basis(Vector3(0, 0, 1), s * 0.05), 14, 6)
+		_bld(d, R.PANTS).add_ellipsoid(Vector3(s * 0.092, -0.2, -0.002), Vector3(0.024, 0.08, 0.056), Basis(Vector3(0, 0, 1), s * 0.05), 14, 6)
 		_bld(d, R.DARK).add_ellipsoid(Vector3(s * 0.098, -0.15, -0.002), Vector3(0.004, 0.011, 0.034), Basis.IDENTITY, 8, 3)
 		_parts["leg_upper_" + tag] = _finish(d)
 
 		d = {}
-		var sn_rings := _limb(SHIN, [0.062, 0.062, 0.056, 0.052, 0.05, 0.05, 0.056, 0.054], 0.96, [[0.06, 0.07, 0.04, 3.0], [0.86, 0.1, 0.05, 3.0]])
+		var sn_rings := _limb(SHIN, [0.07, 0.074, 0.07, 0.058, 0.05, 0.05, 0.058, 0.056], 0.98, [[0.06, 0.07, 0.04, 3.0], [0.86, 0.1, 0.05, 3.0]])
 		_bld(d, R.PANTS).add_loft(sn_rings, Transform3D.IDENTITY, 28)
 		_bld(d, R.REFLECT).add_loft(MeshBuilder.band_rings(sn_rings, -0.345, -0.322, 0.0035, 2), Transform3D.IDENTITY, 28)
 		_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(sn_rings, -0.405, -0.37, 0.004, 3), Transform3D.IDENTITY, 28)
@@ -710,7 +749,7 @@ static func _build_parts() -> void:
 			Vector4(0.222, 0.018, 0.012, -0.047),
 			Vector4(0.23, 0.002, 0.003, -0.049),
 		]
-		_bld(d, R.SHOE).add_loft(upper_rings, rot, 28, 2.0)
+		_bld(d, R.SHOE).add_loft(_smooth_rings(_scaled(upper_rings, 1.12, 1.14), 2), rot, 28, 2.0)
 		var sole_rings: Array = [
 			Vector4(-0.082, 0.002, 0.002, -0.0725),
 			Vector4(-0.077, 0.034, 0.02, -0.065),
@@ -720,7 +759,7 @@ static func _build_parts() -> void:
 			Vector4(0.238, 0.018, 0.017, -0.054),
 			Vector4(0.2405, 0.002, 0.002, -0.052),
 		]
-		_bld(d, R.SOLE).add_loft(sole_rings, rot, 28, 2.4)
+		_bld(d, R.SOLE).add_loft(_scaled(sole_rings, 1.12, 1.35), rot, 28, 2.2)
 		var lace_y: Array[float] = [0.027, 0.0166, 0.0037, -0.0078]
 		for k in 4:
 			var dd := 0.045 * float(k)
