@@ -604,8 +604,9 @@ static func _build_parts() -> void:
 	d = {}
 	var base_torso := _scaled(_torso_rings(), 1.03, 1.16)
 	# Saum liegt eng an der Hüfte an (kein ausgestellter "Rock")
-	base_torso.push_front(Vector4(-0.19, 0.152, 0.112, 0.0))
-	base_torso.push_front(Vector4(-0.1905, 0.001, 0.001, 0.0))
+	# Der Saum läuft nach unten nach innen in die Hose (liegt innerhalb der Hüfte), damit keine Platte absteht
+	base_torso.push_front(Vector4(-0.145, 0.118, 0.085, 0.0))
+	base_torso.push_front(Vector4(-0.1455, 0.001, 0.001, 0.0))
 	var torso := _smooth_rings(_wrinkled(base_torso, -0.1, 0.05, 3, 0.012), 3)
 	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.0)
 	# dunkler Saum und Schulterpasse (zweifarbige Arbeitsjacke)
