@@ -24,7 +24,7 @@ const GRIP_R := 0.033  ## Fingerring um den Griff (Griffradius 0,0225 + Fingerdi
 
 signal footstep(strength: float)
 
-enum Role { JACKET, PANTS, SKIN, GLOVE, SHOE, SOLE, REFLECT, HAIR, EYE_W, IRIS, LIP, DARK, SCREEN, BROW, TRIM }
+enum Role { JACKET, PANTS, SKIN, GLOVE, SHOE, SOLE, REFLECT, HAIR, EYE_W, IRIS, LIP, DARK, SCREEN, BROW, TRIM, PANEL }
 
 static var _parts: Dictionary = {}
 
@@ -45,6 +45,7 @@ var feet: Array[Node3D] = []
 var head_meshes: Array[MeshInstance3D] = []
 
 var mat_jacket: StandardMaterial3D
+var mat_panel: StandardMaterial3D
 var mat_skin: ShaderMaterial
 var mat_neck: ShaderMaterial
 var _role_mats: Dictionary = {}
@@ -67,10 +68,12 @@ func _init() -> void:
 	if _parts.is_empty():
 		_build_parts()
 	mat_jacket = Mats.fabric_color(_color)
+	mat_panel = Mats.fabric_color(_color.lightened(0.18))
 	mat_skin = Mats.skin_shader(Color(0.82, 0.6, 0.47), 1.0)
 	mat_neck = Mats.skin_shader(Color(0.82, 0.6, 0.47), 0.0)
 	_role_mats = {
 		Role.JACKET: mat_jacket,
+		Role.PANEL: mat_panel,
 		Role.PANTS: Mats.fabric(Color(0.095, 0.105, 0.135), 0.88),
 		Role.SKIN: mat_skin,
 		Role.GLOVE: Mats.fabric(Color(0.1, 0.1, 0.11), 0.55),
@@ -108,7 +111,9 @@ static func _iris() -> StandardMaterial3D:
 
 func set_color(c: Color) -> void:
 	_color = c
-	mat_jacket.albedo_color = c
+	mat_jacket.albedo_color = Color(c.r * 2.1, c.g * 2.1, c.b * 2.1)
+	var lc := c.lightened(0.18)
+	mat_panel.albedo_color = Color(lc.r * 2.1, lc.g * 2.1, lc.b * 2.1)
 
 
 func get_color() -> Color:
@@ -217,7 +222,7 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	# Schritt-Takt: Schrittlänge wächst mit dem Tempo, die Schrittfrequenz ist begrenzt
 	# "stride" = Weg, den der Fuß am Boden zurücklegt (Landung vor, Absprung hinter der Hüfte): beim Sprint nie mehr als
 	# etwa 0,7 m, sonst würde das Bein überstrecken. Bei hohem Tempo wird der Bodenkontakt kürzer und der Takt schneller.
-	var stride := clampf(0.22 + 0.075 * spd, 0.0, 0.7)
+	var stride := clampf(0.22 + 0.085 * spd, 0.0, 0.85)
 	var duty := lerpf(0.64, 0.27, smoothstep(1.2, 10.0, spd))
 	var cadence := minf(duty * maxf(spd, 0.01) / maxf(stride, 0.05), 3.4)
 	if on_ground:
@@ -238,7 +243,7 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	jolt = move_toward(jolt, 0.0, dt * 3.2)
 
 	# Oberkörper: 7° im Stand bis ca. 20° bei Höchsttempo, dazu die Beschleunigung
-	var lean_target := deg_to_rad(lerpf(13.0, 25.0, smoothstep(0.0, 0.8, ratio))) + clampf(accel_s * 0.0055, -0.06, 0.08)
+	var lean_target := deg_to_rad(lerpf(14.0, 40.0, smoothstep(0.0, 0.5, ratio))) + clampf(accel_s * 0.0055, -0.06, 0.08)
 	if braking and fwd_speed > 3.0:
 		lean_target = deg_to_rad(4.0)
 	lean = lerpf(lean, lean_target, 1.0 - exp(-6.0 * dt))
@@ -251,13 +256,13 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	var shake := Vector3(sin(_time * 53.0), sin(_time * 61.0 + 1.3), sin(_time * 47.0 + 0.4)) * rough
 	hips.position = Vector3(
 		0.006 * sin(_time * 0.8 + _idle_offset) * (1.0 - move_t) + 0.011 * run_t * sway + shake.x,
-		HIP_Y - 0.055 * (1.0 - move_t) - 0.01 - 0.02 * run_t - 0.015 * smoothstep(4.0, 11.0, spd) - 0.06 * air_t + bob + 0.002 * breathe - squat * 0.85
+		HIP_Y - 0.055 * (1.0 - move_t) - 0.01 - 0.04 * run_t - 0.045 * smoothstep(3.0, 11.0, spd) - 0.06 * air_t + bob + 0.002 * breathe - squat * 0.85
 			- 0.012 * jolt * sin(_time * 38.0) + shake.y,
-		0.0)
+		clampf((lean - 0.25) * 0.4, 0.0, 0.18))  # Becken wandert nach hinten, die Hände bleiben am Griff
 	var pelvis_roll := 0.042 * run_t * sway
-	hips.rotation = Vector3(0.02 * run_t * cos(TAU * 2.0 * phase) * move_t, 0.07 * run_t * sin(TAU * phase) * move_t,
+	hips.rotation = Vector3(-lean * 0.3 + 0.02 * run_t * cos(TAU * 2.0 * phase) * move_t, 0.07 * run_t * sin(TAU * phase) * move_t,
 		pelvis_roll)
-	spine.rotation = Vector3(-lean - 0.012 * breathe - 0.05 * jolt - squat * 0.5,
+	spine.rotation = Vector3(-lean * 0.7 - 0.012 * breathe - 0.05 * jolt - squat * 0.5,
 		-0.5 * hips.rotation.y - steer_smooth * 0.06, steer_smooth * 0.05 - pelvis_roll * 0.75)
 	spine.scale = Vector3(1.0 + 0.006 * breathe, 1.0 + 0.003 * breathe, 1.0 + 0.01 * breathe)
 	neck.rotation = Vector3(lean * 0.35, 0.0, 0.0)
@@ -593,8 +598,8 @@ static func _build_parts() -> void:
 		Vector4(0.04, 0.154, 0.096, 0.0),
 		Vector4(0.065, 0.02, 0.02, 0.0),
 	]
-	_bld(d, R.PANTS).add_loft(_smooth_rings(_scaled(pelvis_rings, 1.04, 1.1), 3), Transform3D.IDENTITY, 32, 2.0)
-	_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(_scaled(pelvis_rings, 1.04, 1.1), -0.07, -0.045, 0.004, 2), Transform3D.IDENTITY, 32, 2.0)
+	_bld(d, R.PANTS).add_loft(_smooth_rings(_scaled(pelvis_rings, 0.95, 0.98), 3), Transform3D.IDENTITY, 32, 2.0)
+	_bld(d, R.DARK).add_loft(MeshBuilder.band_rings(_scaled(pelvis_rings, 0.95, 0.98), -0.07, -0.045, 0.004, 2), Transform3D.IDENTITY, 32, 2.0)
 	_bld(d, R.REFLECT).add_ellipsoid(Vector3(0.0, -0.058, -0.103), Vector3(0.018, 0.013, 0.005), Basis.IDENTITY, 12, 4)
 	_bld(d, R.DARK).add_ellipsoid(Vector3(0.172, -0.085, -0.03), Vector3(0.017, 0.05, 0.028), Basis.IDENTITY, 12, 5)
 	_bld(d, R.SCREEN).add_box(Vector3(0.188, -0.072, -0.03), Vector3(0.0035, 0.042, 0.034))
@@ -602,7 +607,7 @@ static func _build_parts() -> void:
 
 	# --- Oberkörper: Jacke ---
 	d = {}
-	var base_torso := _scaled(_torso_rings(), 1.03, 1.16)
+	var base_torso := _scaled(_torso_rings(), 1.09, 1.2)
 	# Saum liegt eng an der Hüfte an (kein ausgestellter "Rock")
 	# Der Saum läuft nach unten nach innen in die Hose (liegt innerhalb der Hüfte), damit keine Platte absteht
 	base_torso.push_front(Vector4(-0.145, 0.118, 0.085, 0.0))
@@ -610,7 +615,8 @@ static func _build_parts() -> void:
 	var torso := _smooth_rings(_wrinkled(base_torso, -0.1, 0.05, 3, 0.012), 3)
 	_bld(d, R.JACKET).add_loft(torso, Transform3D.IDENTITY, 44, 2.0)
 	# dunkler Saum und Schulterpasse (zweifarbige Arbeitsjacke)
-	_bld(d, R.TRIM).add_loft(MeshBuilder.band_rings(torso, -0.12, -0.065, 0.003, 3), Transform3D.IDENTITY, 44, 2.2)
+	# Schulterpasse und Brustpartie in hellerem Ton, unten bleibt die Jacke einfarbig (kein Streifen)
+	_bld(d, R.PANEL).add_loft(MeshBuilder.band_rings(torso, 0.33, 0.5, 0.0035, 5), Transform3D.IDENTITY, 44, 2.0)
 	# flacher Jackenkragen, der den Hals frei lässt (statt hohem Wulst)
 	var collar: Array = [
 		Vector4(0.495, 0.088, 0.078, 0.0),
