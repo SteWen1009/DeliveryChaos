@@ -305,6 +305,8 @@ func _run() -> void:
 		var gbase := gc.global_position - Vector3(0.0, Cart.RIDE_H, 0.0)
 		var gfwd := gc.get_forward()
 		var gright := gfwd.cross(Vector3.UP)
+		for w in 60:
+			gc.rider.update_pose(0.05, gspd, true, 0.0, false)  # Vorlehnung einschwingen lassen
 		for i in 8:
 			gc.rider.phase = float(i) / 8.0
 			for k in 4:
@@ -315,6 +317,34 @@ func _run() -> void:
 			grig.global_transform = Transform3D(Basis.looking_at(gbase + Vector3(0.0, 0.9, 0.9) - from, Vector3.UP), from)
 			grig.camera.fov = 30.0
 			await _shot("gait_%d" % i)
+		get_tree().quit(0)
+		return
+	if OS.get_environment("DC_CARRY") != "":
+		# Essen aufnehmen und Bilder machen: stehend und im Lauf
+		App.goto_arena()
+		await get_tree().create_timer(9.0).timeout
+		var cr := get_tree().current_scene
+		var ccart: Cart = cr.cart
+		var cgame: DeliveryGame = cr.game
+		while cgame.state != DeliveryGame.State.RUNNING:
+			await get_tree().physics_frame
+		for t in 40:
+			var tg := cgame.get_target()
+			if tg.is_empty() or str(tg["kind"]) != "parcel":
+				break
+			ccart.teleport(Vector3(tg["pos"].x, 0.0, tg["pos"].z), 0.0)
+			await _phys(40)
+			if cgame.carrying != null:
+				break
+		print("[CARRY] traegt: ", cgame.carrying != null)
+		await get_tree().create_timer(0.8).timeout
+		await _shot("carry_a")
+		ccart.input_locked = false
+		ccart.use_player_input = false
+		for i in 150:
+			ccart.throttle = 1.0
+			await get_tree().physics_frame
+		await _shot("carry_b")
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_MAPTEST") != "":

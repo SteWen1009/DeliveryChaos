@@ -264,7 +264,7 @@ func _apply_mode() -> void:
 	if carried:
 		_model.rotation.y = 0.0
 	_label.visible = beam_allowed
-	_label.position.y = 1.0 if carried else 1.3
+	_label.position.y = 0.75 if carried else 1.3
 
 
 ## Im Korb: sitzt am Korbanker und kippt mit dem Wagen.
@@ -295,12 +295,16 @@ func _process(delta: float) -> void:
 			var a := _t * (2.6 + 0.7 * float(i)) + float(i) * 2.1
 			var r := 0.2 + 0.05 * float(i)
 			(_flies.get_child(i) as Node3D).position = Vector3(cos(a) * r, 0.1 * sin(_t * 6.0 + float(i)) + 0.06 * float(i), sin(a) * r)
-	# Zahl bleibt auch aus der Ferne gut lesbar: wächst mit dem Abstand zur Kamera
+	# Zahl bleibt auch aus der Ferne gut lesbar: wächst mit dem Abstand zur Kamera.
+	# Im Korb ist sie klein (ein Drittel), sonst verdeckt sie die Sicht.
 	if _label.visible:
-		var cam := get_viewport().get_camera_3d()
-		if cam != null:
-			var d := cam.global_position.distance_to(_label.global_position)
-			_label.pixel_size = 0.0036 * clampf(d / 5.0, 1.0, 9.0)
+		if carried:
+			_label.pixel_size = 0.0012
+		else:
+			var cam := get_viewport().get_camera_3d()
+			if cam != null:
+				var d := cam.global_position.distance_to(_label.global_position)
+				_label.pixel_size = 0.0036 * clampf(d / 5.0, 1.0, 9.0)
 
 
 func set_beam_allowed(v: bool) -> void:

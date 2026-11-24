@@ -258,11 +258,13 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 		0.006 * sin(_time * 0.8 + _idle_offset) * (1.0 - move_t) + 0.011 * run_t * sway + shake.x,
 		HIP_Y - 0.055 * (1.0 - move_t) - 0.01 - 0.04 * run_t - 0.045 * smoothstep(3.0, 11.0, spd) - 0.06 * air_t + bob + 0.002 * breathe - squat * 0.85
 			- 0.012 * jolt * sin(_time * 38.0) + shake.y,
-		clampf((lean - 0.25) * 0.4, 0.0, 0.18))  # Becken wandert nach hinten, die Hände bleiben am Griff
+		clampf((lean - 0.25) * 0.3, 0.0, 0.12))  # Becken etwas nach hinten, damit die Arme den Griff erreichen
 	var pelvis_roll := 0.042 * run_t * sway
-	hips.rotation = Vector3(-lean * 0.3 + 0.02 * run_t * cos(TAU * 2.0 * phase) * move_t, 0.07 * run_t * sin(TAU * phase) * move_t,
+	# Der ganze Körper lehnt sich um die Füße nach vorn (nicht nur der Oberkörper): die Beine laufen schräg nach hinten
+	body.rotation.x = -lean * 0.38
+	hips.rotation = Vector3(-lean * 0.12 + 0.02 * run_t * cos(TAU * 2.0 * phase) * move_t, 0.07 * run_t * sin(TAU * phase) * move_t,
 		pelvis_roll)
-	spine.rotation = Vector3(-lean * 0.7 - 0.012 * breathe - 0.05 * jolt - squat * 0.5,
+	spine.rotation = Vector3(-lean * 0.5 - 0.012 * breathe - 0.05 * jolt - squat * 0.5,
 		-0.5 * hips.rotation.y - steer_smooth * 0.06, steer_smooth * 0.05 - pelvis_roll * 0.75)
 	spine.scale = Vector3(1.0 + 0.006 * breathe, 1.0 + 0.003 * breathe, 1.0 + 0.01 * breathe)
 	neck.rotation = Vector3(lean * 0.35, 0.0, 0.0)
