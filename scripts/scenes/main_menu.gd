@@ -20,6 +20,8 @@ var _studio_label: Label
 var _key_light: OmniLight3D
 var _first_button: Button
 var _menu_buttons: Array[Button] = []
+var _settings_button: Button
+var _board: Control
 var _notice: Label
 var _settings_overlay: Control
 var _menu_time := 0.0
@@ -158,8 +160,8 @@ func _build_interface() -> void:
 
 	var menu_panel := PanelContainer.new()
 	menu_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	menu_panel.position = Vector2(62.0, -166.0)
-	menu_panel.size = Vector2(392.0, 332.0)
+	menu_panel.position = Vector2(62.0, -205.0)
+	menu_panel.size = Vector2(392.0, 392.0)
 	menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.015, 0.034, 0.055, 0.78), 8, 1, Color(0.65, 0.78, 0.86, 0.18)))
 	layer.add_child(menu_panel)
 	var menu := VBoxContainer.new()
@@ -167,7 +169,10 @@ func _build_interface() -> void:
 	menu_panel.add_child(menu)
 	menu.add_child(_menu_button("EINZELSPIELER", "Fahrhalle starten", true, _start_singleplayer))
 	menu.add_child(_menu_button("MEHRSPIELER", "Online mit Freunden und Computern", false, _open_multiplayer))
-	menu.add_child(_menu_button("EINSTELLUNGEN", "Grafik, Ton & Steuerung", false, _open_settings))
+	menu.add_child(_menu_button("BESTENLISTE", "Wer liefert am meisten?", false, _open_leaderboard))
+	var settings_button := _menu_button("EINSTELLUNGEN", "Grafik, Ton & Steuerung", false, _open_settings)
+	_settings_button = settings_button
+	menu.add_child(settings_button)
 	menu.add_child(_menu_button("BEENDEN", "Spiel schließen", false, _quit_game))
 
 	_notice = Label.new()
@@ -195,7 +200,7 @@ func _menu_button(title: String, detail: String, primary: bool, action: Callable
 	var button := Button.new()
 	button.text = "%s\n%s" % [title, detail]
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.custom_minimum_size = Vector2(362.0, 71.0)
+	button.custom_minimum_size = Vector2(362.0, 66.0)
 	button.add_theme_font_size_override("font_size", 17)
 	button.add_theme_color_override("font_color", PAPER)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -286,6 +291,18 @@ func _open_multiplayer() -> void:
 		App.goto_arena())
 
 
+func _open_leaderboard() -> void:
+	if is_instance_valid(_board):
+		return
+	var screen := LeaderboardScreen.new()
+	_board = screen
+	screen.closed.connect(func() -> void:
+		_board = null
+		if _menu_buttons.size() > 2:
+			_menu_buttons[2].grab_focus())
+	add_child(screen)
+
+
 func _open_settings() -> void:
 	if is_instance_valid(_settings_overlay):
 		return
@@ -307,7 +324,7 @@ func _setting_label(text: String) -> Label:
 ## Controller: Wenn nichts den Fokus hat, ersten Knopf fokussieren (sonst reagiert A/Steuerkreuz nicht).
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.6):
-		if get_viewport().gui_get_focus_owner() == null and _first_button != null and not is_instance_valid(_mp) and not is_instance_valid(_settings_overlay) and not is_instance_valid(_name_dialog):
+		if get_viewport().gui_get_focus_owner() == null and _first_button != null and not is_instance_valid(_mp) and not is_instance_valid(_settings_overlay) and not is_instance_valid(_name_dialog) and not is_instance_valid(_board):
 			_first_button.grab_focus()
 
 
@@ -317,8 +334,8 @@ func _on_settings_closed(graphics_changed: bool) -> void:
 		# Hallen-Kulisse neu aufbauen, damit Texturen, Licht und Nebel sofort zu sehen sind
 		App.goto_menu()
 		return
-	if _menu_buttons.size() > 2:
-		_menu_buttons[2].grab_focus()
+	if _settings_button != null:
+		_settings_button.grab_focus()
 	_notice.text = "EINSTELLUNGEN GESPEICHERT"
 
 

@@ -436,31 +436,41 @@ func _show_result(result: Dictionary) -> void:
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
-	p.custom_minimum_size = Vector2(640.0, 0.0)
+	p.custom_minimum_size = Vector2(760.0, 0.0)
 	_result.add_child(p)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 5)
 	p.add_child(v)
-	v.add_child(UiKit.label("RUNDE VORBEI", 26, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER))
-	var big := UiKit.label("%d" % int(result["delivered"]), 150, PlayerColors.color(Settings.color_index).lightened(0.2), true, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(UiKit.label("RUNDE VORBEI", 24, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER))
+	var big := UiKit.label("%d" % int(result["delivered"]), 100, PlayerColors.color(Settings.color_index).lightened(0.2), true, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(big)
 	v.add_child(UiKit.label("LIEFERUNGEN IN 2 MINUTEN", 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
-	var sep := Control.new()
-	sep.custom_minimum_size = Vector2(0.0, 12.0)
-	v.add_child(sep)
 	v.add_child(UiKit.label("Punkte: %d     ·     Beste Serie: %d" % [int(result["points"]), int(result["best_streak"])],
-		24, UiKit.PAPER, false, HORIZONTAL_ALIGNMENT_CENTER))
-	if bool(result["record"]):
-		v.add_child(UiKit.label("NEUER REKORD!", 34, Color(1.0, 0.8, 0.15), true, HORIZONTAL_ALIGNMENT_CENTER))
+		22, UiKit.PAPER, false, HORIZONTAL_ALIGNMENT_CENTER))
+	var driver := str(result.get("player_name", Settings.player_name))
+	var board: Dictionary = result.get("board", {})
+	var headline := ""
+	var hcol := Color(1.0, 0.8, 0.15)
+	if not board.is_empty() and int(board["rank"]) > 0:
+		if bool(board["first"]):
+			headline = "%s steht neu in der Bestenliste: Platz %d" % [driver, int(board["rank"])]
+		elif bool(board["improved"]):
+			headline = "%s hat sich verbessert (vorher %d)! Platz %d" % [driver, int(board["previous"]), int(board["rank"])]
+		else:
+			headline = "%s: Bestwert bleibt %d Lieferungen, Platz %d" % [driver, int(board["best"]), int(board["rank"])]
+			hcol = UiKit.MUTED
 	else:
-		v.add_child(UiKit.label("Dein Rekord: %d Lieferungen" % int(result["best_deliveries"]), 22, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_CENTER))
+		headline = "Noch keine Lieferung – kein Eintrag in der Bestenliste"
+		hcol = UiKit.MUTED
+	v.add_child(UiKit.label(headline, 24, hcol, true, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(Leaderboard.build_table(5, driver, 20))
 	var sep2 := Control.new()
-	sep2.custom_minimum_size = Vector2(0.0, 14.0)
+	sep2.custom_minimum_size = Vector2(0.0, 6.0)
 	v.add_child(sep2)
-	var again := UiKit.button("NOCHMAL", UiKit.AUTO, 28, Vector2(0.0, 64.0))
+	var again := UiKit.button("NOCHMAL", UiKit.AUTO, 26, Vector2(0.0, 54.0))
 	again.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
 	v.add_child(again)
-	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 24, Vector2(0.0, 54.0))
+	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 22, Vector2(0.0, 46.0))
 	menu.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
 	v.add_child(menu)
 	again.grab_focus()

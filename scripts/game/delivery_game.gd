@@ -41,6 +41,7 @@ var local_id: int = 0
 var parcels: Dictionary = {}  # id -> Parcel
 var stations: Array[Station] = []
 var new_record: bool = false
+var board_result: Dictionary = {}  ## Ergebnis der Bestenliste (nur Einzelspieler)
 var last_result: Dictionary = {}
 
 # Werte des lokalen Spielers (für HUD und Ton)
@@ -367,14 +368,15 @@ func _end_round() -> void:
 		if p.carrying != null:
 			p.carrying.set_carried(true)
 	var me := local()
+	board_result = {}
+	new_record = false
 	if mode == MODE_SOLO:
-		new_record = me.delivered > Settings.best_deliveries or (me.delivered == Settings.best_deliveries and me.points > Settings.best_points)
-		if new_record and me.delivered > 0:
+		board_result = Leaderboard.submit(me.player_name, me.delivered, me.points)
+		new_record = bool(board_result["improved"])
+		if me.delivered > Settings.best_deliveries or (me.delivered == Settings.best_deliveries and me.points > Settings.best_points):
 			Settings.best_deliveries = me.delivered
 			Settings.best_points = me.points
 			Settings.save_settings()
-		else:
-			new_record = false
 	last_result = _build_result()
 	_set_state(State.ENDED)
 	round_over.emit(last_result)
@@ -401,7 +403,7 @@ func _build_result() -> Dictionary:
 	return {
 		"delivered": me.delivered, "points": me.points, "best_streak": me.best_streak,
 		"mode": mode, "ranking": rank, "team_points": team_points(), "team_delivered": team_delivered(),
-		"winner": winner, "draw": draw, "record": new_record, "best_deliveries": Settings.best_deliveries,
+		"winner": winner, "draw": draw, "record": new_record, "board": board_result, "player_name": me.player_name,
 	}
 
 

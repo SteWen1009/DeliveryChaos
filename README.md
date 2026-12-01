@@ -44,6 +44,11 @@ Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoc
   das zählt **trotzdem einen Punkt**. Jede 3. Lieferung in Folge gibt +1 Bonus. Boost-Felder geben Schub.
 - Harter Aufprall (≥ 8 m/s) lässt das Essen fallen und setzt die Serie zurück.
 
+## Bestenliste
+Hauptmenü → **Bestenliste**. Sie zählt den Einzelspieler (2 Minuten). **Jeder Fahrername ist eine eigene Person** und steht mit
+seinem besten Ergebnis drin (mehr Lieferungen, bei Gleichstand mehr Punkte). Wer sich verbessert, rückt nach oben; nach jeder Runde
+siehst du deinen Platz. Groß-/Kleinschreibung macht keinen neuen Namen. Gespeichert wird nur lokal auf diesem Rechner.
+
 ## Mehrspieler (online, ohne Router-Einstellungen)
 Hauptmenü → **Mehrspieler** → *Spiel erstellen* oder *Spiel beitreten*.
 - **Miteinander:** alle liefern gemeinsam, die Lieferungen zählen fürs Team.

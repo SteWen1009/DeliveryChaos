@@ -157,6 +157,14 @@ func _pad_menu() -> void:
 	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
 	await _pad_tap(JOY_BUTTON_A)
 	await get_tree().create_timer(0.8).timeout
+	print("[PAD] A auf Bestenliste -> offen: ", is_instance_valid(menu._board), " | Fokus: ", _focus_name())
+	await _shot("board_empty_or_filled")
+	await _pad_tap(JOY_BUTTON_B)
+	await get_tree().create_timer(0.5).timeout
+	print("[PAD] B -> Bestenliste zu: ", not is_instance_valid(menu._board), " | Fokus: ", _focus_name())
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	await _pad_tap(JOY_BUTTON_A)
+	await get_tree().create_timer(0.8).timeout
 	print("[PAD] A auf Einstellungen -> offen: ", is_instance_valid(menu._settings_overlay), " | Fokus: ", _focus_name())
 	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
 	print("[PAD] Einstellungen: unten -> ", _focus_name())
@@ -165,6 +173,7 @@ func _pad_menu() -> void:
 	print("[PAD] B -> Einstellungen zu: ", not is_instance_valid(menu._settings_overlay), " | Fokus: ", _focus_name())
 	print("[PAD] Einstellungen: Fokus nach Schliessen: ", _focus_name())
 	# Beitreten-Seite: Bildschirmtastatur
+	await _pad_tap(JOY_BUTTON_DPAD_UP)
 	await _pad_tap(JOY_BUTTON_DPAD_UP)
 	await _pad_tap(JOY_BUTTON_A)
 	await get_tree().create_timer(0.8).timeout
@@ -317,6 +326,38 @@ func _run() -> void:
 			grig.global_transform = Transform3D(Basis.looking_at(gbase + Vector3(0.0, 0.9, 0.9) - from, Vector3.UP), from)
 			grig.camera.fov = 30.0
 			await _shot("gait_%d" % i)
+		get_tree().quit(0)
+		return
+	if OS.get_environment("DC_BOARD") != "":
+		# Bestenliste prüfen (speichert nichts): mehrere Namen, Verbesserung, Gleichstand, Groß-/Kleinschreibung
+		await get_tree().create_timer(4.0).timeout
+		Leaderboard._loaded = true
+		Leaderboard._entries = {}
+		print("[LB] Anna 5: ", Leaderboard.submit("Anna", 5, 7))
+		print("[LB] Ben 8: ", Leaderboard.submit("Ben", 8, 10))
+		print("[LB] anna 3 (schlechter): ", Leaderboard.submit("anna", 3, 4))
+		print("[LB] ANNA 9 (besser): ", Leaderboard.submit("ANNA", 9, 12))
+		print("[LB] Cleo 0: ", Leaderboard.submit("Cleo", 0, 0))
+		print("[LB] Ben 8 gleich: ", Leaderboard.submit("Ben", 8, 10))
+		for extra in ["Dora", "Emil", "Fiona", "Gustav", "Hanna"]:
+			Leaderboard.submit(extra, 2 + extra.length() % 4, 3 + extra.length())
+		for e in Leaderboard.sorted():
+			print("[LB] ", e["name"], " ", e["deliveries"], "/", e["points"], " Runden ", e["rounds"])
+		var bm := get_tree().current_scene
+		bm._open_leaderboard()
+		await get_tree().create_timer(0.8).timeout
+		await _shot("board_menu")
+		App.goto_arena()
+		await get_tree().create_timer(9.0).timeout
+		var ba := get_tree().current_scene
+		var bg: DeliveryGame = ba.game
+		while bg.state != DeliveryGame.State.RUNNING:
+			await get_tree().physics_frame
+		bg.local().delivered = 4
+		bg.local().points = 5
+		bg.time_left = 0.2
+		await get_tree().create_timer(4.0).timeout
+		await _shot("board_result")
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_CARRY") != "":
