@@ -168,7 +168,7 @@ static func watch_dynamic(tree: SceneTree) -> void:
 		var p := n.get_parent()
 		var dynamic := false
 		while p != null:
-			if p is Cart or p is RemoteCart or p is Rider or p is CartModel:
+			if p is Cart or p is Rider or p is CartModel:
 				# Wagen und Figur liegen zusätzlich auf Ebene 2: nur sie bekommen das weiche Aufhelllicht
 				(n as GeometryInstance3D).layers |= 2
 				dynamic = true

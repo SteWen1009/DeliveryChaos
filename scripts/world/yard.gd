@@ -4,7 +4,7 @@ extends RefCounted
 ## Containerplatz mit Portalkran und Durchfahr-Container (NO), erhöhte Betonrampe (S), Tanklager (SW),
 ## Baustelle mit Schikane und Betonrohr (SO), Backsteinfabrik als Rand. 8 nummerierte Sprengkammern.
 ##
-## build() liefert: stations, spots (Vector3[] freie Plätze für Bomben), pads, spawn, root, solids (Wegfindung/Minikarte).
+## build() liefert: stations, spots (Vector3[] freie Plätze für Bomben), pads, spawn, root.
 
 const HALF_X := 62.0
 const HALF_Z := 44.0
@@ -27,7 +27,6 @@ const TANKS: Array = [[-47.0, 19.0, 5.5, 9.4], [-30.0, 20.0, 4.0, 7.6], [-49.0, 
 ## Außenkante des befahrbaren Bereichs (für die Minikarte)
 const OUTLINE: PackedVector2Array = [Vector2(-62, -44), Vector2(62, -44), Vector2(62, 35), Vector2(53, 44), Vector2(-52, 44), Vector2(-62, 34)]
 
-static var solids: Array = []
 static var ground_mats: Array = []
 
 
@@ -41,30 +40,19 @@ static func height_at(x: float, z: float) -> float:
 	return 0.0
 
 
-## Hindernis für Wegfindung und Minikarte. kind: "" | "cont" | "tank" | "rack" | "wall" | "low"
-static func solid(x: float, z: float, hx: float, hz: float, yaw: float = 0.0, kind: String = "", col := Color(0.45, 0.47, 0.5)) -> void:
-	solids.append({"c": Vector2(x, z), "h": Vector2(hx, hz), "yaw": yaw, "kind": kind, "col": col})
-
-
-static func is_free(x: float, z: float, margin: float) -> bool:
-	for s in solids:
-		var d := Vector2(x, z) - (s["c"] as Vector2)
-		var hh: Vector2 = s["h"]
-		if d.length() > hh.length() + margin:
-			continue
-		var cs := cos(float(s["yaw"]))
-		var sn := sin(float(s["yaw"]))
-		var l := Vector2(d.x * cs - d.y * sn, d.x * sn + d.y * cs).abs()
-		var q := Vector2(maxf(l.x - hh.x, 0.0), maxf(l.y - hh.y, 0.0))
-		if q.length() < margin:
-			return false
-	return true
+## Flächen für die Minikarte (rect: x0, z0, x1, z1, Farbe; disc: Mitte, Radius, Farbe).
+static func draw_map(rect: Callable, disc: Callable) -> void:
+	rect.call(-61.5, -43.6, -23.5, -13.6, Color(0.13, 0.15, 0.17))
+	rect.call(-RAMP_X, RAMP_Z0, RAMP_X, RAMP_Z1, Color(0.16, 0.17, 0.18))
+	rect.call(DECK.position.x, DECK.position.y, DECK.end.x, DECK.end.y, Color(0.21, 0.22, 0.23))
+	disc.call(ISLAND, ISLAND_R, Color(0.36, 0.33, 0.28))
+	for t: Array in TANKS:
+		disc.call(Vector2(t[0], t[1]), float(t[2]), Color(0.46, 0.45, 0.42))
 
 
 static func build(parent: Node3D, opts: Dictionary = {}) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4711
-	solids = []
 	ground_mats = []
 	var root := Node3D.new()
 	root.name = "Yard"
@@ -93,11 +81,8 @@ static func build(parent: Node3D, opts: Dictionary = {}) -> Dictionary:
 	var spawn := Vector3(0.0, 0.0, 16.5)
 	var spots := _spots(rng, pads)
 	if full:
-		var nav := NavGrid.new()
-		nav.build(solids, HALF_X, HALF_Z)
-		spots = nav.reachable_only(spawn, spots)
-	return {"stations": stations, "spots": spots, "pads": pads, "spawn": spawn,
-		"root": root, "solids": solids, "height": height_at}
+		spots = Maps.nav().reachable_only(spawn, spots)
+	return {"stations": stations, "spots": spots, "pads": pads, "spawn": spawn, "root": root}
 
 
 # --- Boden ------------------------------------------------------------------------
@@ -244,7 +229,7 @@ static func _perimeter(root: Node3D) -> void:
 	for c: Array in [[57.8, 39.8, 9.0, 9.0], [-57.3, 39.3, -10.0, 10.0]]:
 		var yaw := atan2(9.0, 9.0) if c[0] > 0 else -PI * 0.25
 		YardKit.box_body(root, Vector3(c[0], 6, c[1]) + Vector3(signf(c[0]) * 0.35, 0, 0.35), Vector3(15.0, 14, 1.0), yaw)
-		solid(c[0] + signf(c[0]) * 2.0, c[1] + 2.0, 7.5, 2.6, yaw, "wall")
+		Maps.solid(c[0] + signf(c[0]) * 2.0, c[1] + 2.0, 7.5, 2.6, yaw, "wall")
 
 
 # --- Umland ---------------------------------------------------------------------------
@@ -332,7 +317,7 @@ static func _roundabout(root: Node3D) -> void:
 	YardKit.cyl_body(root, c, ISLAND_R, 0.16)
 	YardKit.cyl_body(root, c, 3.9, 12.0)
 	for k in 4:
-		solid(c.x, c.z, ISLAND_R * 0.93, ISLAND_R * 0.38, k * PI * 0.25, "tank" if k == 0 else "", Color(0.55, 0.53, 0.48))
+		Maps.solid(c.x, c.z, ISLAND_R * 0.93, ISLAND_R * 0.38, k * PI * 0.25, "tank" if k == 0 else "", Color(0.55, 0.53, 0.48))
 	# Reifen als Prallschutz rund um den Sockel
 	for i in 18:
 		var a := TAU * i / 18.0
@@ -366,7 +351,7 @@ static func _hall(root: Node3D, rng: RandomNumberGenerator) -> void:
 			_hbeam(st, Vector3(x, 0, z), eave, 0.32)
 			if z == z1 or x == x1:
 				YardKit.box_body(n, Vector3(x, 4, z), Vector3(0.4, 8, 0.4))
-				solid(x, z, 0.25, 0.25, 0.0, "low")
+				Maps.solid(x, z, 0.25, 0.25, 0.0, "low")
 				var gd := Geo.new()
 				gd.box(Vector3(x, 0.55, z), Vector3(0.5, 1.1, 0.5))
 				YardKit.paint(YardKit.inst(n, gd.commit(null, YardKit.painted()), Transform3D.IDENTITY), Color(0.75, 0.48, 0.03), 0.5)
@@ -446,7 +431,7 @@ static func _hall(root: Node3D, rng: RandomNumberGenerator) -> void:
 		var l := RACK_BAYS * RACK_BAY
 		var zc := RACK_Z0 + l * 0.5
 		YardKit.box_body(n, Vector3(x, top * 0.5, zc), Vector3(2.44, top, l + 0.2))
-		solid(x, zc, 1.25, l * 0.5 + 0.1, 0.0, "rack", Color(0.78, 0.40, 0.12))
+		Maps.solid(x, zc, 1.25, l * 0.5 + 0.1, 0.0, "rack", Color(0.78, 0.40, 0.12))
 	_stock(n, goods, levels)
 
 	# --- Kranbahn, Lampen, Kleinkram ---
@@ -473,7 +458,7 @@ static func _hall(root: Node3D, rng: RandomNumberGenerator) -> void:
 		Props.add(n, kk, YardKit.at(it[1], 0, it[2], it[3]), "metal_trash_can_rust" if kk == "tcan" else "")
 		var bb := Props.aabb(kk, "metal_trash_can_rust" if kk == "tcan" else "")
 		YardKit.box_body(n, Vector3(it[1], bb.size.y * 0.5, it[2]), bb.size, it[3])
-		solid(it[1], it[2], bb.size.x * 0.5, bb.size.z * 0.5, it[3], "low")
+		Maps.solid(it[1], it[2], bb.size.x * 0.5, bb.size.z * 0.5, it[3], "low")
 
 
 static func _hbeam(g: Geo, p: Vector3, h: float, s: float) -> void:
@@ -571,7 +556,7 @@ static func _place(n: Node3D, key: String, x: float, z: float, yaw: float, sel: 
 		var bb := Props.aabb(key, sel)
 		var sz := bb.size * s
 		YardKit.box_body(n, Vector3(x, y + sz.y * 0.5, z), sz, yaw)
-		solid(x, z, sz.x * 0.5, sz.z * 0.5, yaw, "low")
+		Maps.solid(x, z, sz.x * 0.5, sz.z * 0.5, yaw, "low")
 
 
 static func _trailer(n: Node3D, x: float, z: float, yaw: float, c: Color, logo: int) -> void:
@@ -604,7 +589,7 @@ static func _trailer(n: Node3D, x: float, z: float, yaw: float, c: Color, logo: 
 	YardKit.inst(t, lm.commit(null, Mats.std(Color(0.45, 0.01, 0.01), 0.2)), Transform3D.IDENTITY)
 	YardKit.container(t, YardKit.at(0, 1.1, 0), c, logo, x * 1.7, 0.25)
 	YardKit.box_body(n, Vector3(x, 1.9, z), Vector3(6.6, 3.8, 2.5), yaw)
-	solid(x, z, 3.35, 1.3, yaw, "cont", c)
+	Maps.solid(x, z, 3.35, 1.3, yaw, "cont", c)
 
 
 static func _north(root: Node3D, rng: RandomNumberGenerator) -> void:
@@ -635,7 +620,7 @@ static func _ground_pallets(n: Node3D, rng: RandomNumberGenerator, list: Array) 
 	for q: Array in list:
 		var h := _pallet_load(n, Vector3(q[0], 0, q[1]), q[2], rng, pal, boxes, cols, true, 1.7)
 		YardKit.box_body(n, Vector3(q[0], h * 0.5, q[1]), Vector3(0.84, h, 1.24), q[2])
-		solid(q[0], q[1], 0.42, 0.62, q[2], "low", Color(0.62, 0.46, 0.3))
+		Maps.solid(q[0], q[1], 0.42, 0.62, q[2], "low", Color(0.62, 0.46, 0.3))
 	_flush_pallets(n, pal, boxes, cols)
 
 
@@ -654,7 +639,7 @@ static func _barrier_line(n: Node3D, pts: Array, key: String = "rb1", gap: float
 			Props.add(n, key, YardKit.at(p.x, 0, p.y, yaw + (PI if k % 2 == 1 else 0.0)), "")
 			YardKit.box_body(n, Vector3(p.x, h * 0.5, p.y), Vector3(l / c, h, 0.55), yaw)
 		var m := (a + b) * 0.5
-		solid(m.x, m.y, l * 0.5, 0.32, yaw, "low", Color(0.75, 0.74, 0.7))
+		Maps.solid(m.x, m.y, l * 0.5, 0.32, yaw, "low", Color(0.75, 0.74, 0.7))
 
 
 static func _arc_pts(c: Vector2, r: float, a0: float, a1: float) -> Array:
@@ -683,7 +668,7 @@ static func _containers(root: Node3D, rng: RandomNumberGenerator) -> void:
 			YardKit.container(n, YardKit.at(r[0] + l * 0.06, l * YardKit.CH, r[1] - l * 0.05, r[2] + (PI if (int(r[0]) + l) % 3 == 0 else 0.0) + l * 0.012), c[r[3][l]], r[4][l], float(r[0]) * 1.3 + l * 9.0, rng.randf_range(0.22, 0.5))
 		var h := YardKit.CH * (r[3] as Array).size()
 		YardKit.box_body(n, Vector3(r[0], h * 0.5, r[1]), Vector3(YardKit.CL, h, YardKit.CW), r[2])
-		solid(r[0], r[1], YardKit.CL * 0.5, YardKit.CW * 0.5, r[2], "cont", c[r[3][0]])
+		Maps.solid(r[0], r[1], YardKit.CL * 0.5, YardKit.CW * 0.5, r[2], "cont", c[r[3][0]])
 	# Durchfahr-Container: beidseitig offen
 	var tx := 32.0
 	var tz := -20.0
@@ -692,7 +677,7 @@ static func _containers(root: Node3D, rng: RandomNumberGenerator) -> void:
 	for s: float in [-1.0, 1.0]:
 		var o := b * Vector3(0, 0, s * (YardKit.CW * 0.5 - 0.03))
 		YardKit.box_body(n, Vector3(tx, 1.3, tz) + o, Vector3(YardKit.CL, 2.6, 0.14), -a)
-		solid(tx + o.x, tz + o.z, YardKit.CL * 0.5, 0.1, -a, "cont", c[1])
+		Maps.solid(tx + o.x, tz + o.z, YardKit.CL * 0.5, 0.1, -a, "cont", c[1])
 	YardKit.box_body(n, Vector3(tx, YardKit.CH - 0.04, tz), Vector3(YardKit.CL, 0.1, YardKit.CW), -a)
 	# flache Auffahrbleche, damit die Bodenbretter nicht stoßen
 	for s: float in [-1.0, 1.0]:
@@ -711,7 +696,7 @@ static func _containers(root: Node3D, rng: RandomNumberGenerator) -> void:
 	for x: float in [15.0, 49.8]:
 		for s: float in [-1.0, 1.0]:
 			YardKit.box_body(n, Vector3(x, 1.5, -27.6 + s * 2.4), Vector3(0.7, 3.0, 1.4))
-			solid(x, -27.6 + s * 2.4, 0.4, 0.75, 0.0, "low", Color(0.8, 0.45, 0.1))
+			Maps.solid(x, -27.6 + s * 2.4, 0.4, 0.75, 0.0, "low", Color(0.8, 0.45, 0.1))
 	_ground_pallets(n, rng, [[57.0, -26.0, 0.1], [58.6, -26.2, 0.0], [57.6, -24.2, 1.5]])
 	_place(n, "scart", 59.6, -20.0, 1.57)
 	_place(n, "mcr2", 59.8, -41.8, 0.3)
@@ -760,12 +745,12 @@ static func _deck(root: Node3D) -> void:
 		side.tri(Vector3(xf, 0, RAMP_Z1), Vector3(xd, 0, RAMP_Z1), Vector3(xd, h, RAMP_Z1), Vector3.BACK)
 		YardKit.wedge_collider(PackedVector3Array([Vector3(xf, 0, RAMP_Z0), Vector3(xf, 0, RAMP_Z1), Vector3(xd, h, RAMP_Z0), Vector3(xd, h, RAMP_Z1), Vector3(xd, 0, RAMP_Z0), Vector3(xd, 0, RAMP_Z1)]), n)
 		# Hindernislinien (Kanten sind nicht befahrbar)
-		solid(s * (RAMP_X + x1) * 0.5, RAMP_Z0 - 0.05, (RAMP_X - x1) * 0.5, 0.06, 0.0, "edge")
-		solid(s * (RAMP_X + x1) * 0.5, RAMP_Z1 + 0.05, (RAMP_X - x1) * 0.5, 0.06, 0.0, "edge")
-		solid(xd, (z0 + RAMP_Z0) * 0.5, 0.06, (RAMP_Z0 - z0) * 0.5, 0.0, "edge")
-		solid(xd, (z1 + RAMP_Z1) * 0.5, 0.06, (z1 - RAMP_Z1) * 0.5, 0.0, "edge")
-	solid(0, z0, x1, 0.06, 0.0, "edge")
-	solid(0, z1, x1, 0.06, 0.0, "edge")
+		Maps.solid(s * (RAMP_X + x1) * 0.5, RAMP_Z0 - 0.05, (RAMP_X - x1) * 0.5, 0.06, 0.0, "edge")
+		Maps.solid(s * (RAMP_X + x1) * 0.5, RAMP_Z1 + 0.05, (RAMP_X - x1) * 0.5, 0.06, 0.0, "edge")
+		Maps.solid(xd, (z0 + RAMP_Z0) * 0.5, 0.06, (RAMP_Z0 - z0) * 0.5, 0.0, "edge")
+		Maps.solid(xd, (z1 + RAMP_Z1) * 0.5, 0.06, (z1 - RAMP_Z1) * 0.5, 0.0, "edge")
+	Maps.solid(0, z0, x1, 0.06, 0.0, "edge")
+	Maps.solid(0, z1, x1, 0.06, 0.0, "edge")
 	var tm := YardKit.inst(n, top.commit(null, ground_material(true)), Transform3D.IDENTITY)
 	tm.layers = GROUND_LAYER
 	YardKit.inst(n, side.commit(null, YardKit.pbr("slab", 0.42, Color(0.72, 0.71, 0.69), 0, 1.0, 0.0)), Transform3D.IDENTITY)
@@ -797,8 +782,8 @@ static func _deck(root: Node3D) -> void:
 	Props.add(n, "mcr2", YardKit.at(10.5, h, 37.0, 0.08))
 	YardKit.box_body(n, Vector3(-10.2, h + 0.45, 37.0), Vector3(1.4, 0.9, 1.0))
 	YardKit.box_body(n, Vector3(10.5, h + 0.25, 37.0), Vector3(1.3, 0.5, 0.6))
-	solid(-10.2, 37.0, 0.8, 0.5, 0.0, "low")
-	solid(10.5, 37.0, 0.7, 0.35, 0.0, "low")
+	Maps.solid(-10.2, 37.0, 0.8, 0.5, 0.0, "low")
+	Maps.solid(10.5, 37.0, 0.7, 0.35, 0.0, "low")
 	_place(n, "tcan", 13.4, 37.0, 0.4, "metal_trash_can_rust")
 	_place(n, "tyre", 14.8, 36.2, 0.0, "", 1.0, 0.0, false)
 
@@ -816,7 +801,7 @@ static func _tank_farm(root: Node3D, rng: RandomNumberGenerator) -> void:
 		YardKit.tank(n, p, t[2], t[3], tc[i], 6 + i, [2.4, 1.6, 0.4][i], 10.0 + i * 7.0)
 		YardKit.cyl_body(n, p, t[2] + 0.45, t[3])
 		for k in 4:
-			solid(p.x, p.z, (t[2] + 0.45) * 0.94, (t[2] + 0.45) * 0.4, k * PI * 0.25, "tank" if k == 0 else "", Color(0.62, 0.61, 0.57))
+			Maps.solid(p.x, p.z, (t[2] + 0.45) * 0.94, (t[2] + 0.45) * 0.4, k * PI * 0.25, "tank" if k == 0 else "", Color(0.62, 0.61, 0.57))
 	# Rohrbrücke zwischen den Tanks (4,6 m hoch, darunter frei)
 	var g := Geo.new()
 	g.rust = 0.45
@@ -836,14 +821,14 @@ static func _tank_farm(root: Node3D, rng: RandomNumberGenerator) -> void:
 			_hbeam(s, Vector3(-38.0 + sx, 0, z), 4.55, 0.18)
 		s.box(Vector3(-38.0, 4.45, z), Vector3(1.9, 0.16, 0.16))
 		YardKit.box_body(n, Vector3(-38.0, 2.2, z), Vector3(1.8, 4.4, 0.3))
-		solid(-38.0, z, 0.95, 0.2, 0.0, "low")
+		Maps.solid(-38.0, z, 0.95, 0.2, 0.0, "low")
 	YardKit.paint(YardKit.inst(n, s.commit(null, YardKit.painted()), Transform3D.IDENTITY), Color(0.10, 0.17, 0.20), 0.4)
 	# Ventilgruppe aus dem Rohrbaukasten
 	for i in 3:
 		Props.add(n, "pipe", YardKit.at(-41.0 + i * 0.75, 0.0, 14.6, 0.0, 1.5), "modular_industrial_pipes_01_pipe08")
 		Props.add(n, "pipe", YardKit.at(-41.0 + i * 0.75, 0.55, 14.6, 0.0, 1.5), "modular_industrial_pipes_01_pipe01")
 	YardKit.box_body(n, Vector3(-40.2, 0.8, 14.6), Vector3(2.4, 1.6, 0.6))
-	solid(-40.2, 14.6, 1.25, 0.35, 0.0, "low")
+	Maps.solid(-40.2, 14.6, 1.25, 0.35, 0.0, "low")
 	# Fässergruppen
 	for q: Array in [[-57.6, 26.4, "bar1"], [-58.2, 25.8, "bar1"], [-57.5, 25.6, "bar3"], [-58.4, 26.6, "bar3"], [-24.6, 41.6, "bar1"], [-24.0, 41.0, "bar1"], [-25.2, 41.0, "bar3"]]:
 		_place(n, q[2], q[0], q[1], rng.randf() * TAU)
@@ -868,7 +853,7 @@ static func _construction(root: Node3D, rng: RandomNumberGenerator) -> void:
 	YardKit.big_pipe(n, Vector3(33.0, 0, 34.0), 0.12, 6.4)
 	for s: float in [-1.0, 1.0]:
 		var o := Basis(Vector3.UP, 0.12) * Vector3(0, 0, s * 2.0)
-		solid(33.0 + o.x, 34.0 + o.z, 3.2, 0.35, 0.12, "tank", Color(0.66, 0.65, 0.61))
+		Maps.solid(33.0 + o.x, 34.0 + o.z, 3.2, 0.35, 0.12, "tank", Color(0.66, 0.65, 0.61))
 	var g := Geo.new()
 	var b := Basis(Vector3.BACK, -PI * 0.5)
 	for q: Array in [[0.0, 0.82], [1.72, 0.82], [3.44, 0.82], [0.86, 2.30], [2.58, 2.30], [1.72, 3.78]]:
@@ -879,11 +864,11 @@ static func _construction(root: Node3D, rng: RandomNumberGenerator) -> void:
 		g.disc(oo + Vector3(4.4, 0, 0), Vector3.RIGHT, 0.82, 32, 0.68)
 	YardKit.inst(n, g.commit(null, YardKit.pbr("brush", 0.45, Color(1.15, 1.12, 1.05), 0, 1.0, 0.0)), YardKit.at(29.4, 0, 14.0 + 1.6, 0.0))
 	YardKit.box_body(n, Vector3(31.6, 2.0, 17.3), Vector3(4.4, 4.0, 5.2))
-	solid(31.6, 17.3, 2.3, 2.7, 0.0, "tank", Color(0.66, 0.65, 0.61))
+	Maps.solid(31.6, 17.3, 2.3, 2.7, 0.0, "tank", Color(0.66, 0.65, 0.61))
 	# Gerüst vor der Betonwand
 	YardKit.scaffold(n, Vector3(60.9, 0, 29.8), PI * 0.5, 5, 3)
 	YardKit.box_body(n, Vector3(61.3, 3, 23.4), Vector3(1.2, 6, 13.0))
-	solid(61.3, 23.4, 0.7, 6.5, 0.0, "low")
+	Maps.solid(61.3, 23.4, 0.7, 6.5, 0.0, "low")
 	# Baumaterial
 	for q: Array in [[54.0, 20.0, 0.2], [55.4, 21.6, 1.4], [54.2, 23.2, 0.1]]:
 		_ground_pallets(n, rng, [q])
@@ -899,7 +884,7 @@ static func _construction(root: Node3D, rng: RandomNumberGenerator) -> void:
 		for l in 4:
 			Props.add(n, "tyre", Transform3D(Basis(Vector3.UP, l * 1.7 + q[0]) * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3.ONE * 1.35), Vector3(q[0] + rng.randf_range(-0.04, 0.04), 0.11 + l * 0.215, q[1])), "", false)
 		YardKit.cyl_body(n, Vector3(q[0], 0, q[1]), 0.42, 0.9)
-		solid(q[0], q[1], 0.36, 0.36, 0.0, "low", Color(0.2, 0.2, 0.22))
+		Maps.solid(q[0], q[1], 0.36, 0.36, 0.0, "low", Color(0.2, 0.2, 0.22))
 	# Schilder und Absperrgitter
 	_place(n, "wsign", 26.6, 27.6, 0.4, "", 1.2, 0.0, false)
 
@@ -931,7 +916,7 @@ static func _stations(root: Node3D) -> Array[Station]:
 		st.setup(i + 1)
 		out.append(st)
 		var back := Basis(Vector3.UP, s[2]) * Vector3(0, 0, -Station.CHAMBER_Z)
-		solid(s[0] + back.x, s[1] + back.z, 1.5, 1.05, s[2], "low", Color(0.35, 0.36, 0.38))
+		Maps.solid(s[0] + back.x, s[1] + back.z, 1.5, 1.05, s[2], "low", Color(0.35, 0.36, 0.38))
 		YardKit.box_body(root, Vector3(s[0] + back.x, y + 0.85, s[1] + back.z), Vector3(2.9, 1.7, 2.0), s[2])
 	return out
 
@@ -940,7 +925,7 @@ static func _jumps(root: Node3D, pads: Array[Node3D]) -> void:
 	# [x, z, Drehung]: Fahrtrichtung -Z gedreht
 	for k: Array in [[17.6, 8.0, -PI * 0.5], [-17.0, 10.0, PI * 0.5]]:
 		YardKit.kicker(root, Vector3(k[0], 0, k[1]), k[2])
-		solid(k[0], k[1], 1.9, 2.8, k[2], "low", Color(0.8, 0.5, 0.1))
+		Maps.solid(k[0], k[1], 1.9, 2.8, k[2], "low", Color(0.8, 0.5, 0.1))
 		var d := Vector3(-sin(k[2]), 0, -cos(k[2]))
 		var p := Vector3(k[0], 0, k[1]) - d * 6.6
 		pads.append(YardKit.booster(root, p, k[2]))
@@ -950,7 +935,7 @@ static func _jumps(root: Node3D, pads: Array[Node3D]) -> void:
 			Props.add(root, "bar3" if i % 2 == 0 else "bar1", YardKit.at(q.x, 0, q.z, i * 1.3))
 			YardKit.cyl_body(root, q, 0.31, 0.9)
 		var qc := Vector3(k[0], 0, k[1]) + d * 4.4
-		solid(qc.x, qc.z, 2.0, 0.32, k[2], "low", Color(0.75, 0.2, 0.15))
+		Maps.solid(qc.x, qc.z, 2.0, 0.32, k[2], "low", Color(0.75, 0.2, 0.15))
 	for s: float in [-1.0, 1.0]:  # Anlauf zu den Auffahrten der Rampe
 		pads.append(YardKit.booster(root, Vector3(s * 25.2, 0, 29.5), s * PI * 0.5))
 	pads.append(YardKit.booster(root, Vector3(-20.5, 0, -14.8), 0.0))
@@ -993,7 +978,7 @@ static func _loose_props(root: Node3D, rng: RandomNumberGenerator) -> void:
 static func _lights(root: Node3D) -> void:
 	for q: Array in [[-22.0, -11.6, 0.6], [22.0, -11.6, -0.6], [-22.6, 12.6, 2.6], [23.0, 12.4, -2.6], [13.4, 40.6, 0.1], [-13.4, 40.6, -0.1], [50.0, -42.6, PI], [60.6, 12.4, 1.2]]:
 		YardKit.light_mast(root, Vector3(q[0], 0, q[1]), q[2])
-		solid(q[0], q[1], 0.2, 0.2, 0.0, "low")
+		Maps.solid(q[0], q[1], 0.2, 0.2, 0.0, "low")
 	# Wandlampen an der Fabrik
 	for x: float in [-17.0, -8.0, 0.4, 24.4, 33.4, 42.4, 51.4]:
 		Props.add(root, "wlamp", YardKit.at(x, 2.55, -HALF_Z + 0.12), "", true, false)
@@ -1019,7 +1004,7 @@ static func _spots(rng: RandomNumberGenerator, pads: Array[Node3D]) -> PackedVec
 		var z := -39.0
 		while z <= 40.0:
 			var p := Vector2(x + rng.randf_range(-1.3, 1.3), z + rng.randf_range(-1.3, 1.3))
-			var ok := is_free(p.x, p.y, 1.7) and absf(p.x) < HALF_X - 3.5 and absf(p.y) < HALF_Z - 3.0
+			var ok := Maps.is_free(p.x, p.y, 1.7) and absf(p.x) < HALF_X - 3.5 and absf(p.y) < HALF_Z - 3.0
 			if ok and absf(p.x) + absf(p.y) > 91.0:
 				ok = false
 			for s: Array in STATIONS:

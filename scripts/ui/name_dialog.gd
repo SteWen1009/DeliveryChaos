@@ -38,7 +38,7 @@ func _build(current: String) -> void:
 	frame.add_child(page)
 
 	page.add_child(UiKit.label("WILLKOMMEN BEI DELIVERY CHAOS!" if mandatory else "NAME ÄNDERN", 36, UiKit.PAPER, true))
-	_hint = UiKit.label("Wie heißt du? Diesen Namen sehen deine Mitspieler (höchstens %d Zeichen)." % MAX_LEN, 18, UiKit.MUTED, false)
+	_hint = UiKit.label("Wie heißt du? Der Name steht in der Bestenliste (höchstens %d Zeichen)." % MAX_LEN, 18, UiKit.MUTED, false)
 	page.add_child(_hint)
 
 	_edit = LineEdit.new()

@@ -1,6 +1,6 @@
 class_name NavGrid
 extends RefCounted
-## Wegfindung für Computergegner: A*-Raster (1 m Zellen) über die Halle. Hindernisse sind aufgeblasen
+## Wegfindung: A*-Raster (1 m Zellen) über die Karte. Hindernisse sind aufgeblasen
 ## (Wagenbreite + Rand), sonst bleiben Bots an Kanten und Stapeln hängen.
 
 const CELL := 1.0

@@ -1,5 +1,5 @@
 extends Node3D
-## Spielmenü: Die UI liegt vor einer echten 3D-Ansicht des Industriehofs mit Kurier, Wagen und scharfen Bomben.
+## Spielmenü: Die UI liegt vor einer echten 3D-Ansicht der zuletzt gewählten Karte mit Kurier, Wagen und scharfen Bomben.
 
 const PAPER := Color("f3f6f8")
 const MUTED := Color("afbdc8")
@@ -13,7 +13,7 @@ var _rider: Rider
 var _cart_model: CartModel
 var _profile: Label
 var _swatches: Array[Button] = []
-var _mp: MpScreens
+var _maps: Control
 var _name_dialog: NameDialog
 var _name_edit: LineEdit
 var _pivot: Node3D
@@ -27,11 +27,13 @@ var _notice: Label
 var _settings_overlay: Control
 var _menu_time := 0.0
 
-const SHOW_AT := Vector3(3.0, 0.0, 14.0)
+## Standplatz von Figur und Wagen je Karte
+const SHOW_AT: Array[Vector3] = [Vector3(3.0, 0.0, 14.0), Vector3(3.0, 0.0, 14.0)]
 
 
 func _ready() -> void:
 	Settings.use_menu_quality()
+	Maps.current = Settings.map
 	_accent = PlayerColors.color(Settings.color_index)
 	Audio.play_menu_ambience()
 	_build_world()
@@ -47,11 +49,11 @@ func _build_world() -> void:
 	add_child(environment)
 	add_child(EnvKit.make_sun())
 
-	Yard.build(self, {"full": false})
+	Maps.build(self, {"full": false})
 
 	_showcase = Node3D.new()
 	_showcase.name = "MenuCartShowcase"
-	_showcase.position = SHOW_AT
+	_showcase.position = SHOW_AT[Maps.current]
 	add_child(_showcase)
 	var cart := CartModel.new()
 	cart.set_color(_accent)
@@ -69,7 +71,7 @@ func _build_world() -> void:
 	# Drehpunkt in der Mitte von Figur + Wagen
 	_pivot = Node3D.new()
 	_pivot.name = "OrbitPivot"
-	_pivot.position = SHOW_AT + Vector3(0.0, 1.0, 0.25)
+	_pivot.position = SHOW_AT[Maps.current] + Vector3(0.0, 1.0, 0.25)
 	add_child(_pivot)
 	# weiches Aufhelllicht von der Kamera aus, damit das Gesicht auch im Gegenlicht lesbar bleibt
 	_key_light = _add_showcase_light(Vector3(-0.8, 1.2, 4.4), Color(1.0, 0.95, 0.88), 1.4, 9.0)
@@ -166,7 +168,7 @@ func _build_interface() -> void:
 	logo.add_theme_constant_override("separation", 0)
 	layer.add_child(logo)
 	var studio := Label.new()
-	studio.text = "KAMPFMITTELRÄUMDIENST  •  HOF 07"
+	studio.text = "KAMPFMITTELRÄUMDIENST  •  %s" % Maps.map_name() + ""
 	studio.add_theme_color_override("font_color", _accent)
 	_studio_label = studio
 	studio.add_theme_font_size_override("font_size", 14)
@@ -184,16 +186,15 @@ func _build_interface() -> void:
 
 	var menu_panel := PanelContainer.new()
 	menu_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	menu_panel.position = Vector2(62.0, -205.0)
-	menu_panel.size = Vector2(392.0, 392.0)
+	menu_panel.position = Vector2(62.0, -168.0)
+	menu_panel.size = Vector2(392.0, 318.0)
 	menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.015, 0.034, 0.055, 0.78), 8, 1, Color(0.65, 0.78, 0.86, 0.18)))
 	layer.add_child(menu_panel)
 	var menu := VBoxContainer.new()
 	menu.add_theme_constant_override("separation", 7)
 	menu_panel.add_child(menu)
-	menu.add_child(_menu_button("EINZELSPIELER", "Wie viele Bomben schaffst du?", true, _start_singleplayer))
-	menu.add_child(_menu_button("MEHRSPIELER", "Online mit Freunden und Computern", false, _open_multiplayer))
-	menu.add_child(_menu_button("BESTENLISTE", "Wer überlebt am längsten?", false, _open_leaderboard))
+	menu.add_child(_menu_button("SPIELEN", "Karte aussuchen und losfahren", true, _open_maps))
+	menu.add_child(_menu_button("BESTENLISTE", "Eine für jede Karte", false, _open_leaderboard))
 	var settings_button := _menu_button("EINSTELLUNGEN", "Grafik, Ton & Steuerung", false, _open_settings)
 	_settings_button = settings_button
 	menu.add_child(settings_button)
@@ -289,27 +290,23 @@ func _panel_style(color: Color, radius: int, border: int, border_color: Color) -
 	return box
 
 
-func _start_singleplayer() -> void:
-	_notice.text = "HOF WIRD GELADEN …"
-	App.goto_arena()
-
-
-func _open_multiplayer() -> void:
-	if is_instance_valid(_mp):
+func _open_maps() -> void:
+	if is_instance_valid(_maps):
 		return
 	var layer := CanvasLayer.new()
 	layer.layer = 9
 	add_child(layer)
-	_mp = MpScreens.new()
-	layer.add_child(_mp)
-	_mp.closed.connect(func() -> void:
+	var screen := MapScreen.new()
+	_maps = screen
+	layer.add_child(screen)
+	screen.closed.connect(func() -> void:
 		layer.queue_free()
-		_mp = null
-		if _menu_buttons.size() > 1:
-			_menu_buttons[1].grab_focus())
-	_mp.color_picked.connect(_apply_color_visual)
-	_mp.start_game.connect(func() -> void:
-		_notice.text = "RUNDE WIRD GELADEN …"
+		_maps = null
+		_first_button.grab_focus())
+	screen.chosen.connect(func(map: int) -> void:
+		Settings.map = map
+		Settings.save_settings()
+		_notice.text = "%s WIRD GELADEN …" % Maps.map_name(map)
 		App.goto_arena())
 
 
@@ -320,8 +317,7 @@ func _open_leaderboard() -> void:
 	_board = screen
 	screen.closed.connect(func() -> void:
 		_board = null
-		if _menu_buttons.size() > 2:
-			_menu_buttons[2].grab_focus())
+		_menu_buttons[1].grab_focus())
 	add_child(screen)
 
 
@@ -346,7 +342,7 @@ func _setting_label(text: String) -> Label:
 ## Controller: Wenn nichts den Fokus hat, ersten Knopf fokussieren (sonst reagiert A/Steuerkreuz nicht).
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.6):
-		if get_viewport().gui_get_focus_owner() == null and _first_button != null and not is_instance_valid(_mp) and not is_instance_valid(_settings_overlay) and not is_instance_valid(_name_dialog) and not is_instance_valid(_board):
+		if get_viewport().gui_get_focus_owner() == null and _first_button != null and not is_instance_valid(_maps) and not is_instance_valid(_settings_overlay) and not is_instance_valid(_name_dialog) and not is_instance_valid(_board):
 			_first_button.grab_focus()
 
 
@@ -440,7 +436,6 @@ func _update_profile() -> void:
 	_profile.text = "%s  •  %s" % [Settings.player_name.to_upper(), PlayerColors.color_name(Settings.color_index)]
 
 
-## Nach einer Online-Runde zurück im Menü: Warteraum wieder öffnen bzw. Hinweis zeigen.
 func _open_name_dialog(mandatory: bool) -> void:
 	if is_instance_valid(_name_dialog):
 		return
@@ -472,10 +467,5 @@ func _after_ready() -> void:
 	if not Settings.name_set:
 		_open_name_dialog(true)  # erster Start: Name ist Pflicht
 		return
-	if _first_button != null and not Net.is_online():
+	if _first_button != null:
 		_first_button.grab_focus()
-	if Net.is_online():
-		_open_multiplayer()
-	elif App.menu_notice != "":
-		_notice.text = App.menu_notice.to_upper()
-		App.menu_notice = ""

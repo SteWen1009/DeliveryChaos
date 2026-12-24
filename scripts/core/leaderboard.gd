@@ -1,27 +1,24 @@
 class_name Leaderboard
 extends RefCounted
-## Bestenliste für den Einzelspieler: Wie viele Bomben bis zur ersten Explosion? Jeder Fahrername ist eine eigene Person
-## mit ihrem besten Ergebnis. (Die alte Liste mit Essen und 2 Minuten bleibt unberührt in leaderboard.cfg.)
-## Wird lokal in user://leaderboard.cfg gespeichert (nie im Repo). Groß-/Kleinschreibung zählt nicht als anderer Name.
+## Bestenlisten, eine je Karte: Wie viele Bomben bis zur ersten Explosion? Jeder Fahrername ist eine eigene Person mit
+## ihrem besten Ergebnis. Wird lokal in user:// gespeichert (Dateiname in Maps.LIST), nie im Repo.
+## Groß-/Kleinschreibung zählt nicht als anderer Name.
 
-const FILE := "user://bombenliste.cfg"
-
-## Name (klein) -> {name, deliveries, points, time, rounds, when}  (when = Zeitpunkt des besten Ergebnisses)
-static var _entries: Dictionary = {}
-static var _loaded: bool = false
+## Karte -> Name (klein) -> {name, deliveries, points, time, rounds, when}  (when = Zeitpunkt des besten Ergebnisses)
+static var _boards: Dictionary = {}
 
 
 static func _key(player_name: String) -> String:
 	return player_name.strip_edges().to_lower()
 
 
-static func _load() -> void:
-	if _loaded:
-		return
-	_loaded = true
-	_entries = {}
+static func _load(map: int) -> Dictionary:
+	if _boards.has(map):
+		return _boards[map]
+	var entries := {}
+	_boards[map] = entries
 	var cf := ConfigFile.new()
-	if cf.load(FILE) == OK:
+	if cf.load(str(Maps.LIST[map]["board"])) == OK:
 		for section in cf.get_sections():
 			var e := {
 				"name": str(cf.get_value(section, "name", section)),
@@ -31,21 +28,22 @@ static func _load() -> void:
 				"rounds": int(cf.get_value(section, "rounds", 1)),
 				"when": float(cf.get_value(section, "when", 0.0)),
 			}
-			_entries[_key(e["name"])] = e
+			entries[_key(e["name"])] = e
+	return entries
 
 
-static func _save() -> void:
+static func _save(map: int) -> void:
 	# Automatische Tests dürfen die Bestenliste des Spielers nie verändern
-	if App.test_mode or App.test_mp != "" or OS.get_environment("DC_NO_SAVE") != "":
+	if App.test_mode or OS.get_environment("DC_NO_SAVE") != "":
 		return
 	var cf := ConfigFile.new()
 	var i := 0
-	for e in sorted():
+	for e in sorted(map):
 		var section := "fahrer%d" % i
 		for key in ["name", "deliveries", "points", "time", "rounds", "when"]:
 			cf.set_value(section, key, e[key])
 		i += 1
-	cf.save(FILE)
+	cf.save(str(Maps.LIST[map]["board"]))
 
 
 ## Besser = mehr Lieferungen, dann mehr Punkte, dann früher erreicht.
@@ -58,39 +56,37 @@ static func _better(a: Dictionary, b: Dictionary) -> bool:
 
 
 ## Alle Einträge, bester zuerst.
-static func sorted() -> Array:
-	_load()
-	var list: Array = _entries.values()
+static func sorted(map: int) -> Array:
+	var list: Array = _load(map).values()
 	list.sort_custom(_better)
 	return list
 
 
 ## Platz (1 = erster) eines Namens, 0 wenn nicht in der Liste.
-static func rank_of(player_name: String) -> int:
-	var list := sorted()
+static func rank_of(map: int, player_name: String) -> int:
+	var list := sorted(map)
 	for i in list.size():
 		if _key(list[i]["name"]) == _key(player_name):
 			return i + 1
 	return 0
 
 
-static func entry_of(player_name: String) -> Dictionary:
-	_load()
-	return _entries.get(_key(player_name), {})
+static func entry_of(map: int, player_name: String) -> Dictionary:
+	return _load(map).get(_key(player_name), {})
 
 
 ## Ergebnis einer Runde eintragen. Rückgabe: {improved, first, best, previous, rank}
-static func submit(player_name: String, deliveries: int, points: int, time: float = 0.0) -> Dictionary:
-	_load()
+static func submit(map: int, player_name: String, deliveries: int, points: int, time: float = 0.0) -> Dictionary:
+	var entries := _load(map)
 	var key := _key(player_name)
 	var now := Time.get_unix_time_from_system()
-	var old: Dictionary = _entries.get(key, {})
+	var old: Dictionary = entries.get(key, {})
 	var improved := false
 	var first := old.is_empty()
 	var previous := int(old.get("deliveries", 0))
 	if first:
 		if deliveries > 0:
-			_entries[key] = {"name": player_name.strip_edges(), "deliveries": deliveries, "points": points, "time": time, "rounds": 1, "when": now}
+			entries[key] = {"name": player_name.strip_edges(), "deliveries": deliveries, "points": points, "time": time, "rounds": 1, "when": now}
 			improved = true
 	else:
 		old["rounds"] = int(old["rounds"]) + 1
@@ -101,24 +97,24 @@ static func submit(player_name: String, deliveries: int, points: int, time: floa
 			old["time"] = time
 			old["when"] = now
 			improved = true
-	_save()
-	var e: Dictionary = _entries.get(key, {})
+	_save(map)
+	var e: Dictionary = entries.get(key, {})
 	return {"improved": improved, "first": first, "previous": previous, "best": int(e.get("deliveries", 0)),
-		"best_points": int(e.get("points", 0)), "rank": rank_of(player_name)}
+		"best_points": int(e.get("points", 0)), "rank": rank_of(map, player_name)}
 
 
 ## Tabelle als Oberfläche (für Menü und Ergebnisbild). highlight = Name, der hervorgehoben wird.
-static func build_table(max_rows: int, highlight: String, font_size: int = 22) -> VBoxContainer:
+static func build_table(map: int, max_rows: int, highlight: String, font_size: int = 22) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
-	var list := sorted()
+	var list := sorted(map)
 	if list.is_empty():
-		v.add_child(UiKit.label("Noch keine Ergebnisse. Fahr eine Runde im Einzelspieler!", font_size, UiKit.MUTED, false,
+		v.add_child(UiKit.label("Noch keine Ergebnisse. Fahr eine Runde auf dieser Karte!", font_size, UiKit.MUTED, false,
 			HORIZONTAL_ALIGNMENT_CENTER))
 		return v
 	v.add_child(_row("PLATZ", "FAHRER", "BOMBEN", "PUNKTE", "ZEIT", "RUNDEN", UiKit.MUTED, font_size - 6, false))
 	var shown := mini(max_rows, list.size())
-	var my_rank := rank_of(highlight)
+	var my_rank := rank_of(map, highlight)
 	for i in shown:
 		var e: Dictionary = list[i]
 		var rank := i + 1

@@ -117,41 +117,6 @@ func _look() -> void:
 	get_tree().quit(0)
 
 
-func _mp_ui() -> void:
-	await get_tree().create_timer(4.0).timeout
-	var menu := get_tree().current_scene
-	menu._open_multiplayer()
-	await get_tree().create_timer(1.0).timeout
-	await _shot("mp_1_home")
-	var mp: MpScreens = menu._mp
-	mp._show_join()
-	await get_tree().create_timer(5.0).timeout
-	await _shot("mp_2_join")
-	mp._on_create()
-	await get_tree().create_timer(3.0).timeout
-	Net.set_bots(2)
-	Net.set_mode(1)
-	await get_tree().create_timer(1.0).timeout
-	var old_clip := DisplayServer.clipboard_get()
-	mp._copy_code()
-	await get_tree().create_timer(0.3).timeout
-	print("[NET] Zwischenablage nach Kopieren: '", DisplayServer.clipboard_get(), "' | Code: '", Net.code, "' | Knopf: ", mp._copy_btn.text)
-	await _shot("mp_3_lobby")
-	# Einfügen auf der Beitreten-Seite: Text mit Zusatzwörtern
-	var code_before := Net.code
-	DisplayServer.clipboard_set("Komm ins Spiel, mein Code: %s  bis gleich!" % Net.code.to_lower())
-	Net.leave()
-	mp._show_join()
-	await get_tree().create_timer(0.5).timeout
-	var dummy := Button.new()
-	mp.add_child(dummy)
-	mp._paste_code(dummy)
-	print("[NET] Einfuegen ergibt: '", mp._code_edit.text, "' (Code war ", code_before, ")")
-	DisplayServer.clipboard_set(old_clip)
-	Net.leave()
-	get_tree().quit(0)
-
-
 func _pad_btn(button: int, pressed: bool = true) -> void:
 	var ev := InputEventJoypadButton.new()
 	ev.device = 0
@@ -181,21 +146,24 @@ func _pad_menu() -> void:
 	await get_tree().create_timer(4.5).timeout
 	var menu := get_tree().current_scene
 	print("[PAD] Start-Fokus: ", _focus_name())
-	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
-	print("[PAD] nach Steuerkreuz unten: ", _focus_name())
 	await _pad_tap(JOY_BUTTON_A)
 	await get_tree().create_timer(0.8).timeout
-	print("[PAD] A auf Mehrspieler -> Fenster offen: ", is_instance_valid(menu._mp), " | Fokus: ", _focus_name())
-	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
-	print("[PAD] Mehrspieler: unten -> ", _focus_name())
+	print("[PAD] A auf Spielen -> Kartenauswahl offen: ", is_instance_valid(menu._maps), " | Fokus: ", menu._maps._cards.find(get_viewport().gui_get_focus_owner()))
+	await _shot("maps_a")
+	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	print("[PAD] rechts -> Karte ", menu._maps._cards.find(get_viewport().gui_get_focus_owner()))
+	await _shot("maps_b")
 	await _pad_tap(JOY_BUTTON_B)
 	await get_tree().create_timer(0.6).timeout
-	print("[PAD] B -> Mehrspieler zu: ", not is_instance_valid(menu._mp) or menu._mp == null, " | Fokus: ", _focus_name())
+	print("[PAD] B -> Kartenauswahl zu: ", not is_instance_valid(menu._maps), " | Fokus: ", _focus_name())
 	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
 	await _pad_tap(JOY_BUTTON_A)
 	await get_tree().create_timer(0.8).timeout
-	print("[PAD] A auf Bestenliste -> offen: ", is_instance_valid(menu._board), " | Fokus: ", _focus_name())
-	await _shot("board_empty_or_filled")
+	print("[PAD] A auf Bestenliste -> offen: ", is_instance_valid(menu._board), " | Karte ", menu._board._map, " | Fokus: ", _focus_name())
+	await _shot("board_a")
+	await _pad_tap(JOY_BUTTON_RIGHT_SHOULDER)
+	print("[PAD] RB -> Karte ", menu._board._map)
+	await _shot("board_b")
 	await _pad_tap(JOY_BUTTON_B)
 	await get_tree().create_timer(0.5).timeout
 	print("[PAD] B -> Bestenliste zu: ", not is_instance_valid(menu._board), " | Fokus: ", _focus_name())
@@ -208,83 +176,15 @@ func _pad_menu() -> void:
 	await _pad_tap(JOY_BUTTON_B)
 	await get_tree().create_timer(0.6).timeout
 	print("[PAD] B -> Einstellungen zu: ", not is_instance_valid(menu._settings_overlay), " | Fokus: ", _focus_name())
-	print("[PAD] Einstellungen: Fokus nach Schliessen: ", _focus_name())
-	# Beitreten-Seite: Bildschirmtastatur
+	# Karte 2 starten
 	await _pad_tap(JOY_BUTTON_DPAD_UP)
 	await _pad_tap(JOY_BUTTON_DPAD_UP)
 	await _pad_tap(JOY_BUTTON_A)
 	await get_tree().create_timer(0.8).timeout
-	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
 	await _pad_tap(JOY_BUTTON_A)
-	await get_tree().create_timer(0.8).timeout
-	print("[PAD] Beitreten-Seite, Fokus: ", _focus_name())
-	for i in 3:
-		await _pad_tap(JOY_BUTTON_A)
-		await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
-	var code_edit: LineEdit = menu._mp._code_edit
-	print("[PAD] Code getippt: '", code_edit.text, "' | Fokus: ", _focus_name())
-	await _pad_tap(JOY_BUTTON_B)
-	await get_tree().create_timer(0.5).timeout
-	print("[PAD] B auf Beitreten -> Startseite, Fokus: ", _focus_name())
-	get_tree().quit(0)
-
-
-func _mp_client_ui(dir: String) -> void:
-	await get_tree().create_timer(4.0).timeout
-	var menu := get_tree().current_scene
-	var code := ""
-	var waited := 0.0
-	while waited < 40.0:
-		if FileAccess.file_exists(dir + "/code.txt"):
-			code = FileAccess.get_file_as_string(dir + "/code.txt")
-			if code.length() == 6:
-				break
-		await get_tree().create_timer(0.5).timeout
-		waited += 0.5
-	menu._open_multiplayer()
-	await get_tree().create_timer(0.8).timeout
-	var mp: MpScreens = menu._mp
-	mp._join(code)
-	await get_tree().create_timer(6.0).timeout
-	await _shot("mp_client_lobby")
-	print("[NET] client lobby: modus=", Net.lobby.get("mode"), " ich=", Net.my_id)
-	mp._pick_color(3)
-	await get_tree().create_timer(2.5).timeout
-	print("[CT] e fertig")
-	var mine := -1
-	for p in Net.lobby["players"]:
-		if int(p["id"]) == Net.my_id:
-			mine = int(p["color"])
-	print("[NET] client: Farbe nach Wunsch grün(3) -> Lobby sagt ", mine)
-	await _shot("mp_client_color")
-	Net.leave()
-	get_tree().quit(0)
-
-
-func _colortest() -> void:
-	await get_tree().create_timer(4.0).timeout
-	var menu := get_tree().current_scene
-	print("[CT] 1 restyle")
-	UiKit.restyle(menu)
-	await get_tree().create_timer(0.3).timeout
-	print("[CT] 2 cart model")
-	menu._cart_model.set_color(PlayerColors.color(3))
-	await get_tree().create_timer(0.3).timeout
-	print("[CT] 3 rider")
-	menu._rider.set_color(PlayerColors.color(3))
-	await get_tree().create_timer(0.3).timeout
-	print("[CT] 4 light")
-	menu._key_light.light_color = PlayerColors.color(3)
-	await get_tree().create_timer(0.3).timeout
-	print("[CT] 5 buttons")
-	for b in menu._menu_buttons:
-		menu._style_menu_button(b)
-	await get_tree().create_timer(0.3).timeout
-	print("[CT] 6 apply all")
-	Settings.color_index = 3
-	menu._apply_color_visual(3)
-	await get_tree().create_timer(1.0).timeout
-	print("[CT] fertig")
+	await _arena_ready()
+	print("[PAD] Runde gestartet auf: ", Maps.map_name())
 	get_tree().quit(0)
 
 
@@ -302,7 +202,7 @@ func _bomb_sheet() -> void:
 	for k in Bomb.COUNT:
 		var b := Bomb.new()
 		arena.add_child(b)
-		b.setup(k % 8 + 1, k, 60.0, true)
+		b.setup(k % 8 + 1, k, 60.0)
 		b.left = 47.3 - k * 6.0
 		b.position = Vector3(-6.0 + float(k) * 2.0, 0.0, 12.0)
 		b.rotation.y = 0.35
@@ -332,7 +232,7 @@ func _arena_ready(running: bool = false) -> void:
 		guard += 1
 
 
-## Der Autopilot (Computergegner-Steuerung) spielt die Runde des Spielers. DC_PLAY=Sekunden, DC_EVERY=Bildabstand,
+## Der Autopilot spielt die Runde des Spielers. DC_PLAY=Sekunden, DC_EVERY=Bildabstand,
 ## DC_FUSE=feste Zündzeit. Endet nach einer Explosion mit dem Ergebnisbild.
 func _play() -> void:
 	App.goto_arena()
@@ -340,11 +240,9 @@ func _play() -> void:
 	var arena := get_tree().current_scene
 	var game: DeliveryGame = arena.game
 	var cart: Cart = arena.cart
-	var nav := NavGrid.new()
-	nav.build(arena.info["solids"], Yard.HALF_X, Yard.HALF_Z)
 	var bot := BotDriver.new()
 	arena.add_child(bot)
-	bot.setup(cart, game.local(), game, nav)
+	bot.setup(cart, game, Maps.nav())
 	if OS.get_environment("DC_SKILL") != "":
 		bot.skill = float(OS.get_environment("DC_SKILL"))
 	var total := float(OS.get_environment("DC_PLAY"))
@@ -360,7 +258,6 @@ func _play() -> void:
 				await _shot("deliver_%d_%d" % [game.delivered, i]), CONNECT_ONE_SHOT)
 	if OS.get_environment("DC_SIM") != "":
 		# Schwierigkeit messen: ohne Bilder bis zur Explosion durchspielen (schnell mit --headless --fixed-fps 60)
-		game.level = int(OS.get_environment("DC_SIM"))
 		var last := cart.global_position
 		var check := 4.0
 		while game.state == DeliveryGame.State.RUNNING and game.run_time < total:
@@ -368,10 +265,10 @@ func _play() -> void:
 			if game.run_time > check:
 				check += 4.0
 				if cart.global_position.distance_to(last) < 2.5:
-					var tg := game.target_for(game.local())
+					var tg := game.auto_target()
 					print("[SIM] haengt bei %s yaw=%.1f ziel=%s boden=%d" % [cart.global_position.snapped(Vector3.ONE * 0.1), cart.rotation.y, (tg.get("pos", Vector3.ZERO) as Vector3).snapped(Vector3.ONE * 0.1), cart.debug_state()["grounded"]])
 				last = cart.global_position
-		print("[SIM] stufe=%d koennen=%.2f geliefert=%d punkte=%d zeit=%.0fs letzte zuendzeit=%.0fs" % [game.level, bot.skill, game.delivered, game.points, game.run_time, game.fuse_for(game.delivered)])
+		print("[SIM] karte=%s koennen=%.2f geliefert=%d punkte=%d zeit=%.0fs letzte zuendzeit=%.0fs" % [Maps.map_name(), bot.skill, game.delivered, game.points, game.run_time, game.fuse_for(game.delivered)])
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_CAM") != "":
@@ -408,7 +305,7 @@ func _play() -> void:
 			await get_tree().create_timer(0.6).timeout
 			game.carrying.left = 0.05
 		else:
-			game.most_urgent(game.local()).left = 0.05
+			game.most_urgent().left = 0.05
 	var t0 := Time.get_ticks_msec()
 	var times: Array[float] = [0.35, 0.62, 0.75, 1.0, 1.4, 2.0, 2.8, 3.6, 4.4]
 	for i in times.size():
@@ -424,17 +321,8 @@ func _play() -> void:
 
 
 func _run() -> void:
-	if OS.get_environment("DC_COLORTEST") != "":
-		await _colortest()
-		return
-	if OS.get_environment("DC_MPCLIENT") != "":
-		await _mp_client_ui(OS.get_environment("DC_MPCLIENT"))
-		return
 	if OS.get_environment("DC_PAD") != "":
 		await _pad_menu()
-		return
-	if OS.get_environment("DC_MPUI") != "":
-		await _mp_ui()
 		return
 	if OS.get_environment("DC_GAIT") != "":
 		# Laufzyklus einfrieren: acht Phasen bei einem Tempo (DC_GAIT=Tempo in m/s), Seitenansicht
@@ -468,17 +356,17 @@ func _run() -> void:
 	if OS.get_environment("DC_BOARD") != "":
 		# Bestenliste prüfen (speichert nichts): mehrere Namen, Verbesserung, Gleichstand, Groß-/Kleinschreibung
 		await get_tree().create_timer(4.0).timeout
-		Leaderboard._loaded = true
-		Leaderboard._entries = {}
-		print("[LB] Anna 5: ", Leaderboard.submit("Anna", 5, 7))
-		print("[LB] Ben 8: ", Leaderboard.submit("Ben", 8, 10))
-		print("[LB] anna 3 (schlechter): ", Leaderboard.submit("anna", 3, 4))
-		print("[LB] ANNA 9 (besser): ", Leaderboard.submit("ANNA", 9, 12))
-		print("[LB] Cleo 0: ", Leaderboard.submit("Cleo", 0, 0))
-		print("[LB] Ben 8 gleich: ", Leaderboard.submit("Ben", 8, 10))
+		var bk := Settings.map
+		Leaderboard._boards[bk] = {}
+		print("[LB] Anna 5: ", Leaderboard.submit(bk, "Anna", 5, 7))
+		print("[LB] Ben 8: ", Leaderboard.submit(bk, "Ben", 8, 10))
+		print("[LB] anna 3 (schlechter): ", Leaderboard.submit(bk, "anna", 3, 4))
+		print("[LB] ANNA 9 (besser): ", Leaderboard.submit(bk, "ANNA", 9, 12))
+		print("[LB] Cleo 0: ", Leaderboard.submit(bk, "Cleo", 0, 0))
+		print("[LB] Ben 8 gleich: ", Leaderboard.submit(bk, "Ben", 8, 10))
 		for extra in ["Dora", "Emil", "Fiona", "Gustav", "Hanna"]:
-			Leaderboard.submit(extra, 2 + extra.length() % 4, 3 + extra.length())
-		for e in Leaderboard.sorted():
+			Leaderboard.submit(bk, extra, 2 + extra.length() % 4, 3 + extra.length())
+		for e in Leaderboard.sorted(bk):
 			print("[LB] ", e["name"], " ", e["deliveries"], "/", e["points"], " Runden ", e["rounds"])
 		var bm := get_tree().current_scene
 		bm._open_leaderboard()
@@ -490,9 +378,9 @@ func _run() -> void:
 		var bg: DeliveryGame = ba.game
 		while bg.state != DeliveryGame.State.RUNNING:
 			await get_tree().physics_frame
-		bg.local().delivered = 4
-		bg.local().points = 5
-		bg.most_urgent(bg.local()).left = 0.1
+		bg.me.delivered = 4
+		bg.me.points = 5
+		bg.most_urgent().left = 0.1
 		await get_tree().create_timer(4.0).timeout
 		await get_tree().create_timer(4.0).timeout
 		await _shot("board_result")
@@ -508,7 +396,7 @@ func _run() -> void:
 		while cgame.state != DeliveryGame.State.RUNNING:
 			await get_tree().physics_frame
 		for t in 40:
-			var tg := cgame.target_for(cgame.local())
+			var tg := cgame.auto_target()
 			if tg.is_empty() or str(tg["kind"]) != "bomb":
 				break
 			ccart.teleport(Vector3(tg["pos"].x, 0.0, tg["pos"].z), 0.0)
@@ -637,7 +525,7 @@ func _run() -> void:
 	var stuck := 0
 	var shots := {600: "04_drive_a", 1500: "05_drive_b"}
 	while t < 2400 and game.state == DeliveryGame.State.RUNNING:
-		var target := game.target_for(game.local())
+		var target := game.auto_target()
 		if not target.is_empty():
 			_steer_to(cart, target["pos"])
 		if cart.linear_velocity.length() < 0.6 and t > 240:
@@ -664,7 +552,7 @@ func _run() -> void:
 	for i in 7:
 		if game.state != DeliveryGame.State.RUNNING:
 			break
-		var tgt := game.target_for(game.local())
+		var tgt := game.auto_target()
 		if tgt.is_empty():
 			break
 		cart.teleport(Vector3(tgt["pos"].x, 0.0, tgt["pos"].z), 0.0)
@@ -679,7 +567,7 @@ func _run() -> void:
 						break
 				await _phys(40)
 				print("[WH] falsche Station getestet, traegt noch=", game.carrying != null)
-			var tgt2 := game.target_for(game.local())
+			var tgt2 := game.auto_target()
 			cart.teleport(Vector3(tgt2["pos"].x, 0.0, tgt2["pos"].z), 0.0)
 			await _phys(60)
 			if i == 3:
@@ -688,7 +576,7 @@ func _run() -> void:
 
 	# --- Ende ---
 	if game.state == DeliveryGame.State.RUNNING:
-		game.most_urgent(game.local()).left = 0.3
+		game.most_urgent().left = 0.3
 	await get_tree().create_timer(1.5).timeout
 	await _shot("07_boom")
 	while game.state != DeliveryGame.State.ENDED:

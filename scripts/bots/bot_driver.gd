@@ -1,12 +1,10 @@
 class_name BotDriver
 extends Node
-## Computergegner: fährt den Wagen wie ein Spieler (gleiche Physik, gleiche Steuer-Eingabe, nur automatisch gesetzt).
+## Autopilot für die automatischen Tests: fährt den Wagen wie ein Spieler (gleiche Physik, gleiche Steuer-Eingabe).
 ## Ziele: ohne Ladung die Bombe, die als nächste platzt, mit Bombe die passende Station.
 ## Wegfindung über das A*-Raster, Wunschtempo-Regelung, Steckenbleiben-Erkennung mit Zurücksetzen.
-## Fähigkeit pro Bot zufällig (0,62 - 0,82), damit nicht alle gleich gut sind.
 
 var cart: Cart
-var player: PlayerState
 var game: DeliveryGame
 var nav: NavGrid
 var skill: float = 0.72
@@ -21,9 +19,8 @@ var _rev_dir: float = 1.0
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(c: Cart, p: PlayerState, g: DeliveryGame, n: NavGrid) -> void:
+func setup(c: Cart, g: DeliveryGame, n: NavGrid) -> void:
 	cart = c
-	player = p
 	game = g
 	nav = n
 	_rng.randomize()
@@ -37,7 +34,7 @@ func _physics_process(dt: float) -> void:
 			cart.throttle = 0.0
 			cart.steer = 0.0
 		return
-	var target := game.target_for(player)
+	var target := game.auto_target()
 	if target.is_empty():
 		cart.throttle = 0.0
 		cart.steer = 0.0

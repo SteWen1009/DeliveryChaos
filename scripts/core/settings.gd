@@ -19,7 +19,7 @@ const GFX: Array = [
 	["gi", "Globale Beleuchtung (SDFGI)", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
 		"Licht prallt von Wänden und Boden ab und färbt die Umgebung. Der größte Look-Sprung, aber teuer."],
 	["fog", "Volumennebel", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
-		"Dunst über dem Hof: Sonnenstrahlen durch Dach und Regale werden sichtbar."],
+		"Dunst in der Luft: Sonnenstrahlen durch Dach und Regale werden sichtbar."],
 	["ao", "Umgebungsverdeckung (SSAO)", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
 		"Dunkle Kontaktschatten in Ecken, unter Regalen und unter dem Wagen."],
 	["ssr", "Spiegelungen", ["Aus", "Niedrig", "Mittel", "Hoch"],
@@ -45,7 +45,7 @@ const GFX_GROUPS: Array = [
 		"hint": "Sonnenlicht prallt von Wänden und Boden ab. Der größte Look-Sprung, aber teuer: auf schwachen Laptops Aus oder Niedrig.",
 		"sets": [{"gi": 0}, {"gi": 1}, {"gi": 2}, {"gi": 3}, {"gi": 4}]},
 	{"title": "Volumennebel", "levels": ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
-		"hint": "Dunst über dem Hof: Sonnenstrahlen durch Dach und Regale werden sichtbar. Kostet wenig Leistung.",
+		"hint": "Dunst in der Luft: Sonnenstrahlen durch Dach und Regale werden sichtbar. Kostet wenig Leistung.",
 		"sets": [{"fog": 0}, {"fog": 1}, {"fog": 2}, {"fog": 3}, {"fog": 4}]},
 	{"title": "Reflexionen & Bloom", "levels": ["Aus", "Nur Bloom", "Spiegelung Niedrig", "Spiegelung Mittel", "Spiegelung Hoch"],
 		"hint": "Bloom lässt Lampen und Leuchtstreifen strahlen. Spiegelung: Pfützen und Metall spiegeln die Umgebung.",
@@ -75,7 +75,7 @@ var gfx: Dictionary = PRESETS[1].duplicate()
 var active: Dictionary = PRESETS[1].duplicate()
 ## Controller-Vibration an/aus und Stärke (0..1)
 var rumble: bool = true
-## Minikarte: false = Norden oben (ganze Halle), true = der Pfeil bleibt in der Mitte und zeigt nach oben, die Karte dreht sich
+## Minikarte: false = Norden oben (ganze Karte), true = der Pfeil bleibt in der Mitte und zeigt nach oben, die Karte dreht sich
 var map_rotate: bool = false
 var rumble_strength: float = 1.0
 var fullscreen: bool = false
@@ -84,8 +84,7 @@ var show_fps: bool = false
 var vol_music: float = 0.7
 var vol_sfx: float = 0.8
 var vol_cart: float = 0.8
-var level: int = 1  ## Schwierigkeit im Mehrspieler (0 Leicht .. 3 Wahnsinn)
-var bots: int = 2
+var map: int = 0  ## zuletzt gewählte Karte (Maps.LIST)
 var best_deliveries: int = 0
 var best_points: int = 0
 
@@ -101,6 +100,8 @@ func _ready() -> void:
 		name_set = false  # nur Test: so tun, als wäre es der erste Start
 	elif OS.get_environment("DC_SKIPNAME") != "":
 		name_set = true  # nur Test: Namensabfrage überspringen
+	if OS.get_environment("DC_MAP") != "":
+		map = clampi(int(OS.get_environment("DC_MAP")), 0, Maps.LIST.size() - 1)  # nur Test
 	apply_window()
 
 
@@ -125,15 +126,14 @@ func load_settings() -> void:
 	vol_music = clampf(float(cf.get_value("audio", "music", vol_music)), 0.0, 1.0)
 	vol_sfx = clampf(float(cf.get_value("audio", "sfx", vol_sfx)), 0.0, 1.0)
 	vol_cart = clampf(float(cf.get_value("audio", "cart", vol_cart)), 0.0, 1.0)
-	level = clampi(int(cf.get_value("game", "level", level)), 0, 3)
-	bots = clampi(int(cf.get_value("game", "bots", bots)), 0, 4)
+	map = clampi(int(cf.get_value("game", "map", map)), 0, Maps.LIST.size() - 1)
 	best_deliveries = int(cf.get_value("record", "deliveries", 0))
 	best_points = int(cf.get_value("record", "points", 0))
 
 
 func save_settings() -> void:
 	# Automatische Tests dürfen die Einstellungen des Spielers nie überschreiben
-	if App.test_mode or App.test_mp != "" or OS.get_environment("DC_NO_SAVE") != "":
+	if App.test_mode or OS.get_environment("DC_NO_SAVE") != "":
 		changed.emit()
 		return
 	var cf := ConfigFile.new()
@@ -152,8 +152,7 @@ func save_settings() -> void:
 	cf.set_value("audio", "music", vol_music)
 	cf.set_value("audio", "sfx", vol_sfx)
 	cf.set_value("audio", "cart", vol_cart)
-	cf.set_value("game", "level", level)
-	cf.set_value("game", "bots", bots)
+	cf.set_value("game", "map", map)
 	cf.set_value("record", "deliveries", best_deliveries)
 	cf.set_value("record", "points", best_points)
 	cf.save(FILE)

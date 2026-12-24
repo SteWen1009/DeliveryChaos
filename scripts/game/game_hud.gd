@@ -33,13 +33,9 @@ var _countdown_label: Label
 var _hint: Label
 var _pause: Control
 var _result: Control
-var _end_banner: Label
 var _hint_t: float = 16.0
 var _show_fps: bool = false
 var _last_delivered: int = -1
-var _scoreboard: VBoxContainer
-var _team_label: Label
-var _sb_t: float = 0.0
 var _using_pad: bool = false
 var _freeze: float = 0.0
 
@@ -62,11 +58,6 @@ func setup(g: DeliveryGame, c: Cart, r: CameraRig, info: Dictionary) -> void:
 	_build_bottom(info)
 	_build_center()
 	game.changed.connect(_refresh)
-	if game.online and not game.is_host:
-		Net.returned_to_lobby.connect(func() -> void: App.goto_menu())
-		Net.left.connect(func(reason: String) -> void:
-			App.menu_notice = reason
-			App.goto_menu())
 	game.message.connect(_add_message)
 	game.countdown.connect(_on_countdown)
 	game.round_over.connect(_on_round_over)
@@ -129,9 +120,6 @@ func _build_top_left() -> void:
 	_streak_chip.add_child(_streak_label)
 	_streak_chip.visible = false
 	h.add_child(_streak_chip)
-	_team_label = UiKit.label("", 22, Color(0.75, 1.0, 0.8))
-	_team_label.visible = game.mode == Net.Mode.COOP
-	v.add_child(_team_label)
 
 
 ## Oben in der Mitte: eine Karte pro Bombe. Die Reihenfolge der Karten bleibt fest, man muss die Zeiten also wirklich lesen.
@@ -146,10 +134,8 @@ func _build_top_center() -> void:
 	_cards.alignment = BoxContainer.ALIGNMENT_CENTER
 	_cards.add_theme_constant_override("separation", 12)
 	col.add_child(_cards)
-	var n := DeliveryGame.BOMBS + (game.players.size() - 1 if game.is_coop() else 0)
-	var small := n > 4
-	for i in n:
-		_chips.append(_make_card(small))
+	for i in DeliveryGame.BOMBS:
+		_chips.append(_make_card())
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
@@ -168,9 +154,9 @@ func _build_top_center() -> void:
 	row.add_child(compass)
 
 
-func _make_card(small: bool) -> Dictionary:
+func _make_card() -> Dictionary:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(152.0 if small else 212.0, 0.0)
+	panel.custom_minimum_size = Vector2(212.0, 0.0)
 	_cards.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
@@ -179,16 +165,16 @@ func _make_card(small: bool) -> Dictionary:
 	h.add_theme_constant_override("separation", 10)
 	v.add_child(h)
 	var badge := PanelContainer.new()
-	badge.custom_minimum_size = Vector2(44.0, 44.0) if small else Vector2(56.0, 56.0)
+	badge.custom_minimum_size = Vector2(56.0, 56.0)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var num := UiKit.label("1", 32 if small else 42, Color.WHITE, true, HORIZONTAL_ALIGNMENT_CENTER)
+	var num := UiKit.label("1", 42, Color.WHITE, true, HORIZONTAL_ALIGNMENT_CENTER)
 	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	badge.add_child(num)
 	h.add_child(badge)
-	var time := UiKit.label("00.0", 34 if small else 50, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	var time := UiKit.label("00.0", 50, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	time.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(time)
-	var nm := UiKit.label("", 14 if small else 16, UiKit.MUTED, true)
+	var nm := UiKit.label("", 16, UiKit.MUTED, true)
 	nm.clip_text = true
 	v.add_child(nm)
 	var bar := Control.new()
@@ -225,15 +211,6 @@ func _build_top_right() -> void:
 	_fps_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_fps_label.position = Vector2(-44.0, -170.0)
 	_root.add_child(_fps_label)
-	if game.mode != DeliveryGame.MODE_SOLO:
-		var sbp := UiKit.panel(Color(0.02, 0.035, 0.055, 0.72))
-		sbp.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		sbp.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		sbp.position = Vector2(-36.0, 172.0)
-		_root.add_child(sbp)
-		_scoreboard = VBoxContainer.new()
-		_scoreboard.add_theme_constant_override("separation", 2)
-		sbp.add_child(_scoreboard)
 
 
 func _build_bottom(info: Dictionary) -> void:
@@ -299,15 +276,6 @@ func _build_center() -> void:
 	_countdown_label.visible = false
 	center.add_child(_countdown_label)
 
-	_end_banner = UiKit.label("BUMM!", 170, Color(1.0, 0.72, 0.2), true, HORIZONTAL_ALIGNMENT_CENTER)
-	_end_banner.custom_minimum_size = Vector2(1300.0, 160.0)
-	_end_banner.pivot_offset = Vector2(650.0, 80.0)
-	_end_banner.visible = false
-	# unten im Bild, damit man die Explosion sieht
-	_end_banner.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_end_banner.position = Vector2(-650.0, -270.0)
-	_root.add_child(_end_banner)
-
 
 # --- Laufende Aktualisierung ----------------------------------------------------
 
@@ -315,15 +283,11 @@ func _process(delta: float) -> void:
 	if game == null:
 		return
 	_time_label.text = Leaderboard.clock(game.run_time)
-	_level_label.text = "ZÜNDZEIT  ~%d s" % roundi(game.fuse_for(game.progress(game.local())) * 0.9)
+	_level_label.text = "ZÜNDZEIT  ~%d s" % roundi(game.fuse_for(game.delivered) * 0.9)
 	_speed_label.text = "%d" % roundi(absf(cart.forward_speed) * 3.6)
 	_update_cards()
 	_update_danger(delta)
 
-	_sb_t += delta
-	if _sb_t >= 0.25:
-		_sb_t = 0.0
-		_update_scoreboard()
 	if Input.is_action_just_pressed("toggle_fps"):
 		_show_fps = not _show_fps
 	_fps_label.text = ("%d FPS  ·  %.1f ms" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0)]) if _show_fps else ""
@@ -351,9 +315,7 @@ func _refresh() -> void:
 		_delivered_label.pivot_offset = Vector2(40.0, 40.0)
 		tw.tween_property(_delivered_label, "scale", Vector2(1.25, 1.25), 0.08)
 		tw.tween_property(_delivered_label, "scale", Vector2.ONE, 0.25)
-	if game.local().out:
-		_carry_text.text = "Du bist raus – schau zu, wer übrig bleibt"
-	elif game.carrying != null and is_instance_valid(game.carrying):
+	if game.carrying != null and is_instance_valid(game.carrying):
 		_carry_text.text = "Bring %s zu Station %d!" % [Bomb.NAMES_AKK[game.carrying.kind], game.carrying.number]
 	else:
 		_carry_text.text = "Hol die Bombe, die als nächste hochgeht!"
@@ -368,7 +330,7 @@ static func heat_color(left: float) -> Color:
 
 
 func _update_cards() -> void:
-	var mine: Array = game.bombs_of(game.local())
+	var mine: Array = game.live_bombs()
 	mine.sort_custom(func(a: Bomb, b: Bomb) -> bool: return a.id < b.id)
 	# Eine neue Bombe übernimmt den Platz der gerade abgelieferten, damit die anderen Karten nicht springen
 	var ids: Array = mine.map(func(b: Bomb) -> int: return b.id)
@@ -406,12 +368,12 @@ func _update_cards() -> void:
 
 ## Roter Rand, wenn eine Bombe gleich hochgeht; blauer Reif, solange das Kühlspray wirkt.
 func _update_danger(delta: float) -> void:
-	var u := game.most_urgent(game.local()) if game.state == DeliveryGame.State.RUNNING else null
+	var u := game.most_urgent() if game.state == DeliveryGame.State.RUNNING else null
 	var danger := 0.0
 	if u != null and not u.frozen:
 		danger = clampf(1.0 - u.left / 11.0, 0.0, 1.0)
 	var beat := 0.55 + 0.45 * pow(maxf(sin(Time.get_ticks_msec() * 0.001 * (6.0 + 6.0 * danger)), 0.0), 2.0)
-	_freeze = move_toward(_freeze, 1.0 if game.local().freeze_t > 0.0 else 0.0, delta * 2.5)
+	_freeze = move_toward(_freeze, 1.0 if game.me.freeze_t > 0.0 else 0.0, delta * 2.5)
 	_edge_mat.set_shader_parameter("danger", danger * beat)
 	_edge_mat.set_shader_parameter("frost", _freeze)
 	_edge.visible = danger > 0.001 or _freeze > 0.001
@@ -423,31 +385,20 @@ func _flash_screen(c: Color, a: float, sec: float) -> void:
 	tw.tween_property(_flash, "color:a", 0.0, sec).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 
 
-func _on_exploding(_b: Bomb, ends_run: bool) -> void:
-	if ends_run and (game.mode != Net.Mode.VERSUS or game.local().out):
-		_markers.visible = false
-		for m in _messages:  # alte Meldungen räumen das Bild für den Knall
-			m["ttl"] = minf(m["ttl"], 0.25)
-		var tw := create_tween()
-		for c in _root.get_children():
-			if c is Control and c != _flash and c != _end_banner and c != _center_box and c != _edge and c != _msg_box:
-				tw.parallel().tween_property(c, "modulate:a", 0.0 if game.mode != Net.Mode.VERSUS else 1.0, 0.25)
+## Zünder abgelaufen: alle Anzeigen räumen das Bild für den Knall.
+func _on_exploding(_b: Bomb) -> void:
+	_markers.visible = false
+	for m in _messages:
+		m["ttl"] = minf(m["ttl"], 0.25)
+	var tw := create_tween()
+	for c in _root.get_children():
+		if c is Control and c != _flash and c != _center_box and c != _edge and c != _msg_box:
+			tw.parallel().tween_property(c, "modulate:a", 0.0, 0.25)
 
 
-func _on_exploded(pos: Vector3, ends_run: bool) -> void:
-	var cam := rig.camera.global_position
-	var d := cam.distance_to(pos)
+func _on_exploded(pos: Vector3) -> void:
+	var d := rig.camera.global_position.distance_to(pos)
 	_flash_screen(Color(1.0, 0.93, 0.8), clampf(0.9 - d / 45.0, 0.0, 0.6), 0.22)
-	if ends_run and (game.mode != Net.Mode.VERSUS or game.local().out):
-		_end_banner.visible = true
-		_end_banner.modulate.a = 0.0
-		_end_banner.scale = Vector2(2.2, 2.2)
-		var tw := create_tween()
-		tw.tween_interval(0.12)
-		tw.tween_property(_end_banner, "modulate:a", 1.0, 0.06)
-		tw.parallel().tween_property(_end_banner, "scale", Vector2.ONE, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-		tw.tween_interval(0.9)
-		tw.tween_property(_end_banner, "modulate:a", 0.0, 0.5)
 
 
 func _add_message(text: String, color: Color) -> void:
@@ -497,7 +448,6 @@ func _on_countdown(n: int) -> void:
 
 
 func _on_round_over(result: Dictionary) -> void:
-	_end_banner.visible = false
 	_markers.visible = false
 	_show_result(result)
 
@@ -511,9 +461,6 @@ func _killer_text(result: Dictionary) -> String:
 
 
 func _show_result(result: Dictionary) -> void:
-	if game.mode != DeliveryGame.MODE_SOLO:
-		_show_result_mp(result)
-		return
 	_result = _overlay()
 	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(UiKit.accent(), 0.5))
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -536,7 +483,7 @@ func _show_result(result: Dictionary) -> void:
 	var hcol := Color(1.0, 0.8, 0.15)
 	if not board.is_empty() and int(board["rank"]) > 0:
 		if bool(board["first"]):
-			headline = "%s steht neu in der Bestenliste: Platz %d" % [driver, int(board["rank"])]
+			headline = "%s steht neu in der Bestenliste %s: Platz %d" % [driver, Maps.map_name(), int(board["rank"])]
 		elif bool(board["improved"]):
 			headline = "%s hat sich verbessert (vorher %d)! Platz %d" % [driver, int(board["previous"]), int(board["rank"])]
 		else:
@@ -546,7 +493,7 @@ func _show_result(result: Dictionary) -> void:
 		headline = "Keine Bombe entschärft – kein Eintrag in der Bestenliste"
 		hcol = UiKit.MUTED
 	v.add_child(UiKit.label(headline, 24, hcol, true, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(Leaderboard.build_table(5, driver, 20))
+	v.add_child(Leaderboard.build_table(Maps.current, 5, driver, 20))
 	var sep2 := Control.new()
 	sep2.custom_minimum_size = Vector2(0.0, 6.0)
 	v.add_child(sep2)
@@ -554,7 +501,7 @@ func _show_result(result: Dictionary) -> void:
 	again.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
 	v.add_child(again)
 	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 22, Vector2(0.0, 46.0))
-	menu.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
+	menu.pressed.connect(func(): Audio.ui_click(); App.goto_menu())
 	v.add_child(menu)
 	again.grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -582,9 +529,7 @@ func toggle_pause() -> void:
 		get_tree().paused = false
 		cart.input_locked = game.state != DeliveryGame.State.RUNNING
 		return
-	get_tree().paused = not game.online
-	if game.online:
-		cart.input_locked = true
+	get_tree().paused = true
 	_pause = _overlay()
 	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(UiKit.accent(), 0.5))
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -600,10 +545,9 @@ func toggle_pause() -> void:
 	v.add_child(resume)
 	var restart := UiKit.button("NEUSTART", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	restart.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
-	if not game.online:
-		v.add_child(restart)
+	v.add_child(restart)
 	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 26, Vector2(360.0, 60.0))
-	menu.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
+	menu.pressed.connect(func(): Audio.ui_click(); App.goto_menu())
 	v.add_child(menu)
 	resume.grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -712,7 +656,7 @@ class Markers extends Control:
 				var dd := Vector2.from_angle(PI / 3.0 * i + PI / 6.0) * 9.0
 				draw_line(kp - dd, kp + dd, kc, 2.0, true)
 			_text(kp + Vector2(0, 32), "%d m" % roundi(me.distance_to(game.cooler.position)), 14, kc)
-		var list: Array = game.bombs_of(game.local())
+		var list: Array = game.live_bombs()
 		list.sort_custom(func(a: Bomb, b: Bomb) -> bool: return a.left > b.left)
 		var used := PackedVector2Array()
 		for b: Bomb in list:
@@ -764,7 +708,7 @@ class Markers extends Control:
 
 class MiniMap extends Control:
 	## Zwei Ansichten (Einstellung Settings.map_rotate, Umschalten mit N bzw. Back/Ansicht-Taste am Controller):
-	##  - Norden oben: der ganze Hof, der Pfeil wandert über die Karte
+	##  - Norden oben: die ganze Karte, der Pfeil wandert über die Karte
 	##  - Drehend: der Pfeil bleibt in der Mitte und zeigt nach oben, die Karte dreht und verschiebt sich (wie im Landwirtschafts-Simulator)
 	const ROT_SCALE := 3.2  ## Pixel pro Meter in der drehenden Ansicht
 
@@ -775,19 +719,20 @@ class MiniMap extends Control:
 	var _f := Vector2(0.0, -1.0)  ## Fahrtrichtung in Weltkoordinaten (x, z)
 	var _r := Vector2(1.0, 0.0)  ## "rechts" davon
 
-	var _yard: MeshInstance2D
+	var _map: MeshInstance2D
 
 	func _ready() -> void:
 		clip_contents = true
-		_build_yard()
+		_build_map()
 
 	func _process(_d: float) -> void:
 		queue_redraw()
 
 	func _w2m(x: float, z: float) -> Vector2:
 		if not rotating:
-			return Vector2((x + Yard.HALF_X) / (Yard.HALF_X * 2.0) * size.x,
-				(z + Yard.HALF_Z) / (Yard.HALF_Z * 2.0) * size.y)
+			# ganze Karte, seitenrichtig eingepasst
+			var hs := Maps.half()
+			return size * 0.5 + Vector2(x, z) * minf(size.x / (hs.x * 2.0), size.y / (hs.y * 2.0))
 		var cp := cart.global_position
 		var d := Vector2(x - cp.x, z - cp.z)
 		return size * 0.5 + Vector2(d.dot(_r), -d.dot(_f)) * ROT_SCALE
@@ -804,9 +749,9 @@ class MiniMap extends Control:
 		q.append(q[0])
 		draw_polyline(q, color, width)
 
-	## Der Hof selbst ändert sich nie: einmal in Metern als ein einziges Mesh gebaut und danach nur noch
+	## Die Karte selbst ändert sich nie: einmal in Metern als ein einziges Mesh gebaut und danach nur noch
 	## verschoben, gedreht und skaliert (jedes Bild neu zu zeichnen kostete mehr als die ganze 3D-Szene).
-	func _build_yard() -> void:
+	func _build_map() -> void:
 		var v := PackedVector2Array()
 		var cols := PackedColorArray()
 		var add := func(poly: PackedVector2Array, col: Color) -> void:
@@ -820,15 +765,13 @@ class MiniMap extends Control:
 			for k in 28:
 				q.append(c + Vector2.from_angle(TAU * k / 28.0) * r)
 			add.call(q, col)
-		var o := PackedVector2Array(Yard.OUTLINE)
+		var o := Warehouse.OUTLINE if Maps.current == Maps.HALL else Yard.OUTLINE
 		add.call(o, Color(0.075, 0.09, 0.11, 0.95))
-		rect.call(-61.5, -43.6, -23.5, -13.6, Color(0.13, 0.15, 0.17))
-		rect.call(-Yard.RAMP_X, Yard.RAMP_Z0, Yard.RAMP_X, Yard.RAMP_Z1, Color(0.16, 0.17, 0.18))
-		rect.call(Yard.DECK.position.x, Yard.DECK.position.y, Yard.DECK.end.x, Yard.DECK.end.y, Color(0.21, 0.22, 0.23))
-		disc.call(Vector2(Yard.ISLAND.x, Yard.ISLAND.y), Yard.ISLAND_R, Color(0.36, 0.33, 0.28))
-		for t: Array in Yard.TANKS:
-			disc.call(Vector2(t[0], t[1]), float(t[2]), Color(0.46, 0.45, 0.42))
-		for s: Dictionary in Yard.solids:
+		if Maps.current == Maps.HALL:
+			Warehouse.draw_map(rect, disc)
+		else:
+			Yard.draw_map(rect, disc)
+		for s: Dictionary in Maps.solids:
 			var kind: String = s["kind"]
 			if kind == "" or kind == "tank" and (s["h"] as Vector2).x > 3.4 or kind == "wall" or kind == "edge":
 				continue
@@ -859,10 +802,10 @@ class MiniMap extends Control:
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bg.show_behind_parent = true
 		add_child(bg)
-		_yard = MeshInstance2D.new()
-		_yard.mesh = mesh
-		_yard.show_behind_parent = true
-		add_child(_yard)
+		_map = MeshInstance2D.new()
+		_map.mesh = mesh
+		_map.show_behind_parent = true
+		add_child(_map)
 
 	func _draw() -> void:
 		rotating = Settings.map_rotate and cart != null
@@ -871,7 +814,7 @@ class MiniMap extends Control:
 			_f = Vector2(fwd.x, fwd.z).normalized() if Vector2(fwd.x, fwd.z).length() > 0.01 else _f
 			_r = Vector2(-_f.y, _f.x)
 		var o := _w2m(0.0, 0.0)
-		_yard.transform = Transform2D(_w2m(1.0, 0.0) - o, _w2m(0.0, 1.0) - o, o)
+		_map.transform = Transform2D(_w2m(1.0, 0.0) - o, _w2m(0.0, 1.0) - o, o)
 		if game == null:
 			return
 		var want := -1
@@ -890,7 +833,7 @@ class MiniMap extends Control:
 			var km := _w2m(game.cooler.position.x, game.cooler.position.z)
 			draw_circle(km, 5.0, Color(0.4, 0.8, 1.0))
 			draw_arc(km, 5.0, 0.0, TAU, 14, Color.WHITE, 1.2)
-		for b: Bomb in game.bombs_of(game.local()):
+		for b: Bomb in game.live_bombs():
 			if b.carried:
 				continue
 			var m := _w2m(b.global_position.x, b.global_position.z)
@@ -898,13 +841,6 @@ class MiniMap extends Control:
 			draw_circle(m, 7.5 + (2.5 * pulse if hot else 0.0), Color(1.0, 0.15, 0.1) if hot else Color(0.05, 0.05, 0.07))
 			draw_circle(m, 6.0, Station.station_color(b.number))
 			draw_string(UiKit.font(true), m + Vector2(-6.0, 5.0), str(b.number), HORIZONTAL_ALIGNMENT_CENTER, 12.0, 13, Color(0.03, 0.03, 0.05))
-		for pid3 in game.players:
-			var other: PlayerState = game.players[pid3]
-			if other.is_local or other.away or not is_instance_valid(other.cart):
-				continue
-			var om := _w2m(other.cart.global_position.x, other.cart.global_position.z)
-			draw_circle(om, 5.0, other.color())
-			draw_arc(om, 5.0, 0.0, TAU, 14, Color(0, 0, 0, 0.8), 1.5)
 		# der eigene Pfeil: in der drehenden Ansicht fest in der Mitte und nach oben
 		var cp := _w2m(cart.global_position.x, cart.global_position.z)
 		var f := Vector2(0.0, -1.0)
@@ -922,34 +858,6 @@ class MiniMap extends Control:
 			draw_circle(np, 9.0, Color(0.02, 0.03, 0.05, 0.9))
 			draw_arc(np, 9.0, 0.0, TAU, 16, Color(1, 1, 1, 0.8), 1.2)
 			draw_string(UiKit.font(true), np + Vector2(-8.0, 6.0), "N", HORIZONTAL_ALIGNMENT_CENTER, 16.0, 15, Color(1.0, 0.82, 0.3))
-
-
-func _update_scoreboard() -> void:
-	if game.mode == Net.Mode.COOP:
-		_team_label.text = "TEAM  %d Bomben  ·  %d Punkte" % [game.team_delivered(), game.team_points()]
-	if _scoreboard == null:
-		return
-	for c in _scoreboard.get_children():
-		c.queue_free()
-	var coop := game.mode == Net.Mode.COOP
-	var list: Array = game.ranking()
-	if coop:
-		list.sort_custom(func(a: PlayerState, b: PlayerState) -> bool: return a.delivered > b.delivered)
-	for p in list:
-		var ps := p as PlayerState
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		var bar := ColorRect.new()
-		bar.color = ps.color()
-		bar.custom_minimum_size = Vector2(6.0, 22.0)
-		row.add_child(bar)
-		var nm := UiKit.label(ps.player_name + (" (weg)" if ps.away else (" (raus)" if ps.out else "")), 20, UiKit.PAPER if not ps.is_local else Color(1.0, 0.9, 0.4), true)
-		nm.custom_minimum_size = Vector2(190.0, 0.0)
-		row.add_child(nm)
-		var val := UiKit.label(str(ps.delivered) if coop else str(ps.points), 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
-		val.custom_minimum_size = Vector2(46.0, 0.0)
-		row.add_child(val)
-		_scoreboard.add_child(row)
 
 
 ## Controller oder Tastatur zuletzt benutzt? Steuert den Hinweistext unten.
@@ -976,77 +884,6 @@ func _update_hint() -> void:
 	_hint.text = "RT Gas  ·  LT Bremse/Rückwärts  ·  Stick lenken  ·  A springen  ·  B Bombe abstellen  ·  Y Kamera  ·  X aufstellen  ·  Menü-Taste Pause" if _using_pad \
 		else "WASD fahren   ·   Leertaste springen   ·   E Bombe abstellen   ·   C Kamera   ·   R aufstellen   ·   Esc Pause"
 	_hint_t = 8.0
-
-
-func _leave_to_menu() -> void:
-	if game.online:
-		Net.leave()
-	App.goto_menu()
-
-
-func _show_result_mp(result: Dictionary) -> void:
-	_result = _overlay()
-	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(UiKit.accent(), 0.5))
-	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BOTH
-	p.custom_minimum_size = Vector2(720.0, 0.0)
-	_result.add_child(p)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	p.add_child(v)
-	v.add_child(UiKit.label(_killer_text(result), 22, Color(1.0, 0.55, 0.4), true, HORIZONTAL_ALIGNMENT_CENTER))
-	var rank: Array = result["ranking"]
-	if int(result["mode"]) == Net.Mode.COOP:
-		v.add_child(UiKit.label("%d" % int(result["team_delivered"]), 140, Color(0.6, 1.0, 0.7), true, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(UiKit.label("BOMBEN ALS TEAM  ·  %d PUNKTE" % int(result["team_points"]), 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
-	else:
-		var head := "Unentschieden!"
-		var hc := Color(1.0, 0.8, 0.15)
-		if not bool(result["draw"]) and int(result["winner"]) >= 0:
-			var w: Dictionary = rank[0]
-			head = "%s überlebt!" % str(w["name"])
-			hc = PlayerColors.color(int(w["color"])).lightened(0.3)
-		v.add_child(UiKit.label(head, 64, hc, true, HORIZONTAL_ALIGNMENT_CENTER))
-	var sep := Control.new()
-	sep.custom_minimum_size = Vector2(0.0, 10.0)
-	v.add_child(sep)
-	var place := 1
-	for e in rank:
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 14)
-		var medal := UiKit.label("%d." % place, 26, Color(1.0, 0.82, 0.2) if place == 1 else UiKit.MUTED, true)
-		medal.custom_minimum_size = Vector2(40.0, 0.0)
-		row.add_child(medal)
-		var bar := ColorRect.new()
-		bar.color = PlayerColors.color(int(e["color"]))
-		bar.custom_minimum_size = Vector2(8.0, 30.0)
-		row.add_child(bar)
-		var nm := UiKit.label(str(e["name"]) + ("  (Computer)" if bool(e["bot"]) else ""), 26, UiKit.PAPER, true)
-		nm.custom_minimum_size = Vector2(300.0, 0.0)
-		row.add_child(nm)
-		row.add_child(UiKit.label("%d Bomben   %s" % [int(e["delivered"]), Leaderboard.clock(float(e.get("time", 0.0)))], 22, UiKit.PAPER, false, HORIZONTAL_ALIGNMENT_RIGHT))
-		v.add_child(row)
-		place += 1
-	var sep2 := Control.new()
-	sep2.custom_minimum_size = Vector2(0.0, 14.0)
-	v.add_child(sep2)
-	var first: Button
-	if not game.online or Net.role == Net.Role.HOST:
-		first = UiKit.button("ZUR LOBBY", UiKit.AUTO, 28, Vector2(0.0, 64.0))
-		first.pressed.connect(func():
-			Audio.ui_click()
-			Net.return_to_lobby_as_host()
-			App.goto_menu())
-		v.add_child(first)
-	else:
-		v.add_child(UiKit.label("Warte auf den Host …", 22, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_CENTER))
-	var leave := UiKit.button("VERLASSEN", UiKit.AUTO, 24, Vector2(0.0, 54.0))
-	leave.pressed.connect(func(): Audio.ui_click(); _leave_to_menu())
-	v.add_child(leave)
-	(first if first != null else leave).grab_focus()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _unhandled_input(event: InputEvent) -> void:

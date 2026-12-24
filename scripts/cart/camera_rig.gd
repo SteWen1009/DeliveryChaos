@@ -19,7 +19,6 @@ var camera: Camera3D
 var mode: int = Mode.THIRD
 var look_yaw: float = 0.0
 var look_pitch: float = 0.0
-var own_cart: bool = true
 
 var _cam_yaw: float = 0.0
 var _base_y: float = 0.0
@@ -35,7 +34,6 @@ var _cine_at := Vector3.ZERO
 var _cine_yaw: float = 0.0
 var _cine_r: float = 12.0
 var _cine_lift: float = 0.2
-var _watch: Node3D  ## Zuschauer: diesem Wagen folgen
 
 
 func _init() -> void:
@@ -79,8 +77,7 @@ func _apply_mode_visibility() -> void:
 	if target == null:
 		return
 	target.rider.set_head_visible(mode == Mode.THIRD)
-	# Eigene Fahne bleibt für die eigene Kamera unsichtbar, fremde Wagen erkennt man an ihr
-	target.model.set_flag_visible(not own_cart)
+	target.model.set_flag_visible(false)  # die Fahne ist nur im Menü zu sehen
 	_fov = FOV_FIRST if mode == Mode.FIRST else FOV_THIRD
 
 
@@ -162,11 +159,6 @@ func cinematic_boom() -> void:
 	_shake = 1.5
 
 
-## Ausgeschieden: hinter einem anderen Wagen herfliegen (null = beenden).
-func watch(n: Node3D) -> void:
-	_watch = n
-
-
 func shake(s: float) -> void:
 	_shake = maxf(_shake, s)
 
@@ -185,28 +177,11 @@ func _update_cinematic(dt: float) -> void:
 	camera.transform = Transform3D.IDENTITY
 
 
-func _update_watch(dt: float) -> void:
-	_cam_yaw += dt * 0.12
-	_shake = maxf(_shake - dt * 2.0, 0.0)
-	var at := _watch.global_position + Vector3(0, 0.6, 0)
-	_base_y = lerpf(_base_y, at.y, 1.0 - exp(-dt * 6.0))
-	var pos := Vector3(at.x + sin(_cam_yaw) * 7.5, _base_y + 4.2, at.z + cos(_cam_yaw) * 7.5)
-	global_transform = Transform3D(Basis.looking_at((at - pos).normalized(), Vector3.UP), pos)
-	camera.transform = Transform3D.IDENTITY
-	camera.fov = 58.0
-
-
 func _process(dt: float) -> void:
 	if target == null:
 		return
 	if _cine_t >= 0.0:
 		_update_cinematic(dt)
-		if _watch != null and _cine_t > 4.5:
-			_cine_t = -1.0
-		return
-	if _watch != null:
-		if is_instance_valid(_watch):
-			_update_watch(dt)
 		return
 	_update(dt, false)
 

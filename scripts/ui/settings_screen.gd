@@ -209,9 +209,9 @@ func _build_audio() -> VBoxContainer:
 func _build_controls() -> VBoxContainer:
 	var v := _page_box()
 	v.add_child(_section("MINIKARTE"))
-	var maprow := ChoiceRow.new().setup("Ansicht der Minikarte", ["Norden oben (ganzer Hof)", "Drehend (Pfeil immer oben)"],
+	var maprow := ChoiceRow.new().setup("Ansicht der Minikarte", ["Norden oben (ganze Karte)", "Drehend (Pfeil immer oben)"],
 		1 if Settings.map_rotate else 0,
-		"Norden oben zeigt den ganzen Hof. Drehend hält deinen Pfeil in der Mitte, die Karte dreht sich mit. Im Spiel umschalten: N bzw. Back-Taste.")
+		"Norden oben zeigt die ganze Karte. Drehend hält deinen Pfeil in der Mitte, die Karte dreht sich mit. Im Spiel umschalten: N bzw. Back-Taste.")
 	maprow.value_changed.connect(func(i: int) -> void: Settings.map_rotate = i == 1)
 	_hook_hint(maprow)
 	v.add_child(maprow)

@@ -214,7 +214,7 @@ func _add_smoke(q: int) -> void:
 func _add_floor_collision() -> void:
 	var c := GPUParticlesCollisionBox3D.new()
 	c.size = Vector3(70, 2, 70)
-	c.position.y = -1.0 - global_position.y + Yard.height_at(global_position.x, global_position.z)
+	c.position.y = -1.0 - global_position.y + Maps.height_at(global_position.x, global_position.z)
 	add_child(c)
 
 
@@ -225,7 +225,7 @@ func _add_scorch() -> void:
 	d.cull_mask = 16
 	d.rotation.y = randf() * TAU
 	get_parent().add_child(d)
-	d.global_position = Vector3(global_position.x, Yard.height_at(global_position.x, global_position.z), global_position.z)
+	d.global_position = Vector3(global_position.x, Maps.height_at(global_position.x, global_position.z), global_position.z)
 
 
 func _push() -> void:

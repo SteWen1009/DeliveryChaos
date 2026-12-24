@@ -17,7 +17,6 @@ static var _mat: Dictionary = {}
 var number: int = 1
 var kind: int = 0
 var id: int = 0
-var owner_id: int = 0
 var fuse: float = 60.0
 var left: float = 60.0
 var lock_t: float = 0.0  ## Sperrzeit nach Verlust: so lange nicht aufhebbar
@@ -25,7 +24,6 @@ var carried: bool = false
 var exploded: bool = false
 var frozen: bool = false  ## Zeit angehalten (Kühlspray)
 var running: bool = false  ## Zünder tickt
-var mine: bool = true  ## gehört dem lokalen Spieler (Fackel, Piepsen)
 
 var _model: Node3D
 var _screen: MeshInstance3D
@@ -46,12 +44,11 @@ static func kind_name(k: int) -> String:
 	return NAMES[posmod(k, COUNT)]
 
 
-func setup(num: int, k: int, fuse_s: float, is_mine: bool) -> void:
+func setup(num: int, k: int, fuse_s: float, flare: bool = true) -> void:
 	number = num
 	kind = posmod(k, COUNT)
 	fuse = fuse_s
 	left = fuse_s
-	mine = is_mine
 	_t = randf() * 10.0
 	set_meta("dynamic_gi", true)
 	_model = Node3D.new()
@@ -75,7 +72,7 @@ func setup(num: int, k: int, fuse_s: float, is_mine: bool) -> void:
 	_led_light.position = Vector3(0.0, 0.75, 0.25)
 	_led_light.light_specular = 0.3
 	add_child(_led_light)
-	if mine:
+	if flare:
 		_build_flare()
 	_apply_mode()
 
@@ -443,7 +440,7 @@ func _process(dt: float) -> void:
 		if _beep_t <= 0.0:
 			_beep_t = 1.2 if left > 25.0 else (0.8 if left > URGENT else (0.4 if left > 5.0 else 0.16))
 			_blink = 1.0
-			if mine and (carried or left < 25.0):
+			if carried or left < 25.0:
 				Audio.play_at("beep", global_position + Vector3(0, 0.4, 0), -7.0 if left > URGENT else -1.0, 1.0 if left > 5.0 else 1.25, 7.0)
 	_led_mat.emission_energy_multiplier = 0.4 + 16.0 * _blink
 	_led_light.light_energy = _blink * (0.9 if left > URGENT else 2.2)

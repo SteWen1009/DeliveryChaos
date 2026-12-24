@@ -106,9 +106,9 @@ func use_arena_audio(cart: Cart, game: DeliveryGame = null) -> void:
 			sfx_file("canFall", -6.0, 0.8, Settings.vol_sfx)
 			sfx_file("canBounce", -10.0, randf_range(0.8, 0.95), Settings.vol_sfx))
 		game.timers_frozen.connect(func(_s): sfx_file("freeze", -3.0, 1.0, Settings.vol_sfx))
-		game.bomb_exploding.connect(func(b: Bomb, ends: bool):
+		game.bomb_exploding.connect(func(b: Bomb):
 			for i in 4:
-				play_at("beep", b.global_position, 2.0 if ends else -4.0, 1.25 + 0.06 * i, 30.0)
+				play_at("beep", b.global_position, 2.0, 1.25 + 0.06 * i, 30.0)
 				await get_tree().create_timer(0.09).timeout)
 		game.countdown.connect(func(n: int):
 			if n > 0:
@@ -116,7 +116,7 @@ func use_arena_audio(cart: Cart, game: DeliveryGame = null) -> void:
 			else:
 				sfx_synth("go", -3.0, 1.0, Settings.vol_sfx))
 		game.round_over.connect(func(r: Dictionary):
-			if bool(r.get("record", false)) or int(r.get("winner", -1)) == game.local_id and game.mode == Net.Mode.VERSUS:
+			if bool(r.get("record", false)):
 				sfx_synth("fanfare", -3.0, 1.0, Settings.vol_sfx))
 
 
@@ -125,7 +125,7 @@ func _update_heart(delta: float) -> void:
 	_heart_cd -= delta
 	if not is_instance_valid(_game) or _game.state != DeliveryGame.State.RUNNING or _heart_cd > 0.0:
 		return
-	var b := _game.most_urgent(_game.local())
+	var b := _game.most_urgent()
 	if b == null or b.left > 11.0 or b.frozen:
 		return
 	var k := clampf(1.0 - b.left / 11.0, 0.0, 1.0)
