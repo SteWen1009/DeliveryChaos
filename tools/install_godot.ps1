@@ -1,5 +1,5 @@
 # Laedt Godot (offizielle Version von github.com/godotengine/godot) herunter, prueft die SHA-512-Pruefsumme
-# und entpackt es nach <Ziel>. Wird von start.bat aufgerufen, wenn Godot nicht gefunden wurde.
+# und entpackt es nach <Ziel>. Wird von DeliveryChaos.bat aufgerufen, wenn Godot nicht gefunden wurde.
 # Aufruf: powershell -NoProfile -ExecutionPolicy Bypass -File install_godot.ps1 -Version 4.7.2 -Dest "C:\...\godot"
 param(
     [string]$Version = "4.7.2",

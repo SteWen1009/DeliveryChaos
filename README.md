@@ -12,8 +12,8 @@ schaffst, bis eine hochgeht**. Zwei Karten, fünf Wagen, eine Bestenliste je Kar
 ![Die fünf Wagen](docs/wagen.jpg)
 
 ## Starten (Windows)
-**`start.bat` doppelklicken – mehr ist nicht nötig.**
-- Ist Godot nicht vorhanden, lädt `start.bat` es **einmalig automatisch** herunter (offizielle Version 4.7.2 von
+**`DeliveryChaos.bat` doppelklicken – mehr ist nicht nötig.**
+- Ist Godot nicht vorhanden, lädt `DeliveryChaos.bat` es **einmalig automatisch** herunter (offizielle Version 4.7.2 von
   github.com/godotengine, ca. 86 MB, mit SHA-512-Prüfung) und legt es in den Ordner `godot\` neben der Datei. Dafür braucht man Internet.
 - Beim allerersten Start und nach jedem Update richtet das Spiel sich selbst ein (1–3 Minuten, Modelle und Texturen werden umgewandelt),
   danach startet es sofort.
@@ -107,6 +107,6 @@ DC_GFX="gi=2,fog=1" Godot_console.exe --path . -- --test-shots <Ordner> --look  
 `DC_PLAY=<Sekunden>` lässt dabei einen Autopiloten eine Runde spielen, `DC_MAP=0|1` wählt die Karte, `DC_CART=0…4` den Wagen, `DC_SIDE=1` filmt
 von der Seite. `DC_SIM=1` misst mit `--headless --fixed-fps 60` ohne Bilder, wie weit der Autopilot kommt. Tests ändern nie deine Einstellungen.
 **Nach neuen oder geänderten Assets die Nummer in `version.txt` erhöhen** – dann
-richtet `start.bat` das Projekt beim nächsten Start neu ein.
+richtet `DeliveryChaos.bat` das Projekt beim nächsten Start neu ein.
 
 Details zum Gesamtprojekt: `ANGABE.md`.

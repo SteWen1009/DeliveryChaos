@@ -73,10 +73,10 @@ exit /b 0
 :no_godot
 echo.
 echo  Godot konnte nicht installiert werden.
-echo  Bitte pruefe die Internetverbindung und starte start.bat erneut,
+echo  Bitte pruefe die Internetverbindung und starte DeliveryChaos.bat erneut,
 echo  oder lade Godot %GODOT_VER% (Windows, 64 Bit) selbst von
 echo  https://godotengine.org/download und lege die Datei
-echo  Godot_v%GODOT_VER%-stable_win64.exe in den Ordner "godot" neben start.bat.
+echo  Godot_v%GODOT_VER%-stable_win64.exe in den Ordner "godot" neben DeliveryChaos.bat.
 echo.
 pause
 exit /b 1
