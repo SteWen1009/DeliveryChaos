@@ -299,9 +299,15 @@ func _physics_process(dt: float) -> void:
 		_expected_dv = Vector3.ZERO
 		if knocked <= 0.0:
 			var fk := get_forward()
-			teleport(Vector3(global_position.x, maxf(global_position.y - RIDE_H, 0.0) + 0.3, global_position.z), atan2(-fk.x, -fk.z))
+			var gp := global_position
+			teleport(Vector3(gp.x, maxf(gp.y - RIDE_H, Maps.floor_at(gp.x, gp.y, gp.z)) + 0.3, gp.z), atan2(-fk.x, -fk.z))
 		return
 	_gather_input()
+	if Maps.current >= Maps.MINE:  # durch das Gelände gerutscht? Dann zurück nach oben
+		var low := Maps.height_at(global_position.x, global_position.z)
+		if global_position.y < low - 1.0:
+			var fl := get_forward()
+			teleport(Vector3(global_position.x, low + 0.3, global_position.z), atan2(-fl.x, -fl.z))
 	if want_reset:
 		want_reset = false
 		var f := get_forward()

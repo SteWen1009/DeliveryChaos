@@ -60,6 +60,12 @@ func _perf() -> void:
 ## Was kostet wie viel? Schaltet nacheinander Teile ab und misst die Bildzeit neu.
 func _prof() -> void:
 	var a := get_tree().current_scene
+	if OS.get_environment("DC_PROF") == "dreiecke":
+		_count_tris(Maps.info["root"])
+		return
+	if OS.get_environment("DC_PROF") == "gpu":
+		await _prof_gpu(a)
+		return
 	var steps: Array = [["alles an", func() -> void: pass],
 		["ohne HUD-Rechnen", func() -> void: a.hud.set_process(false)],
 		["ohne Minikarte", func() -> void: a.hud._minimap.visible = false],
@@ -83,6 +89,94 @@ func _prof() -> void:
 		var t := Time.get_ticks_usec()
 		await _frames(150)
 		print("[WH] %-26s %.2f ms" % [st[0], float(Time.get_ticks_usec() - t) / 150000.0])
+
+
+## Dreiecke je Netz (volle Stufe) – läuft auch ohne Bild.
+func _count_tris(root: Node) -> void:
+	var sum: Dictionary = {}
+	for n in root.find_children("*", "GeometryInstance3D", true, false):
+		var m: Mesh = null
+		var c := 1
+		if n is MeshInstance3D:
+			m = (n as MeshInstance3D).mesh
+		elif n is MultiMeshInstance3D:
+			m = (n as MultiMeshInstance3D).multimesh.mesh
+			c = (n as MultiMeshInstance3D).multimesh.instance_count
+		if m == null:
+			continue
+		var t := 0
+		for i in m.get_surface_count():
+			var a := m.surface_get_arrays(i)
+			var ix: Variant = a[Mesh.ARRAY_INDEX]
+			t += (ix as PackedInt32Array).size() / 3 if ix != null and (ix as PackedInt32Array).size() > 0 else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+		var k := "%s %s" % [m.resource_path.get_file() if m.resource_path != "" else str(n.name).left(10), str(m.get_instance_id()).right(5)]
+		var e: Array = sum.get(k, [0, 0, n.get_parent().name])
+		sum[k] = [int(e[0]) + t * c, int(e[1]) + c, e[2]]
+	var keys := sum.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return sum[a][0] > sum[b][0])
+	var all := 0
+	for k: String in keys:
+		all += int(sum[k][0])
+	print("[TRI] zusammen %dk" % (all / 1000))
+	for k: String in keys.slice(0, 26):
+		print("[TRI] %8dk  %4d x  %s (%s)" % [int(sum[k][0]) / 1000, sum[k][1], k, sum[k][2]])
+
+
+## Grafikzeit je Bestandteil (DC_PROF=gpu): schaltet jeden Teil einzeln aus und wieder ein.
+func _prof_gpu(a: Node) -> void:
+	var vp := get_viewport().get_viewport_rid()
+	var env: Environment = null
+	var sun: DirectionalLight3D = null
+	for n in a.get_children():
+		if n is WorldEnvironment:
+			env = (n as WorldEnvironment).environment
+		if n is DirectionalLight3D:
+			sun = n
+	# abwechselnd mit und ohne messen, damit andere Programme auf der Grafikkarte das Ergebnis nicht verfälschen
+	var one := func() -> float:
+		await _frames(6)
+		var q: Array[float] = []
+		for i in 9:
+			await get_tree().process_frame
+			q.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		q.sort()
+		return q[4]
+	var test := func(title: String, off: Callable, on: Callable) -> void:
+		var d: Array[float] = []
+		for i in 5:
+			var x: float = await one.call()
+			off.call()
+			var y: float = await one.call()
+			on.call()
+			d.append(x - y)
+		d.sort()
+		print("[GPU] ohne %-26s spart %.2f ms" % [title, d[2]])
+	print("[GPU] alles an %.2f ms" % float(await one.call()))
+	for k: String in ["sdfgi_enabled", "volumetric_fog_enabled", "ssr_enabled", "ssao_enabled", "ssil_enabled"]:
+		if env.get(k):
+			await test.call(k, func() -> void: env.set(k, false), func() -> void: env.set(k, true))
+	await test.call("Sonnenschatten", func() -> void: sun.shadow_enabled = false, func() -> void: sun.shadow_enabled = true)
+	var root: Node3D = Maps.info["root"]
+	var omnis := root.find_children("*", "Light3D", true, false)
+	await test.call("%d Lampen" % omnis.size(), func() -> void:
+		for o in omnis: (o as Light3D).visible = false, func() -> void:
+		for o in omnis: (o as Light3D).visible = true)
+	var caps: Array = root.find_children("*", "GeometryInstance3D", true, false).filter(func(g: GeometryInstance3D) -> bool: return g.material_overlay != null)
+	if not caps.is_empty():
+		var mt: Dictionary = {}
+		for g: GeometryInstance3D in caps:
+			mt[g] = g.material_overlay
+		await test.call("%d Schneehauben" % caps.size(), func() -> void:
+			for g: GeometryInstance3D in caps: g.material_overlay = null, func() -> void:
+			for g: GeometryInstance3D in caps: g.material_overlay = mt[g])
+	for nm: String in ["Ground", "Umland", "Cliffs", "Plants", "Firs", "Square", "Lamps", "Details"]:
+		var c := root.get_node_or_null(nm) as Node3D
+		if c != null:
+			await test.call(nm, func() -> void: c.visible = false, func() -> void: c.visible = true)
+	for f in root.get_children():
+		if f is Snowfall:
+			await test.call("Schneefall", func() -> void: (f as Node3D).visible = false, func() -> void: (f as Node3D).visible = true)
+	a.hud.visible = false
 
 
 func _look() -> void:
@@ -113,6 +207,8 @@ func _look() -> void:
 			views[kv[0]] = [Vector3(float(a3[0]), float(a3[1]), float(a3[2])), Vector3(float(b3[0]), float(b3[1]), float(b3[2]))]
 	cart.rider.set_head_visible(true)
 	cart.model.set_flag_visible(true)
+	if OS.get_environment("DC_NOHUD") != "":  # Vorschaubilder der Karten
+		(get_tree().current_scene.hud as CanvasLayer).visible = false
 	for k in views:
 		rig.global_transform = Transform3D(Basis.looking_at(views[k][1] - views[k][0], Vector3.UP), views[k][0])
 		rig.camera.fov = 38.0 if custom == "" else 62.0
@@ -833,7 +929,7 @@ func _run() -> void:
 		var tgt := game.auto_target()
 		if tgt.is_empty():
 			break
-		cart.teleport(Vector3(tgt["pos"].x, 0.0, tgt["pos"].z), 0.0)
+		cart.teleport(_ground(tgt["pos"]), 0.0)
 		await _phys(60)
 		if game.carrying != null:
 			var carried_num := game.carrying.number
@@ -841,12 +937,12 @@ func _run() -> void:
 				# falsche Station: eine andere als die richtige anfahren
 				for st in game.stations:
 					if st.number != carried_num:
-						cart.teleport(Vector3(st.position.x, 0.0, st.position.z), 0.0)
+						cart.teleport(_ground(st.position), 0.0)
 						break
 				await _phys(40)
 				print("[WH] falsche Station getestet, traegt noch=", game.carrying != null)
 			var tgt2 := game.auto_target()
-			cart.teleport(Vector3(tgt2["pos"].x, 0.0, tgt2["pos"].z), 0.0)
+			cart.teleport(_ground(tgt2["pos"]), 0.0)
 			await _phys(60)
 			if i == 3:
 				await _shot("06_delivered")
@@ -864,6 +960,11 @@ func _run() -> void:
 	print("[WH] ende: geliefert=%d punkte=%d beste serie=%d rekord=%s" % [
 		game.delivered, game.points, game.best_streak, str(game.new_record)])
 	get_tree().quit(0)
+
+
+## Punkt auf dem Boden der Karte (Goldmine und Bergdorf sind nicht eben).
+func _ground(p: Vector3) -> Vector3:
+	return Vector3(p.x, Maps.height_at(p.x, p.z), p.z)
 
 
 ## Einfache Zielsteuerung für den Autopiloten.
@@ -884,10 +985,13 @@ func _steer_to(cart: Cart, target: Vector3) -> void:
 
 ## Messwerte der Fahrphysik auf einer freien Gasse: Beschleunigung, Kurve, Bremsen, Sprung, Drehen.
 func _physics_sheet(cart: Cart, game: DeliveryGame) -> void:
+	# freie Strecke nach Norden, je Karte eine andere
+	var start := _ground([Vector3(20, 0, 22), Vector3(20, 0, 22), Vector3(20, 0, 22), Vector3(5.6, 0, 14.4)][Maps.current])
+	var goal := _ground(Vector3(0, 0, 34) if Maps.current < Maps.VILLAGE else Vector3(5.6, 0, 14.4))
 	for pad in _arena.info["pads"]:
 		pad.queue_free()
 	# Boost-Test: aus 8 m/s einmal boosten, Spitzentempo messen
-	cart.teleport(Vector3(20.0, 0.0, 22.0), 0.0)
+	cart.teleport(start, 0.0)
 	await _phys(120)
 	cart.throttle = 0.6
 	await _phys(180)
@@ -898,7 +1002,7 @@ func _physics_sheet(cart: Cart, game: DeliveryGame) -> void:
 		await get_tree().physics_frame
 		v_peak = maxf(v_peak, cart.forward_speed)
 	print("[WH] boost: %.1f -> %.1f m/s (+%.1f)" % [v_before, v_peak, v_peak - v_before])
-	cart.teleport(Vector3(20.0, 0.0, 22.0), 0.0)
+	cart.teleport(start, 0.0)
 	await _phys(120)
 	cart.throttle = 1.0
 	cart.steer = 0.0
@@ -948,5 +1052,5 @@ func _physics_sheet(cart: Cart, game: DeliveryGame) -> void:
 	print("[WH] drehen im Stand: %.2f rad/s bei v=%.2f" % [cart.yaw_rate, cart.linear_velocity.length()])
 	cart.steer = 0.0
 	cart.throttle = 0.0
-	cart.teleport(Vector3(0.0, 0.0, 34.0), 0.0)
+	cart.teleport(goal, 0.0)
 	await _phys(60)

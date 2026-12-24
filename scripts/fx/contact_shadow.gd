@@ -18,7 +18,7 @@ func setup(cart: Cart) -> void:
 	_cart = cart
 	top_level = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_strength = 0.96 if Maps.current == Maps.HALL else 0.62
+	_strength = [0.62, 0.96, 0.55, 0.80][Maps.current]
 	var lo := Vector2(INF, INF)
 	var hi := -lo
 	for c in cart.model.contacts:

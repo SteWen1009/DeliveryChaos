@@ -101,7 +101,7 @@ func most_urgent() -> Bomb:
 
 ## Zündzeit der n-ten Bombe: fällt mit jeder Lieferung Richtung Minimum.
 func fuse_for(n: int) -> float:
-	return FUSE_MIN + (FUSE_START - FUSE_MIN) * pow(FUSE_STEP, n)
+	return (FUSE_MIN + (FUSE_START - FUSE_MIN) * pow(FUSE_STEP, n)) * Maps.detour()
 
 
 # --- Rundenstart -------------------------------------------------------------------------------
@@ -288,7 +288,7 @@ func on_impact(strength: float) -> void:
 	b.set_carried(false)
 	b.lock_t = 1.6
 	var tw := b.create_tween()
-	tw.tween_property(b, "position:y", Maps.height_at(at.x, at.z), 0.38).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "position:y", Maps.floor_at(at.x, cp.y, at.z), 0.38).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	if strength < DROP_BY_HAND:
 		me.streak = 0
 		message.emit("%s verloren! Sie tickt weiter ..." % Bomb.kind_name(b.kind), Color.html("ff8066"))
@@ -367,7 +367,7 @@ func _spawn(factor: float) -> void:
 	var sp := stations[num - 1].global_position
 	# fair bleiben: der Weg zur Bombe und weiter zur Station muss in jedem Fall zu schaffen sein
 	var way := Vector2(cp.x - spot.x, cp.z - spot.z).length() + Vector2(sp.x - spot.x, sp.z - spot.z).length()
-	var secs := maxf(fuse_for(me.delivered) * factor, way / 8.0 + 8.0)
+	var secs := maxf(fuse_for(me.delivered) * factor, way * Maps.detour() / 8.0 + 8.0)
 	if test_fuse > 0.0:
 		secs = test_fuse * factor
 	var b := Bomb.new()

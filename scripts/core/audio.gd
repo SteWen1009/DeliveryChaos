@@ -57,7 +57,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("toggle_music"):
 		_music_muted = not _music_muted
 		refresh_volumes()
-	_wind.volume_db = linear_to_db(maxf(Settings.vol_sfx, 0.0001)) - (27.0 if Maps.current == Maps.HALL else 19.0)  # in der Halle zieht es kaum
+	_wind.volume_db = linear_to_db(maxf(Settings.vol_sfx, 0.0001)) - [19.0, 27.0, 17.0, 16.0][Maps.current]  # in der Halle zieht es kaum, in Schlucht und Bergen pfeift es
 	if _in_arena and is_instance_valid(_cart):
 		_update_cart_loops(delta)
 		_update_heart(delta)

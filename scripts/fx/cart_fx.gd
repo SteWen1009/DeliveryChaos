@@ -13,6 +13,7 @@ var _sparks: GPUParticles3D
 var _burst: GPUParticles3D
 var _marks: MultiMeshInstance3D
 var _next: int = 0
+var _loose: float = 0.0  ## wie sehr der Untergrund aufwirbelt
 var _last: Array[Vector3] = [Vector3.INF, Vector3.INF]
 
 
@@ -22,8 +23,9 @@ func _init() -> void:
 
 func _ready() -> void:
 	set_meta("dynamic_gi", true)
-	var hall := Maps.current == Maps.HALL
-	var tint := Color(0.62, 0.62, 0.63) if hall else Color(0.46, 0.42, 0.36)
+	# Reifenqualm, Sandstaub oder Pulverschnee
+	var tint: Color = [Color(0.46, 0.42, 0.36), Color(0.62, 0.62, 0.63), Color(0.62, 0.47, 0.32), Color(0.88, 0.92, 0.98)][Maps.current]
+	_loose = [0.0, 0.0, 0.42, 0.34][Maps.current]
 	var mat := Fx.smoke_material(tint, true, true, 0.25)
 	for i in 2:
 		var p := _dust(26, 0.95, mat, 0.16, 0.95)
@@ -113,6 +115,11 @@ func _build_marks() -> void:
 		mm.set_instance_color(i, Color(1, 1, 1, 0))
 	_marks = MultiMeshInstance3D.new()
 	_marks.multimesh = mm
+	if Maps.current >= Maps.MINE:  # Spur im Sand bzw. im Schnee statt Gummiabrieb
+		var mt := _mark_mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+		mt.albedo_color = Color(0.20, 0.125, 0.07) if Maps.current == Maps.MINE else Color(0.30, 0.36, 0.46)
+		mt.roughness = 0.95
+		_marks.material_override = mt
 	_marks.top_level = true
 	_marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_marks.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -126,6 +133,8 @@ func update(_dt: float, cart: Cart) -> void:
 	var slide := absf(cart.side_speed)
 	var drift := smoothstep(1.3, 4.5, slide) if on_ground else 0.0
 	var brake := smoothstep(2.0, 7.0, cart.forward_speed) if on_ground and cart.is_braking else 0.0
+	# auf Sand und Schnee staubt es schon beim normalen Fahren
+	drift = maxf(drift, _loose * smoothstep(3.0, 11.0, absf(cart.forward_speed)) if on_ground else 0.0)
 	var k := maxf(drift, brake * 0.55) * (0.25 if Maps.grip_at(cart.global_position.x, cart.global_position.z) < 0.6 else 1.0)
 	var xf := cart.get_global_transform_interpolated()
 	var feet := cart.rider.skid_amount()
@@ -147,7 +156,7 @@ func _mark(i: int, at: Vector3, k: float) -> void:
 	if k < 0.12:
 		_last[i] = Vector3.INF
 		return
-	var g := Vector3(at.x, Maps.height_at(at.x, at.z) + 0.006, at.z)
+	var g := Vector3(at.x, Maps.floor_at(at.x, at.y, at.z) + 0.006, at.z)
 	if absf(at.y - g.y) > 0.12:
 		_last[i] = Vector3.INF
 		return

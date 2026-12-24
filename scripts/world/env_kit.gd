@@ -20,21 +20,28 @@ const FOG_GRID: Array[int] = [0, 40, 64, 96, 128]
 const FOG_DEPTH: Array[int] = [0, 40, 64, 96, 128]
 
 
-## Richtung zur Sonne (passt zum Himmelsfoto: Südwesten, knapp über den Wolken)
-const SUN_AZ := Vector2(-0.645, 0.764)
-const SUN_ELEV := 23.0
-## In der Lagerhalle steht die Sonne höher und fällt schräg durch Lichtbänder, Fenster und Tore
-const HALL_SUN_AZ := Vector2(-0.80, 0.60)
-const HALL_SUN_ELEV := 39.0
+## Himmel und Sonne je Karte: Himmelsfoto, Richtung zur Sonne (passt zum Foto) und Höhe in Grad, Farbe, Stärke, Anteil im Dunst.
+## Industriehof: tief im Südwesten. Lagerhalle: höher, fällt schräg durch Lichtbänder, Fenster und Tore.
+## Goldmine: Mittagssonne. Bergdorf: Die Sonne ist weg, nur der letzte rosa Schein liegt noch auf den Bergen.
+const LOOK: Array[Dictionary] = [
+	{"sky": "sky", "az": Vector2(-0.645, 0.764), "elev": 23.0, "color": Color(1.0, 0.83, 0.64), "sun": 4.3, "vol": 0.75},
+	{"sky": "sky", "az": Vector2(-0.80, 0.60), "elev": 39.0, "color": Color(1.0, 0.89, 0.74), "sun": 9.0, "vol": 1.6},
+	{"sky": "sky_day", "az": Vector2(-0.560, 0.828), "elev": 47.9, "color": Color(1.0, 0.93, 0.82), "sun": 4.6, "vol": 0.35},
+	{"sky": "sky_dusk", "az": Vector2(-0.628, 0.778), "elev": 15.0, "color": Color(1.0, 0.56, 0.44), "sun": 1.0, "vol": 0.3},
+]
 
 
 static func hall() -> bool:
 	return Maps.current == Maps.HALL
 
 
+static func look() -> Dictionary:
+	return LOOK[Maps.current]
+
+
 static func sun_dir() -> Vector3:
-	var az := HALL_SUN_AZ if hall() else SUN_AZ
-	var e := deg_to_rad(HALL_SUN_ELEV if hall() else SUN_ELEV)
+	var az: Vector2 = look()["az"]
+	var e := deg_to_rad(float(look()["elev"]))
 	return Vector3(az.x * cos(e), sin(e), az.y * cos(e)).normalized()
 
 
@@ -44,11 +51,11 @@ static func make_environment() -> Environment:
 	var fog := Settings.lvl("fog")
 	var ao := Settings.lvl("ao")
 	var ssr := Settings.lvl("ssr")
-	# Himmel: HDR-Foto (Poly Haven "Kloppenheim 06", CC0) – liefert Licht, Farbe und Spiegelungen
+	# Himmel: HDR-Foto (Poly Haven, CC0) – liefert Licht, Farbe und Spiegelungen
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := PanoramaSkyMaterial.new()
-	sm.panorama = load("res://assets/hdr/sky.hdr")
+	sm.panorama = load("res://assets/hdr/%s.hdr" % look()["sky"])
 	sm.energy_multiplier = 1.0
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256 if Settings.lvl("tex") < 2 else Sky.RADIANCE_SIZE_512
@@ -129,9 +136,49 @@ static func make_environment() -> Environment:
 		env.sdfgi_energy = GI_ENERGY[gi]
 		env.sdfgi_normal_bias = 1.1
 		env.sdfgi_probe_bias = 1.1
-	if hall():
-		_indoor(env, gi, fog)
+	match Maps.current:
+		Maps.HALL: _indoor(env, gi, fog)
+		Maps.MINE: _desert(env, fog)
+		Maps.VILLAGE: _winter(env, gi, fog)
 	return env
+
+
+## Goldmine: klare, heiße Luft; die Ferne verschwimmt in hellem Staub.
+static func _desert(env: Environment, fog: int) -> void:
+	env.tonemap_exposure = 0.80
+	env.tonemap_agx_contrast = 1.55
+	env.sdfgi_bounce_feedback = 0.25
+	env.adjustment_saturation = 1.06
+	env.fog_light_color = Color(0.80, 0.70, 0.60)
+	env.fog_light_energy = 0.9
+	env.fog_density = 0.0008
+	env.fog_aerial_perspective = 0.2
+	if fog >= 1:
+		env.volumetric_fog_density = FOG_DENSITY[fog] * 0.8
+		env.volumetric_fog_albedo = Color(0.97, 0.88, 0.76)
+
+
+## Bergdorf: blaue Stunde. Der Schnee holt viel Licht vom Himmel, die Laternen stehen als Lichthöfe in der kalten Luft.
+static func _winter(env: Environment, gi: int, fog: int) -> void:
+	env.background_energy_multiplier = 1.0
+	env.tonemap_exposure = 0.80
+	env.tonemap_agx_contrast = 1.62
+	env.adjustment_saturation = 1.22
+	env.glow_intensity = 0.55
+	env.glow_hdr_threshold = 1.25
+	env.ssao_intensity = 2.6
+	env.ssao_light_affect = 0.2
+	env.fog_light_color = Color(0.46, 0.52, 0.70)
+	env.fog_light_energy = 0.55
+	env.fog_density = 0.0012
+	env.fog_aerial_perspective = 0.45
+	if gi >= 1:
+		env.sdfgi_bounce_feedback = 0.3  # weißer Boden: sonst schaukelt sich das Licht auf
+	if fog >= 1:
+		env.volumetric_fog_density = FOG_DENSITY[fog] * 1.1
+		env.volumetric_fog_albedo = Color(0.88, 0.92, 1.0)
+		env.volumetric_fog_anisotropy = 0.35
+		env.volumetric_fog_length = minf(FOG_LENGTH[fog], 90.0)
 
 
 ## Lagerhalle: kein Außendunst, dafür staubige Luft, in der die Sonnenstrahlen stehen; die Kamera ist heller eingestellt.
@@ -252,8 +299,8 @@ static func make_sun() -> DirectionalLight3D:
 	var sh := Settings.lvl("shadow")
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color(1.0, 0.83, 0.64)
-	sun.light_energy = 4.3
+	sun.light_color = look()["color"]
+	sun.light_energy = look()["sun"]
 	sun.light_angular_distance = 0.7 if sh >= 2 else 0.0
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.03
@@ -277,11 +324,10 @@ static func make_sun() -> DirectionalLight3D:
 	sun.directional_shadow_split_3 = 0.48
 	sun.directional_shadow_blend_splits = sh >= 2
 	sun.directional_shadow_fade_start = 0.85
-	sun.light_volumetric_fog_energy = 0.75
+	sun.light_volumetric_fog_energy = look()["vol"]
+	if Maps.current == Maps.VILLAGE:  # schwaches Restlicht: ferne Schatten sieht man nicht
+		sun.directional_shadow_max_distance = minf(sun.directional_shadow_max_distance, 90.0)
 	if hall():
-		sun.light_color = Color(1.0, 0.89, 0.74)
-		sun.light_energy = 9.0
-		sun.light_volumetric_fog_energy = 1.6
 		# Hinter der Schattengrenze schiene die Sonne durchs Dach: Der Schatten muss auf jeder Stufe die ganze Halle abdecken
 		sun.directional_shadow_max_distance = 150.0
 		sun.directional_shadow_fade_start = 0.98

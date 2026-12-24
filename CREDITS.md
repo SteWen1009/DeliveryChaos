@@ -65,6 +65,51 @@ Fotogescannte Assets von [polyhaven.com](https://polyhaven.com), Lizenz [CC0 1.0
 | `assets/t/gar` | [Garage Floor](https://polyhaven.com/a/garage_floor) | Jenelle van Heerden |
 | `assets/t/green` | [Painted Concrete](https://polyhaven.com/a/painted_concrete) | Dario Barresi, Dimitrios Savva |
 | `assets/hdr/sky.hdr` | [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) | Greg Zaal, Jarod Guest |
+| `assets/m/nb2` | [Namaqualand Boulder 02](https://polyhaven.com/a/namaqualand_boulder_02) | Greg Zaal, Rico Cilliers |
+| `assets/m/nb3` | [Namaqualand Boulder 03](https://polyhaven.com/a/namaqualand_boulder_03) | Jenelle van Heerden, Dario Barresi |
+| `assets/m/nb4` | [Namaqualand Boulder 04](https://polyhaven.com/a/namaqualand_boulder_04) | Jenelle van Heerden |
+| `assets/m/nb5` | [Namaqualand Boulder 05](https://polyhaven.com/a/namaqualand_boulder_05) | Jenelle van Heerden, Dario Barresi |
+| `assets/m/nb6` | [Namaqualand Boulder 06](https://polyhaven.com/a/namaqualand_boulder_06) | Greg Zaal, Jenelle van Heerden |
+| `assets/m/ncl1` | [Namaqualand Cliff 01](https://polyhaven.com/a/namaqualand_cliff_01) | Jenelle van Heerden, Rico Cilliers |
+| `assets/m/ncl2` | [Namaqualand Cliff 02](https://polyhaven.com/a/namaqualand_cliff_02) | Dario Barresi, Rico Cilliers |
+| `assets/m/nrk` | [Namaqualand Rocks 01](https://polyhaven.com/a/namaqualand_rocks_01) | Greg Zaal, Jenelle van Heerden |
+| `assets/m/quiv` | [Quiver Tree 02](https://polyhaven.com/a/quiver_tree_02) | Dario Barresi, Rico Cilliers |
+| `assets/m/dqt` | [Dead Quiver Trunk](https://polyhaven.com/a/dead_quiver_trunk) | James Ray Cock, Dario Barresi, Rico Cilliers |
+| `assets/m/bush` | [Wild Rooibos Bush](https://polyhaven.com/a/wild_rooibos_bush) | James Ray Cock, Jenelle van Heerden |
+| `assets/m/wbar` | [Wooden Barrels 01](https://polyhaven.com/a/wooden_barrels_01) | James Ray Cock |
+| `assets/m/lant` | [Lantern 01](https://polyhaven.com/a/Lantern_01) | Rajil Jose Macatangay |
+| `assets/m/wcr2` | [Wooden Crate 02](https://polyhaven.com/a/wooden_crate_02) | James Ray Cock, Jurita Burger |
+| `assets/m/buck` | [Wooden Bucket 01](https://polyhaven.com/a/wooden_bucket_01) | James Ray Cock |
+| `assets/m/pick` | [Picke Dirty 01](https://polyhaven.com/a/picke_dirty_01) | Dennis Halbeck |
+| `assets/m/lad` | [Wooden Ladder](https://polyhaven.com/a/wooden_ladder) | Miroslav Turura |
+| `assets/m/dtt` | [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk) | Rob Tuytel |
+| `assets/m/slamp` | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) | Josh Dean |
+| `assets/m/bench` | [Painted Wooden Bench](https://polyhaven.com/a/painted_wooden_bench) | Kirill Sannikov |
+| `assets/m/picnic` | [Wooden Picnic Table](https://polyhaven.com/a/wooden_picnic_table) | Ulan Cabanilla |
+| `assets/m/stump` | [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) | Rob Tuytel |
+| `assets/m/wlant` | [Wooden Lantern 01](https://polyhaven.com/a/wooden_lantern_01) | James Ray Cock |
+| `assets/m/fpit` | [Stone Fire Pit](https://polyhaven.com/a/stone_fire_pit) | Sebastian Platen |
+| `assets/m/wine` | [Wine Barrel 01](https://polyhaven.com/a/wine_barrel_01) | James Ray Cock |
+| `assets/m/gnome` | [Garden Gnome](https://polyhaven.com/a/garden_gnome) | Bhargav Kubal |
+| `assets/m/axe` | [Wooden Axe](https://polyhaven.com/a/wooden_axe) | Ulan Cabanilla |
+| `assets/t/snow` | [Snow 02](https://polyhaven.com/a/snow_02) | Rob Tuytel |
+| `assets/t/snowf` | [Snow Floor](https://polyhaven.com/a/snow_floor) | eye-candy.xyz |
+| `assets/t/cob` | [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) | Rob Tuytel |
+| `assets/t/sand` | [Gravelly Sand](https://polyhaven.com/a/gravelly_sand) | Dario Barresi |
+| `assets/t/dry` | [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Rob Tuytel |
+| `assets/t/cliff` | [Cliff Side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Jenelle van Heerden, Dario Barresi |
+| `assets/t/rface` | [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers |
+| `assets/t/wpl` | [Weathered Planks](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva |
+| `assets/t/wbr` | [Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) | Dimitrios Savva, Rico Cilliers |
+| `assets/t/dpl` | [Dark Wooden Planks](https://polyhaven.com/a/dark_wooden_planks) | Amal Kumar |
+| `assets/t/stw` | [Stone Wall](https://polyhaven.com/a/stone_wall) | Dario Barresi, Charlotte Baglioni |
+| `assets/t/shin` | [Roof Slates 02](https://polyhaven.com/a/roof_slates_02) | Rob Tuytel |
+| `assets/t/plas` | [White Plaster 02](https://polyhaven.com/a/white_plaster_02) | Rob Tuytel |
+| `assets/t/log` | [Wood Trunk Wall](https://polyhaven.com/a/wood_trunk_wall) | Amal Kumar |
+| `assets/t/raw` | [Raw Plank Wall](https://polyhaven.com/a/raw_plank_wall) | Dimitrios Savva |
+| `assets/t/fir` | [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | Rob Tuytel, Rico Cilliers |
+| `assets/hdr/sky_day.hdr` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest |
+| `assets/hdr/sky_dusk.hdr` | [Qwantani Dusk 2 (Pure Sky)](https://polyhaven.com/a/qwantani_dusk_2_puresky) | Greg Zaal, Jarod Guest |
 
 ## Figur – Microsoft Rocketbox (MIT)
 Körper, Texturen (`Construction_Male_07`) und Bewegungen (Motion Capture: Stehen, Gehen, Laufen, Sprinten) stammen aus der
@@ -89,7 +134,8 @@ Von [ambientCG.com](https://ambientcg.com), Lizenz CC0 1.0, unter `assets/textur
 
 ## Sonstiges
 - Einkaufswagen, Hubwagen, Schubkarre, Bollerwagen, Bomben, Container, Silos, Kran, Stationen, Lagerhalle mit Regalen, Förderbändern,
-  Staplern und Robotern, Explosionen und alle Shader sind im Code selbst erzeugt, die Masken und Aufdrucke in `assets/t/yard/` und
+  Staplern und Robotern, Schlucht, Berge, Häuser, Kirche, Seilbahn, Grubenbahn, Tannen, Explosionen und alle Shader sind im Code selbst erzeugt, die Masken und Aufdrucke in `assets/t/yard/` und
   `assets/t/hall/` mit `tools/bake_yard.py` und `tools/bake_hall.py`. `assets/t/boxw` ist eine hell umgefärbte Fassung von `boxp`.
+- `assets/t/fir/twig.png` ist aus Zweigen des Fotoscans „Fir Sapling Medium“ (oben) zu einem ganzen Ast zusammengesetzt.
 - Die Sackkarre ist der Fotoscan „Hand Truck“ (oben) mit eigenen Griffen, Stützrollen und Trittblech.
 - Schrift: Bahnschrift / Segoe UI (Windows-Systemschrift).

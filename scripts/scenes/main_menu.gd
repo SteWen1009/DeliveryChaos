@@ -26,7 +26,7 @@ var _settings_overlay: Control
 var _menu_time := 0.0
 
 ## Standplatz von Figur und Wagen je Karte
-const SHOW_AT: Array[Vector3] = [Vector3(3.0, 0.0, 14.0), Vector3(3.0, 0.0, 14.0)]
+const SHOW_AT: Array[Vector3] = [Vector3(3.0, 0.0, 14.0), Vector3(3.0, 0.0, 14.0), Vector3(13.5, 0.0, 16.0), Vector3(5.6, 0.0, 14.4)]
 
 
 func _ready() -> void:
@@ -37,6 +37,11 @@ func _ready() -> void:
 	_build_world()
 	_build_interface()
 	_after_ready.call_deferred()
+
+
+func _show_at() -> Vector3:
+	var p := SHOW_AT[Maps.current]
+	return Vector3(p.x, Maps.height_at(p.x, p.z), p.z)
 
 
 func _build_world() -> void:
@@ -51,7 +56,7 @@ func _build_world() -> void:
 
 	_showcase = Node3D.new()
 	_showcase.name = "MenuCartShowcase"
-	_showcase.position = SHOW_AT[Maps.current]
+	_showcase.position = _show_at()
 	add_child(_showcase)
 	_rider = Rider.new()
 	_rider.position = Vector3(0.0, 0.0, Vehicle.STANCE_Z)
@@ -63,7 +68,7 @@ func _build_world() -> void:
 	# Drehpunkt in der Mitte von Figur + Wagen
 	_pivot = Node3D.new()
 	_pivot.name = "OrbitPivot"
-	_pivot.position = SHOW_AT[Maps.current] + Vector3(0.0, 1.0, 0.25)
+	_pivot.position = _show_at() + Vector3(0.0, 1.0, 0.25)
 	add_child(_pivot)
 	# weiches Aufhelllicht von der Kamera aus, damit das Gesicht auch im Gegenlicht lesbar bleibt
 	_key_light = _add_showcase_light(Vector3(-0.8, 1.2, 4.4), Color(1.0, 0.95, 0.88), 1.4, 9.0)

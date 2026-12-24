@@ -2,11 +2,12 @@
 
 **Bombenkurier.** Auf der Karte liegen immer drei scharfe Bomben. Lade sie auf deinen Wagen und bring jede zur Station mit
 der passenden Zahl – die mit der kürzesten Zündzeit zuerst. Es gibt keine Rundenzeit: Gezählt wird, **wie viele Bomben du
-schaffst, bis eine hochgeht**. Zwei Karten, fünf Wagen, eine Bestenliste je Karte.
+schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, eine Bestenliste je Karte.
 
 | | |
 |---|---|
 | ![Industriehof](docs/spiel.jpg) | ![Lagerhalle](docs/lagerhalle.jpg) |
+| ![Goldmine](docs/goldmine.jpg) | ![Bergdorf](docs/bergdorf.jpg) |
 | ![Explosion](docs/explosion.jpg) | ![Ego-Ansicht](docs/ego.jpg) |
 
 ![Die fünf Wagen](docs/wagen.jpg)
@@ -58,7 +59,8 @@ Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoc
   **Zünder** und eine **Zielstation (1–8)**. Oben im Bild laufen ihre Uhren, dazu gibt es Marker in der Welt und auf der Minikarte – welche als nächste platzt, musst du selbst im Blick behalten.
 - **Drüberfahren** lädt die Bombe ein, auf das Feld der Station fahren entschärft sie in der Sprengkammer. Danach erscheint sofort eine neue.
 - Läuft **ein** Zünder ab, ist die Runde vorbei. Der Zünder läuft auch im Wagen weiter.
-- Jede neue Bombe hat **weniger Zündzeit**: Am Anfang sind es rund 95 Sekunden, am Ende nur noch 26.
+- Jede neue Bombe hat **weniger Zündzeit**: Am Anfang sind es rund 95 Sekunden, am Ende nur noch 26. In Goldmine und Bergdorf
+  brennen sie wegen der Umwege etwas länger (22 % und 12 %, `Maps.detour()`).
 - **Punkte:** 1 pro Bombe, +1 für jede dritte in richtiger Reihenfolge am Stück, +1 bei Lieferung in den letzten 5 Sekunden.
 - **Kühlspray** taucht ab und zu auf und friert deine Zünder 6 Sekunden ein. **Boost-Felder** und Rampen geben Schub.
 - Ein harter Aufprall wirft die Bombe vom Wagen (wie hart, hängt vom Wagen ab). Mit **E** stellst du sie selbst ab, wenn eine andere dringender ist.
@@ -69,6 +71,12 @@ Hauptmenü → **Spielen** → Karte wählen.
   Kreisverkehr mit Wasserturm und eine Plattform mit Rampen (`scripts/world/yard.gd`).
 - **Lagerhalle:** drinnen im Logistikzentrum. Hochregale, Förderbänder mit Wendelrutsche, Kühlhaus mit glattem Boden, Laderampen,
   Leitstand und fahrende Transportroboter, die vor dir bremsen (`scripts/world/warehouse.gd`).
+- **Goldmine:** Mittagssonne in einer Wüstenschlucht. Bach mit Wasserfall und Holzbrücke, Stollen durch den Fels, Förderturm, Saloon,
+  Goldamt und eine Grubenbahn, die von Stollen zu Stollen fährt (`scripts/world/mine.gd`, `ore_train.gd`).
+- **Bergdorf:** Winterabend in den Alpen, es schneit. Chalets, Kirche, Dorfplatz mit leuchtender Tanne, überdachte Brücke, Seilbahn, Rodelhügel
+  und ein zugefrorener Teich, auf dem alles rutscht (`scripts/world/village.gd`, `gondolas.gd`).
+
+Boden und Umland der beiden kommen aus `terrain.gd` (Höhenfeld), Häuser und Kleinteile aus `land_kit.gd`.
 
 ## Wagen
 Im Hauptmenü mit ◀ ▶ (Klick, Pfeiltasten oder Steuerkreuz) aussuchen. Alle sind etwa gleich stark, fahren sich aber anders:
@@ -115,7 +123,7 @@ Godot_console.exe --path . --resolution 1600x900 -- --test-shots <Ordner>   # Sc
 Godot_console.exe --path . -- --test-shots <Ordner> --perf --quality 1       # Bildrate (Voreinstellung 0-3)
 DC_GFX="gi=2,fog=1" Godot_console.exe --path . -- --test-shots <Ordner> --look   # einzelne Grafikwerte (tex, detail, shadow, gi, fog, ao, ssr, bloom, aa, res)
 ```
-`DC_PLAY=<Sekunden>` lässt dabei einen Autopiloten eine Runde spielen, `DC_MAP=0|1` wählt die Karte, `DC_CART=0…4` den Wagen, `DC_SIDE=1` filmt
+`DC_PLAY=<Sekunden>` lässt dabei einen Autopiloten eine Runde spielen, `DC_MAP=0…3` wählt die Karte, `DC_CART=0…4` den Wagen, `DC_SIDE=1` filmt
 von der Seite. `DC_SIM=1` misst mit `--headless --fixed-fps 60` ohne Bilder, wie weit der Autopilot kommt. Tests ändern nie deine Einstellungen.
 **Nach neuen oder geänderten Assets die Nummer in `version.txt` erhöhen** – dann
 richtet `DeliveryChaos.bat` das Projekt beim nächsten Start neu ein.

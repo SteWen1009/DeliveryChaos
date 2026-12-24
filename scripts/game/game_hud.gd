@@ -767,12 +767,9 @@ class MiniMap extends Control:
 			for k in 28:
 				q.append(c + Vector2.from_angle(TAU * k / 28.0) * r)
 			add.call(q, col)
-		var o := Warehouse.OUTLINE if Maps.current == Maps.HALL else Yard.OUTLINE
+		var o := Maps.outline()
 		add.call(o, Color(0.075, 0.09, 0.11, 0.95))
-		if Maps.current == Maps.HALL:
-			Warehouse.draw_map(rect, disc)
-		else:
-			Yard.draw_map(rect, disc)
+		Maps.draw(rect, disc, add)
 		for s: Dictionary in Maps.solids:
 			var kind: String = s["kind"]
 			if kind == "" or kind == "tank" and (s["h"] as Vector2).x > 3.4 or kind == "wall" or kind == "edge":

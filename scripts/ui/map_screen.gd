@@ -1,12 +1,12 @@
 class_name MapScreen
 extends Control
-## Kartenauswahl vor dem Losfahren: zwei große Karten mit Bild, Beschreibung und dem besten Ergebnis.
+## Kartenauswahl vor dem Losfahren: vier Karten (2 x 2) mit Bild, Beschreibung und dem besten Ergebnis.
 ## Klick bzw. A startet die Runde, Esc bzw. B geht zurück.
 
 signal closed
 signal chosen(map: int)
 
-const CARD := Vector2(640.0, 360.0)
+const CARD := Vector2(740.0, 262.0)
 
 var _cards: Array[Button] = []
 
@@ -21,11 +21,13 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation", 22)
+	page.add_theme_constant_override("separation", 18)
 	center.add_child(page)
 	page.add_child(UiKit.label("WO WILLST DU FAHREN?", 44, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 34)
+	var row := GridContainer.new()
+	row.columns = 2
+	row.add_theme_constant_override("h_separation", 28)
+	row.add_theme_constant_override("v_separation", 22)
 	page.add_child(row)
 	for i in Maps.LIST.size():
 		row.add_child(_card(i))
@@ -34,20 +36,23 @@ func _ready() -> void:
 	back.pressed.connect(close)
 	page.add_child(back)
 	UiNav.badge(back, "B")
-	for i in _cards.size():
-		_cards[i].focus_neighbor_right = _cards[(i + 1) % _cards.size()].get_path()
-		_cards[i].focus_neighbor_left = _cards[posmod(i - 1, _cards.size())].get_path()
-		_cards[i].focus_neighbor_bottom = back.get_path()
-		_cards[i].focus_neighbor_top = back.get_path()
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		back.set_focus_neighbor(side, _cards[Settings.map].get_path())
+	var n := _cards.size()
+	for i in n:
+		var beside := _cards[mini(i ^ 1, n - 1)].get_path()
+		_cards[i].focus_neighbor_right = beside
+		_cards[i].focus_neighbor_left = beside
+		_cards[i].focus_neighbor_bottom = _cards[i + 2].get_path() if i + 2 < n else back.get_path()
+		_cards[i].focus_neighbor_top = _cards[i - 2].get_path() if i >= 2 else back.get_path()
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_BOTTOM]:
+		back.set_focus_neighbor(side, _cards[Settings.map & 1].get_path())
+	back.focus_neighbor_top = _cards[2 + (Settings.map & 1)].get_path()
 	UiNav.focus.call_deferred(_cards[Settings.map])
 
 
 func _card(i: int) -> Control:
 	var m: Dictionary = Maps.LIST[i]
 	var b := Button.new()
-	b.custom_minimum_size = CARD + Vector2(0.0, 206.0)
+	b.custom_minimum_size = CARD + Vector2(0.0, 142.0)
 	b.add_theme_stylebox_override("normal", UiKit.box(Color(0.02, 0.035, 0.055, 0.96), 12, 2, Color(0.7, 0.8, 0.9, 0.2), 0.0))
 	b.add_theme_stylebox_override("hover", b.get_theme_stylebox("normal"))
 	b.set_meta("dc_pop", "mid")
@@ -80,10 +85,10 @@ func _card(i: int) -> Control:
 	tv.add_theme_constant_override("separation", 2)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.add_child(tv)
-	tv.add_child(UiKit.label(str(m["name"]), 40, UiKit.PAPER, true))
-	var info := UiKit.label(str(m["text"]), 18, UiKit.MUTED, false)
+	tv.add_child(UiKit.label(str(m["name"]), 34, UiKit.PAPER, true))
+	var info := UiKit.label(str(m["text"]), 17, UiKit.MUTED, false)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.custom_minimum_size = Vector2(CARD.x - 60.0, 52.0)
+	info.custom_minimum_size = Vector2(CARD.x - 60.0, 46.0)
 	tv.add_child(info)
 	var mine := Leaderboard.entry_of(i, Settings.player_name)
 	var list := Leaderboard.sorted(i)
@@ -93,7 +98,7 @@ func _card(i: int) -> Control:
 		best = "Rekord: %d Bomben von %s" % [int(top["deliveries"]), str(top["name"])]
 		if not mine.is_empty():
 			best = "Dein Bestwert: %d Bomben  ·  Platz %d" % [int(mine["deliveries"]), Leaderboard.rank_of(i, Settings.player_name)]
-	tv.add_child(UiKit.label(best, 21, Color(1.0, 0.82, 0.3), true))
+	tv.add_child(UiKit.label(best, 20, Color(1.0, 0.82, 0.3), true))
 	_ignore_mouse(v)
 	UiNav.badge(b, "A", true)
 	var h: Control = b.get_meta("dc_badge")

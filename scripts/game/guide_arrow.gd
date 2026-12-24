@@ -47,6 +47,6 @@ func _process(delta: float) -> void:
 	if to.length() < 0.1:
 		visible = false
 		return
-	global_position = Vector3(base.x, Maps.height_at(base.x, base.z), base.z)
+	global_position = Vector3(base.x, Maps.floor_at(base.x, xf.origin.y, base.z), base.z)
 	rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-delta * 14.0))
 	_decal.emission_energy = _show * (3.2 + 0.9 * sin(_t * 5.0))

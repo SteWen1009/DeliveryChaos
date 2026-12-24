@@ -230,8 +230,8 @@ static func _shared_smoke() -> Material:
 	return _tex["smoke"]
 
 
-## Weich überstrahlter Lichtpunkt (immer zur Kamera).
-static func glow_dot(size: float, c: Color, energy: float) -> MeshInstance3D:
+## Runder, weich auslaufender Punkt.
+static func dot_tex() -> Texture2D:
 	if not _tex.has("dot"):
 		var g := Gradient.new()
 		g.offsets = PackedFloat32Array([0.0, 0.18, 0.45, 1.0])
@@ -244,12 +244,17 @@ static func glow_dot(size: float, c: Color, energy: float) -> MeshInstance3D:
 		t.fill_from = Vector2(0.5, 0.5)
 		t.fill_to = Vector2(1.0, 0.5)
 		_tex["dot"] = t
+	return _tex["dot"]
+
+
+## Weich überstrahlter Lichtpunkt (immer zur Kamera).
+static func glow_dot(size: float, c: Color, energy: float) -> MeshInstance3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.albedo_texture = _tex["dot"]
+	m.albedo_texture = dot_tex()
 	m.albedo_color = Color(c.r * energy, c.g * energy, c.b * energy)
 	var q := QuadMesh.new()
 	q.size = Vector2.ONE * size

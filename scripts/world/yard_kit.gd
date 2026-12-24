@@ -711,6 +711,19 @@ static func make_carton_material() -> ShaderMaterial:
 
 
 ## Viele gleiche Meshes in einem Rutsch (MultiMesh), auf Wunsch mit Farbe pro Stück.
+## Wie multi(), aber nach Feldern aufgeteilt: Was nicht im Bild ist, wird nicht gezeichnet, und Fernes wird einfacher.
+static func multi_cells(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, xfs: Array[Transform3D], cell: float,
+		cast_shadow: bool = true, view_range: float = 0.0) -> void:
+	var by: Dictionary = {}
+	for x in xfs:
+		var c := Vector2i(floori(x.origin.x / cell), floori(x.origin.z / cell))
+		if not by.has(c):
+			by[c] = [] as Array[Transform3D]
+		(by[c] as Array[Transform3D]).append(x)
+	for c: Vector2i in by:
+		multi(parent, "%s_%d_%d" % [node_name, c.x, c.y], mesh, mat, by[c], PackedColorArray(), cast_shadow, view_range)
+
+
 static func multi(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, xfs: Array[Transform3D],
 		colors: PackedColorArray = PackedColorArray(), cast_shadow: bool = true, view_range: float = 0.0) -> void:
 	if xfs.is_empty():
@@ -730,4 +743,6 @@ static func multi(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, 
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow \
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if view_range > 0.0:
+		mi.visibility_range_end = view_range
 	parent.add_child(mi)
