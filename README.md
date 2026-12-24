@@ -40,7 +40,7 @@ Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoc
 
 ## Regeln
 - Es liegen immer **3 Bomben** auf dem Hof (Dynamit, C4, Kugelbombe, Seemine, Fliegerbombe, Gasflasche, Benzinkanister). Jede hat einen eigenen
-  **Zünder** und eine **Zielstation (1–8)**. Oben im Bild stehen sie nach Restzeit sortiert, dazu Marker in der Welt und auf der Minikarte.
+  **Zünder** und eine **Zielstation (1–8)**. Oben im Bild laufen ihre Uhren, dazu gibt es Marker in der Welt und auf der Minikarte – welche als nächste platzt, musst du selbst im Blick behalten.
 - **Drüberfahren** lädt die Bombe ein, auf das Feld der Station fahren entschärft sie in der Sprengkammer. Danach erscheint sofort eine neue.
 - Läuft **ein** Zünder ab, ist die Runde vorbei. Der Zünder läuft auch im Wagen weiter.
 - Jede neue Bombe hat **weniger Zündzeit**. Im Mehrspieler wählt der Host die Stufe: Leicht, Normal, Schwer oder Wahnsinn.

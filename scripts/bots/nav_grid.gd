@@ -81,3 +81,25 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	for c in ids:
 		out.append(cell_to_world(c))
 	return out
+
+
+## Nur die Punkte, zu denen man vom Start aus wirklich hinfahren kann (keine zugestellten Ecken).
+func reachable_only(from: Vector3, points: PackedVector3Array) -> PackedVector3Array:
+	var seen := PackedByteArray()
+	seen.resize(w * h)
+	var todo: Array[Vector2i] = [nearest_free(world_to_cell(from))]
+	seen[todo[0].y * w + todo[0].x] = 1
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n := c + d
+			if n.x < 0 or n.y < 0 or n.x >= w or n.y >= h or seen[n.y * w + n.x] == 1 or astar.is_point_solid(n):
+				continue
+			seen[n.y * w + n.x] = 1
+			todo.append(n)
+	var out := PackedVector3Array()
+	for p in points:
+		var c := world_to_cell(p)
+		if seen[c.y * w + c.x] == 1:
+			out.append(p)
+	return out

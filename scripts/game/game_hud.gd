@@ -396,7 +396,7 @@ func _update_cards() -> void:
 		chip["key"] = key
 		(chip["num"] as Label).text = str(b.number)
 		(chip["badge"] as PanelContainer).add_theme_stylebox_override("panel", UiKit.box(Station.station_color(b.number), 8, 0, Color.WHITE, 4.0))
-		(chip["name"] as Label).text = "IM WAGEN  ·  " + Bomb.kind_name(b.kind) if b.carried else Bomb.kind_name(b.kind)
+		(chip["name"] as Label).text = "IM WAGEN" if b.carried else Bomb.kind_name(b.kind)
 		(chip["name"] as Label).add_theme_color_override("font_color", UiKit.PAPER if b.carried else UiKit.MUTED)
 		var bg := Color(0.02, 0.03, 0.045, 0.74)
 		if hot:

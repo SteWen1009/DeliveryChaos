@@ -90,7 +90,13 @@ static func build(parent: Node3D, opts: Dictionary = {}) -> Dictionary:
 		_loose_props(root, rng)
 	_lights(root)
 
-	return {"stations": stations, "spots": _spots(rng, pads), "pads": pads, "spawn": Vector3(0.0, 0.0, 16.5),
+	var spawn := Vector3(0.0, 0.0, 16.5)
+	var spots := _spots(rng, pads)
+	if full:
+		var nav := NavGrid.new()
+		nav.build(solids, HALF_X, HALF_Z)
+		spots = nav.reachable_only(spawn, spots)
+	return {"stations": stations, "spots": spots, "pads": pads, "spawn": spawn,
 		"root": root, "solids": solids, "height": height_at}
 
 
