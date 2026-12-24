@@ -36,7 +36,7 @@ const CLOSE_CALL := 5.0
 const FREEZE_SEC := 6.0
 const DROP_BY_HAND := 999.0
 ## Schwierigkeit: Zündzeit am Anfang, kürzeste Zündzeit, Faktor pro Lieferung
-const LEVELS: Array = [["Leicht", 105.0, 36.0, 0.955], ["Normal", 85.0, 27.0, 0.940], ["Schwer", 68.0, 23.0, 0.925], ["Wahnsinn", 52.0, 20.0, 0.905]]
+const LEVELS: Array = [["Leicht", 120.0, 36.0, 0.960], ["Normal", 95.0, 26.0, 0.945], ["Schwer", 68.0, 23.0, 0.925], ["Wahnsinn", 52.0, 20.0, 0.905]]
 
 var mode: int = MODE_SOLO
 var is_host: bool = true

@@ -194,7 +194,7 @@ func _build_audio() -> VBoxContainer:
 	var v := _page_box()
 	v.add_child(_slider_row("Musik / Ambiente", Settings.vol_music, func(x: float) -> void:
 		Settings.vol_music = x
-		Audio.refresh_volumes(), "Lautstärke der Musik und des Hallenbrummens."))
+		Audio.refresh_volumes(), "Lautstärke der Musik und der Hintergrundgeräusche."))
 	v.add_child(_slider_row("Effekte", Settings.vol_sfx, func(x: float) -> void:
 		Settings.vol_sfx = x
 		Audio.refresh_volumes(), "Aufprall, Lieferung, Menü."))
@@ -209,9 +209,9 @@ func _build_audio() -> VBoxContainer:
 func _build_controls() -> VBoxContainer:
 	var v := _page_box()
 	v.add_child(_section("MINIKARTE"))
-	var maprow := ChoiceRow.new().setup("Ansicht der Minikarte", ["Norden oben (ganze Halle)", "Drehend (Pfeil immer oben)"],
+	var maprow := ChoiceRow.new().setup("Ansicht der Minikarte", ["Norden oben (ganzer Hof)", "Drehend (Pfeil immer oben)"],
 		1 if Settings.map_rotate else 0,
-		"Norden oben zeigt die ganze Halle. Drehend hält deinen Pfeil in der Mitte, die Karte dreht sich mit. Im Spiel umschalten: N bzw. Back-Taste.")
+		"Norden oben zeigt den ganzen Hof. Drehend hält deinen Pfeil in der Mitte, die Karte dreht sich mit. Im Spiel umschalten: N bzw. Back-Taste.")
 	maprow.value_changed.connect(func(i: int) -> void: Settings.map_rotate = i == 1)
 	_hook_hint(maprow)
 	v.add_child(maprow)
@@ -231,7 +231,8 @@ func _build_controls() -> VBoxContainer:
 	v.add_child(_info("Leertaste", "Springen"))
 	v.add_child(_info("C", "Kamera wechseln"))
 	v.add_child(_info("N", "Minikarte umschalten"))
-	v.add_child(_info("R", "Wagen zurücksetzen"))
+	v.add_child(_info("E / Q", "Bombe abstellen"))
+	v.add_child(_info("R", "Wagen aufstellen"))
 	v.add_child(_info("Esc", "Pause"))
 	v.add_child(_section("CONTROLLER (XBOX)"))
 	v.add_child(_info("RT / LT", "Gas / Bremse und Rückwärts"))

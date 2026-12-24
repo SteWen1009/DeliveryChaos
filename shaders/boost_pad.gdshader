@@ -4,7 +4,7 @@ shader_type spatial;
 // UV 0..1: x quer, y in Fahrtrichtung.
 
 uniform vec3 led : source_color = vec3(1.0, 0.45, 0.03);
-uniform float led_energy = 5.0;
+uniform float led_energy = 2.4;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 
 void fragment() {

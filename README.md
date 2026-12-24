@@ -43,7 +43,7 @@ Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoc
   **Zünder** und eine **Zielstation (1–8)**. Oben im Bild stehen sie nach Restzeit sortiert, dazu Marker in der Welt und auf der Minikarte.
 - **Drüberfahren** lädt die Bombe ein, auf das Feld der Station fahren entschärft sie in der Sprengkammer. Danach erscheint sofort eine neue.
 - Läuft **ein** Zünder ab, ist die Runde vorbei. Der Zünder läuft auch im Wagen weiter.
-- Jede neue Bombe hat **weniger Zündzeit**. Stufen: Leicht, Normal, Schwer, Wahnsinn (Einstellungen → Spiel).
+- Jede neue Bombe hat **weniger Zündzeit**. Im Mehrspieler wählt der Host die Stufe: Leicht, Normal, Schwer oder Wahnsinn.
 - **Punkte:** 1 pro Bombe, +1 für jede dritte in richtiger Reihenfolge am Stück, +1 bei Lieferung in den letzten 5 Sekunden.
 - **Kühlspray** taucht ab und zu auf und friert deine Zünder 6 Sekunden ein. **Boost-Felder** und Rampen geben Schub.
 - Harter Aufprall (≥ 9 m/s) wirft die Bombe aus dem Wagen. Mit **E** stellst du sie selbst ab, wenn eine andere dringender ist.

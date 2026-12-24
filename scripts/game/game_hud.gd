@@ -23,6 +23,7 @@ var _edge: ColorRect
 var _edge_mat: ShaderMaterial
 var _flash: ColorRect
 var _markers: Markers
+var _minimap: MiniMap
 var _center_box: CenterContainer
 var _speed_label: Label
 var _fps_label: Label
@@ -242,6 +243,7 @@ func _build_bottom(info: Dictionary) -> void:
 	mp.position = Vector2(36.0, -36.0)
 	_root.add_child(mp)
 	var mm := MiniMap.new()
+	_minimap = mm
 	mm.game = game
 	mm.cart = cart
 	mm.custom_minimum_size = MAP_SIZE
@@ -424,6 +426,8 @@ func _flash_screen(c: Color, a: float, sec: float) -> void:
 func _on_exploding(_b: Bomb, ends_run: bool) -> void:
 	if ends_run and (game.mode != Net.Mode.VERSUS or game.local().out):
 		_markers.visible = false
+		for m in _messages:  # alte Meldungen räumen das Bild für den Knall
+			m["ttl"] = minf(m["ttl"], 0.25)
 		var tw := create_tween()
 		for c in _root.get_children():
 			if c is Control and c != _flash and c != _end_banner and c != _center_box and c != _edge and c != _msg_box:
@@ -710,12 +714,17 @@ class Markers extends Control:
 			_text(kp + Vector2(0, 32), "%d m" % roundi(me.distance_to(game.cooler.position)), 14, kc)
 		var list: Array = game.bombs_of(game.local())
 		list.sort_custom(func(a: Bomb, b: Bomb) -> bool: return a.left > b.left)
+		var used := PackedVector2Array()
 		for b: Bomb in list:
 			if b.carried or b.is_queued_for_deletion():
 				continue
 			var d := me.distance_to(b.global_position)
 			var pl := _place(b.global_position + Vector3(0, 1.25, 0))
 			var p: Vector2 = pl[0]
+			for q in used:  # Marken, die übereinander liegen würden, nebeneinander stellen
+				if absf(p.x - q.x) < 66.0 and absf(p.y - q.y) < 60.0:
+					p.x = q.x + (66.0 if p.x >= q.x and q.x < size.x - 150.0 or q.x < 150.0 else -66.0)
+			used.append(p)
 			var hot := b.left < Bomb.URGENT and not b.frozen
 			var pulse := 0.5 + 0.5 * sin(t * (12.0 if b.left > 5.0 else 24.0))
 			var r := 21.0 + (4.0 * pulse if hot else 0.0)
@@ -730,7 +739,7 @@ class Markers extends Control:
 			draw_circle(p, r - 2.0, col.darkened(0.08))
 			draw_string(UiKit.font(true), p + Vector2(-20.0, 10.0), str(b.number), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 28, Color.WHITE)
 			_text(p + Vector2(0, r + 28.0), "%.1f" % b.left, 26 if not hot else 30, heat.lerp(Color.WHITE, 0.5 * pulse) if hot else heat)
-			_text(p + Vector2(0, r + 46.0), "%d m" % roundi(d), 14, Color(0.9, 0.93, 0.96, 0.85))
+			_text(p + Vector2(0, r + 47.0), "%d m" % roundi(d), 17, Color(0.9, 0.93, 0.96, 0.85))
 		var tg := game.get_target()
 		if not tg.is_empty():
 			var c2: Color = tg["color"]
@@ -748,7 +757,7 @@ class Markers extends Control:
 			draw_rect(Rect2(p2 - Vector2(27, 27), Vector2(54, 54)), Color.WHITE)
 			draw_rect(Rect2(p2 - Vector2(23, 23), Vector2(46, 46)), c2)
 			draw_string(UiKit.font(true), p2 + Vector2(-25.0, 13.0), str(tg["number"]), HORIZONTAL_ALIGNMENT_CENTER, 50.0, 36, Color.WHITE)
-			_text(p2 + Vector2(0, 62), "%d m" % roundi(me.distance_to(at)), 18, Color.WHITE)
+			_text(p2 + Vector2(0, 62), "%d m" % roundi(me.distance_to(at)), 20, Color.WHITE)
 
 
 # --- Minikarte -------------------------------------------------------------------
@@ -766,8 +775,11 @@ class MiniMap extends Control:
 	var _f := Vector2(0.0, -1.0)  ## Fahrtrichtung in Weltkoordinaten (x, z)
 	var _r := Vector2(1.0, 0.0)  ## "rechts" davon
 
+	var _yard: MeshInstance2D
+
 	func _ready() -> void:
 		clip_contents = true
+		_build_yard()
 
 	func _process(_d: float) -> void:
 		queue_redraw()
@@ -792,17 +804,30 @@ class MiniMap extends Control:
 		q.append(q[0])
 		draw_polyline(q, color, width)
 
-	func _draw_yard() -> void:
-		var o := PackedVector2Array()
-		for p in Yard.OUTLINE:
-			o.append(_w2m(p.x, p.y))
-		draw_colored_polygon(o, Color(0.075, 0.09, 0.11, 0.95))
-		_fill(-61.5, -43.6, -23.5, -13.6, Color(0.13, 0.15, 0.17))
-		_fill(-Yard.RAMP_X, Yard.RAMP_Z0, Yard.RAMP_X, Yard.RAMP_Z1, Color(0.16, 0.17, 0.18))
-		_fill(Yard.DECK.position.x, Yard.DECK.position.y, Yard.DECK.end.x, Yard.DECK.end.y, Color(0.21, 0.22, 0.23))
-		draw_circle(_w2m(Yard.ISLAND.x, Yard.ISLAND.y), Yard.ISLAND_R * (ROT_SCALE if rotating else size.x / (Yard.HALF_X * 2.0)), Color(0.36, 0.33, 0.28))
+	## Der Hof selbst ändert sich nie: einmal in Metern als ein einziges Mesh gebaut und danach nur noch
+	## verschoben, gedreht und skaliert (jedes Bild neu zu zeichnen kostete mehr als die ganze 3D-Szene).
+	func _build_yard() -> void:
+		var v := PackedVector2Array()
+		var cols := PackedColorArray()
+		var add := func(poly: PackedVector2Array, col: Color) -> void:
+			for k in Geometry2D.triangulate_polygon(poly):
+				v.append(poly[k])
+				cols.append(col)
+		var rect := func(x0: float, z0: float, x1: float, z1: float, col: Color) -> void:
+			add.call(PackedVector2Array([Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)]), col)
+		var disc := func(c: Vector2, r: float, col: Color) -> void:
+			var q := PackedVector2Array()
+			for k in 28:
+				q.append(c + Vector2.from_angle(TAU * k / 28.0) * r)
+			add.call(q, col)
+		var o := PackedVector2Array(Yard.OUTLINE)
+		add.call(o, Color(0.075, 0.09, 0.11, 0.95))
+		rect.call(-61.5, -43.6, -23.5, -13.6, Color(0.13, 0.15, 0.17))
+		rect.call(-Yard.RAMP_X, Yard.RAMP_Z0, Yard.RAMP_X, Yard.RAMP_Z1, Color(0.16, 0.17, 0.18))
+		rect.call(Yard.DECK.position.x, Yard.DECK.position.y, Yard.DECK.end.x, Yard.DECK.end.y, Color(0.21, 0.22, 0.23))
+		disc.call(Vector2(Yard.ISLAND.x, Yard.ISLAND.y), Yard.ISLAND_R, Color(0.36, 0.33, 0.28))
 		for t: Array in Yard.TANKS:
-			draw_circle(_w2m(t[0], t[1]), float(t[2]) * (ROT_SCALE if rotating else size.x / (Yard.HALF_X * 2.0)), Color(0.46, 0.45, 0.42))
+			disc.call(Vector2(t[0], t[1]), float(t[2]), Color(0.46, 0.45, 0.42))
 		for s: Dictionary in Yard.solids:
 			var kind: String = s["kind"]
 			if kind == "" or kind == "tank" and (s["h"] as Vector2).x > 3.4 or kind == "wall" or kind == "edge":
@@ -814,11 +839,30 @@ class MiniMap extends Control:
 			var q := PackedVector2Array()
 			for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 				var l := k * hh
-				q.append(_w2m(c.x + l.x * cs + l.y * sn, c.y - l.x * sn + l.y * cs))
+				q.append(Vector2(c.x + l.x * cs + l.y * sn, c.y - l.x * sn + l.y * cs))
 			var col: Color = s["col"]
-			draw_colored_polygon(q, col.lerp(Color(0.5, 0.55, 0.6), 0.35) if kind != "low" else col.darkened(0.3))
-		o.append(o[0])
-		draw_polyline(o, Color(0.75, 0.8, 0.85, 0.55), 1.5)
+			add.call(q, col.lerp(Color(0.5, 0.55, 0.6), 0.35) if kind != "low" else col.darkened(0.3))
+		for k in o.size():
+			var a := o[k]
+			var b := o[(k + 1) % o.size()]
+			var nrm := (b - a).orthogonal().normalized() * 0.35
+			add.call(PackedVector2Array([a + nrm, b + nrm, b - nrm, a - nrm]), Color(0.75, 0.8, 0.85, 0.55))
+		var arr: Array = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_COLOR] = cols
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var bg := ColorRect.new()
+		bg.color = Color(0.015, 0.02, 0.03, 0.92)
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.show_behind_parent = true
+		add_child(bg)
+		_yard = MeshInstance2D.new()
+		_yard.mesh = mesh
+		_yard.show_behind_parent = true
+		add_child(_yard)
 
 	func _draw() -> void:
 		rotating = Settings.map_rotate and cart != null
@@ -826,9 +870,8 @@ class MiniMap extends Control:
 			var fwd := cart.get_forward()
 			_f = Vector2(fwd.x, fwd.z).normalized() if Vector2(fwd.x, fwd.z).length() > 0.01 else _f
 			_r = Vector2(-_f.y, _f.x)
-		# Hintergrund außerhalb des Hofs dunkler, der Hof selbst etwas heller
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.015, 0.02, 0.03, 0.92))
-		_draw_yard()
+		var o := _w2m(0.0, 0.0)
+		_yard.transform = Transform2D(_w2m(1.0, 0.0) - o, _w2m(0.0, 1.0) - o, o)
 		if game == null:
 			return
 		var want := -1

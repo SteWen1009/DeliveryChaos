@@ -32,6 +32,7 @@ func _shot(shot_name: String) -> void:
 
 
 func _perf() -> void:
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	App.goto_arena()
 	await get_tree().create_timer(float(OS.get_environment("DC_WAIT") if OS.get_environment("DC_WAIT") != "" else "6")).timeout
 	var n := 0
@@ -40,8 +41,44 @@ func _perf() -> void:
 		await get_tree().process_frame
 		sum += Engine.get_frames_per_second()
 		n += 1
+	var vp := get_viewport().get_viewport_rid()
+	print("[WH] last: zeichenaufrufe=%d objekte=%d dreiecke=%dk knoten=%d prozess=%.2fms physik=%.2fms render-cpu=%.2fms gpu=%.2fms" % [
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+		RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), RenderingServer.viewport_get_measured_render_time_gpu(vp)])
 	print("[WH] perf %s %s fps=%.1f" % [Settings.preset_name(), Settings.gfx, sum / float(n)])
+	if OS.get_environment("DC_PROF") != "":
+		await _prof()
 	get_tree().quit(0)
+
+
+## Was kostet wie viel? Schaltet nacheinander Teile ab und misst die Bildzeit neu.
+func _prof() -> void:
+	var a := get_tree().current_scene
+	var steps: Array = [["alles an", func() -> void: pass],
+		["ohne HUD-Rechnen", func() -> void: a.hud.set_process(false)],
+		["ohne Minikarte", func() -> void: a.hud._minimap.visible = false],
+		["ohne Marker", func() -> void: a.hud._markers.visible = false],
+		["ohne Rand", func() -> void: a.hud._edge.visible = false],
+		["ohne HUD", func() -> void: a.hud.visible = false],
+		["ohne Bomben-Skript", func() -> void:
+			for b in a.game.bombs.values(): (b as Node).process_mode = Node.PROCESS_MODE_DISABLED],
+		["ohne Wagen/Figur-Skript", func() -> void: a.cart.process_mode = Node.PROCESS_MODE_DISABLED],
+		["ohne Figur", func() -> void: a.cart.rider.visible = false],
+		["ohne Ton", func() -> void: Audio.process_mode = Node.PROCESS_MODE_DISABLED],
+		["ohne Spielregeln", func() -> void: a.game.process_mode = Node.PROCESS_MODE_DISABLED],
+		["alle Skripte aus", func() -> void:
+			for n in a.get_children(): n.process_mode = Node.PROCESS_MODE_DISABLED],
+		["Welt unsichtbar", func() -> void:
+			for n in a.get_children():
+				if n is Node3D and n != a.rig: (n as Node3D).visible = false]]
+	for st: Array in steps:
+		(st[1] as Callable).call()
+		await _frames(20)
+		var t := Time.get_ticks_usec()
+		await _frames(150)
+		print("[WH] %-26s %.2f ms" % [st[0], float(Time.get_ticks_usec() - t) / 150000.0])
 
 
 func _look() -> void:
@@ -337,6 +374,22 @@ func _play() -> void:
 		print("[SIM] stufe=%d koennen=%.2f geliefert=%d punkte=%d zeit=%.0fs letzte zuendzeit=%.0fs" % [game.level, bot.skill, game.delivered, game.points, game.run_time, game.fuse_for(game.delivered)])
 		get_tree().quit(0)
 		return
+	if OS.get_environment("DC_CAM") != "":
+		arena.rig.set_mode(CameraRig.Mode.FIRST)
+	if OS.get_environment("DC_COOL") != "":
+		# Kühlspray direkt vor den Wagen stellen, ansehen, einsammeln, Wirkung ansehen
+		bot.process_mode = Node.PROCESS_MODE_DISABLED
+		cart.set_physics_process(false)
+		var at: Vector3 = cart.global_position + cart.get_forward() * 4.5 + Vector3(0, -Cart.RIDE_H, 0)
+		game.cooler.show_at(at)
+		await get_tree().create_timer(1.5).timeout
+		await _shot("cool_0")
+		cart.set_physics_process(true)
+		bot.process_mode = Node.PROCESS_MODE_INHERIT
+		game.cooler.show_at(cart.global_position)
+		for i in 3:
+			await get_tree().create_timer(0.5).timeout
+			await _shot("cool_%d" % (i + 1))
 	var next := every
 	var k := 0
 	while game.run_time < total and game.state == DeliveryGame.State.RUNNING:
@@ -349,7 +402,13 @@ func _play() -> void:
 			k += 1
 	print("[PLAY] nach %.1fs: geliefert=%d punkte=%d zustand=%d mittlere fps=%.0f" % [game.run_time, game.delivered, game.points, game.state, _fps_sum / maxf(_fps_n, 1)])
 	if game.state == DeliveryGame.State.RUNNING:
-		game.most_urgent(game.local()).left = 0.05
+		if OS.get_environment("DC_BLASTME") != "":
+			while game.carrying == null:
+				await get_tree().process_frame
+			await get_tree().create_timer(0.6).timeout
+			game.carrying.left = 0.05
+		else:
+			game.most_urgent(game.local()).left = 0.05
 	var t0 := Time.get_ticks_msec()
 	var times: Array[float] = [0.35, 0.62, 0.75, 1.0, 1.4, 2.0, 2.8, 3.6, 4.4]
 	for i in times.size():
