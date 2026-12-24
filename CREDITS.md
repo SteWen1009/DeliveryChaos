@@ -1,23 +1,85 @@
 # Credits
 
-## Texturen (CC0 / Public Domain) – ambientCG
-Alle Foto-Texturen stammen von [ambientCG.com](https://ambientcg.com) und stehen unter der
-[Creative Commons CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) Lizenz
-(frei nutzbar, auch kommerziell, Namensnennung nicht verpflichtend, hier aber gern):
+## Modelle, Texturen und Himmel – Poly Haven (CC0)
+Fotogescannte Assets von [polyhaven.com](https://polyhaven.com), Lizenz [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+(frei nutzbar, auch kommerziell; Namensnennung freiwillig, hier aber gern). Dateien umbenannt, sonst unverändert.
 
-| Verwendung | Material | Auflösung | Quelle |
-|---|---|---|---|
-| Hallenboden | Concrete034 | 2K | https://ambientcg.com/a/Concrete034 |
-| Kartons | Cardboard004 | 1K | https://ambientcg.com/a/Cardboard004 |
-| Metall (Wagen, Regale) | Metal038 | 1K | https://ambientcg.com/a/Metal038 |
-| Paletten | Planks037A | 1K | https://ambientcg.com/a/Planks037A |
-| Stoff (Jacke, Hose) | Fabric061 | 1K | https://ambientcg.com/a/Fabric061 |
+| Ordner | Asset | Urheber |
+|---|---|---|
+| `assets/m/bar1` | [Barrel_01](https://polyhaven.com/a/Barrel_01) | Jorge Camacho |
+| `assets/m/bar2` | [Barrel 02](https://polyhaven.com/a/Barrel_02) | Jorge Camacho |
+| `assets/m/bar3` | [Barrel 03](https://polyhaven.com/a/barrel_03) | Serhii Khromov |
+| `assets/m/cbox` | [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) | Rahul Chaudhary |
+| `assets/m/rb1` | [Concrete Road Barrier](https://polyhaven.com/a/concrete_road_barrier) | Amal Kumar |
+| `assets/m/rb2` | [Concrete Road Barrier 02](https://polyhaven.com/a/concrete_road_barrier_02) | Amal Kumar |
+| `assets/m/car` | [Covered Car](https://polyhaven.com/a/covered_car) | MP |
+| `assets/m/htruck` | [Hand Truck](https://polyhaven.com/a/hand_truck) | Mutanzom3D |
+| `assets/m/scart` | [Industrial Storage Cart](https://polyhaven.com/a/industrial_storage_cart) | Jule Bielitz |
+| `assets/m/tcart` | [Tool Cart](https://polyhaven.com/a/tool_cart) | Savva Zakharov |
+| `assets/m/pbox` | [Industrial Plastic Container](https://polyhaven.com/a/industrial_pastic_container) | Galo Benivegna |
+| `assets/m/pcr1` | [Plastic Crate 01](https://polyhaven.com/a/plastic_crate_01) | PierreB3D |
+| `assets/m/pcr2` | [Plastic Crate 02](https://polyhaven.com/a/plastic_crate_02) | Fabi_G |
+| `assets/m/jerry` | [Metal Jerrycan](https://polyhaven.com/a/metal_jerrycan) | Sean Buckley |
+| `assets/m/prop` | [Propane Tank](https://polyhaven.com/a/propane_tank) | Slinc |
+| `assets/m/lpg` | [Small Lpg Tank](https://polyhaven.com/a/small_lpg_tank) | Ulan Cabanilla |
+| `assets/m/gen` | [Portable Generator](https://polyhaven.com/a/portable_generator) | James Ray Cock |
+| `assets/m/mcr1` | [Old Military Crate](https://polyhaven.com/a/old_military_crate) | Jack Mavar |
+| `assets/m/mcr2` | [Wooden Military Crate](https://polyhaven.com/a/wooden_military_crate) | Prabhjinder Singh |
+| `assets/m/fence` | [Modular Chainlink Fence](https://polyhaven.com/a/modular_chainlink_fence) | James Ray Cock, Amal Kumar |
+| `assets/m/fac` | [Modular Factory Facade](https://polyhaven.com/a/modular_factory_facade) | James Ray Cock |
+| `assets/m/pipe` | [Modular Industrial Pipes 01](https://polyhaven.com/a/modular_industrial_pipes_01) | Jorge Camacho |
+| `assets/m/crane` | [Overhead Crane](https://polyhaven.com/a/overhead_crane) | Timothy3D |
+| `assets/m/tyre` | [Old Tyre](https://polyhaven.com/a/old_tyre) | MP |
+| `assets/m/ub1` | [Utility Box 01](https://polyhaven.com/a/utility_box_01) | James Ray Cock |
+| `assets/m/ub2` | [Utility Box 02](https://polyhaven.com/a/utility_box_02) | James Ray Cock |
+| `assets/m/wlamp` | [Industrial Wall Lamp](https://polyhaven.com/a/industrial_wall_lamp) | Kuutti Siitonen |
+| `assets/m/hlamp` | [Hanging Industrial Lamp](https://polyhaven.com/a/hanging_industrial_lamp) | Kuutti Siitonen |
+| `assets/m/flood` | [Flood Lights](https://polyhaven.com/a/flood_lights) | James Ray Cock |
+| `assets/m/wcr` | [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) | James Ray Cock |
+| `assets/m/ext` | [Korean Fire Extinguisher 01](https://polyhaven.com/a/korean_fire_extinguisher_01) | UM JOORIN |
+| `assets/m/wsign` | [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01) | Fran Calvente |
+| `assets/m/tbag` | [Trashbag](https://polyhaven.com/a/trashbag) | Benny Weimer |
+| `assets/m/tcan` | [Metal Trash Can](https://polyhaven.com/a/metal_trash_can) | GurJas Studios |
+| `assets/m/cbag` | [Cement Bag](https://polyhaven.com/a/cement_bag) | PierreB3D |
+| `assets/m/weld` | [Portable Welding Cart](https://polyhaven.com/a/portable_welding_cart) | Georgii Gorbunov |
+| `assets/m/aircon` | [Exterior Aircon Unit](https://polyhaven.com/a/exterior_aircon_unit) | Monsta3D |
+| `assets/t/asph` | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
+| `assets/t/hang` | [Hangar Concrete Floor](https://polyhaven.com/a/hangar_concrete_floor) | Dimitrios Savva |
+| `assets/t/conc` | [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva, Rico Cilliers |
+| `assets/t/pit` | [Asphalt Pit Lane](https://polyhaven.com/a/asphalt_pit_lane) | Dimitrios Savva |
+| `assets/t/brick` | [Factory Brick](https://polyhaven.com/a/factory_brick) | Rob Tuytel |
+| `assets/t/cont` | [Container Side](https://polyhaven.com/a/container_side) | Dimitrios Savva |
+| `assets/t/corr` | [Corrugated Iron](https://polyhaven.com/a/corrugated_iron) | Jenelle van Heerden, Dimitrios Savva |
+| `assets/t/boxp` | [Box Profile Metal Sheet](https://polyhaven.com/a/box_profile_metal_sheet) | Amal Kumar |
+| `assets/t/rm2` | [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel |
+| `assets/t/rm4` | [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar |
+| `assets/t/mpl` | [Metal Plate](https://polyhaven.com/a/metal_plate) | Rob Tuytel |
+| `assets/t/slab` | [Concrete Slab Wall](https://polyhaven.com/a/concrete_slab_wall) | Dimitrios Savva |
+| `assets/t/brush` | [Brushed Concrete ](https://polyhaven.com/a/brushed_concrete) | Dario Barresi, Dimitrios Savva |
+| `assets/hdr/sky.hdr` | [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) | Greg Zaal, Jarod Guest |
 
-Verwendet werden jeweils Farbe, Normalmap (OpenGL), Rauheit (bei Metall zusätzlich Metallizität)
-unter `assets/textures/`.
+## Figur – Microsoft Rocketbox (MIT)
+Körper, Texturen (`Construction_Male_07`) und Bewegungen (Motion Capture: Stehen, Gehen, Laufen, Sprinten) stammen aus der
+[Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), MIT-Lizenz: `assets/rider/LICENSE.md`.
+Die Bewegungen sind in `assets/rider/moves.res` zusammengefasst; Greifen, Vorlage, Aufspringen und Blinzeln rechnet `scripts/cart/rider.gd` dazu.
+
+## Texturen – ambientCG (CC0)
+Von [ambientCG.com](https://ambientcg.com), Lizenz CC0 1.0, unter `assets/textures/`:
+
+| Verwendung | Material |
+|---|---|
+| Kartons | [Cardboard004](https://ambientcg.com/a/Cardboard004) |
+| Metall (Wagen) | [Metal038](https://ambientcg.com/a/Metal038) |
+| Paletten, Holz | [Planks037A](https://ambientcg.com/a/Planks037A) |
+| Zündschnur, C4-Papier | [Fabric061](https://ambientcg.com/a/Fabric061) |
+
+## Klänge
+- `assets/audio/Music.mp3` und die übrigen Effekte in `assets/audio/sfx/`: vom Projektinhaber bereitgestellt (freie Musik).
+- `boom.mp3`: [Chunky Explosion](https://opengameart.org/content/chunky-explosion), `fuse.ogg`: [Simple Fuse Sound](https://opengameart.org/content/simple-fuse-sound) – OpenGameArt, CC0.
+- `alarm, beep, boom_low, clang, freeze, heart, thump, wind`: selbst erzeugt mit `tools/make_sfx.py`.
+- Weitere Klänge: `scripts/core/synth.gd` (selbst erzeugt).
 
 ## Sonstiges
-- Alle Modelle (Wagen, Figur, Halle, Kisten, Gabelstapler …) und Shader sind im Code selbst erzeugt.
-- Klänge in `assets/audio/sfx/` und `assets/audio/Music.mp3`: vom Projektinhaber bereitgestellt (freie Musik).
-- Weitere Klänge: `scripts/core/synth.gd` (selbst erzeugt).
+- Einkaufswagen, Bomben, Container, Silos, Kran, Stationen, Regalhalle, Explosionen und alle Shader sind im Code selbst erzeugt,
+  die Masken und Aufdrucke in `assets/t/yard/` mit `tools/bake_yard.py`.
 - Schrift: Bahnschrift / Segoe UI (Windows-Systemschrift).

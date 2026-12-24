@@ -16,6 +16,8 @@ var _game: DeliveryGame
 var _music_muted: bool = false
 var _in_arena: bool = false
 var _breath_cd: float = 8.0
+var _wind: AudioStreamPlayer
+var _heart_cd: float = 0.0
 
 
 func _ready() -> void:
@@ -27,6 +29,7 @@ func _ready() -> void:
 		_voices.append(v)
 	_roll = _loop_player("Roll", Synth.get_sound("roll"))
 	_rattle = _loop_player("Rattle", Synth.get_sound("rattle"))
+	_wind = _loop_player("Wind", loop_file("wind"))
 	_music = AudioStreamPlayer.new()
 	_music.name = "Music"
 	add_child(_music)
@@ -54,8 +57,10 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("toggle_music"):
 		_music_muted = not _music_muted
 		refresh_volumes()
+	_wind.volume_db = linear_to_db(maxf(Settings.vol_sfx, 0.0001)) - 19.0
 	if _in_arena and is_instance_valid(_cart):
 		_update_cart_loops(delta)
+		_update_heart(delta)
 	else:
 		_roll.volume_db = -80.0
 		_rattle.volume_db = -80.0
@@ -92,20 +97,40 @@ func use_arena_audio(cart: Cart, game: DeliveryGame = null) -> void:
 	cart.rider.footstep.connect(func(strength: float):
 		sfx_synth("step", lerpf(-22.0, -11.0, strength), randf_range(0.85, 1.2), Settings.vol_cart))
 	if game != null:
-		game.parcel_picked.connect(func(_p):
-			sfx_synth("pickup", -4.0, 1.0, Settings.vol_sfx)
-			sfx_file("can", -14.0, randf_range(1.0, 1.15), Settings.vol_sfx))
-		game.parcel_delivered.connect(func(_st, spoiled, _pts, _bonus):
-			sfx_synth("deliver", -2.0, 1.0 if not spoiled else 0.82, Settings.vol_sfx))
-		game.parcel_dropped.connect(func():
-			sfx_file("canFall", -6.0, 1.0, Settings.vol_sfx)
-			sfx_file("canBounce", -10.0, randf_range(0.95, 1.1), Settings.vol_sfx))
+		game.bomb_picked.connect(func(_b):
+			sfx_synth("pickup", -5.0, 0.9, Settings.vol_sfx)
+			sfx_file("can", -10.0, randf_range(0.8, 0.95), Settings.vol_sfx))
+		game.bomb_delivered.connect(func(_st, _pts, close: bool, in_order: bool):
+			sfx_synth("express" if close else "deliver", -3.0, 1.0 if in_order else 0.82, Settings.vol_sfx))
+		game.bomb_dropped.connect(func():
+			sfx_file("canFall", -6.0, 0.8, Settings.vol_sfx)
+			sfx_file("canBounce", -10.0, randf_range(0.8, 0.95), Settings.vol_sfx))
+		game.timers_frozen.connect(func(_s): sfx_file("freeze", -3.0, 1.0, Settings.vol_sfx))
+		game.bomb_exploding.connect(func(b: Bomb, ends: bool):
+			for i in 4:
+				play_at("beep", b.global_position, 2.0 if ends else -4.0, 1.25 + 0.06 * i, 30.0)
+				await get_tree().create_timer(0.09).timeout)
 		game.countdown.connect(func(n: int):
 			if n > 0:
 				sfx_synth("tick", -4.0, 0.9 + 0.1 * float(4 - n), Settings.vol_sfx)
 			else:
 				sfx_synth("go", -3.0, 1.0, Settings.vol_sfx))
-		game.round_over.connect(func(_r): sfx_synth("fanfare", -3.0, 1.0, Settings.vol_sfx))
+		game.round_over.connect(func(r: Dictionary):
+			if bool(r.get("record", false)) or int(r.get("winner", -1)) == game.local_id and game.mode == Net.Mode.VERSUS:
+				sfx_synth("fanfare", -3.0, 1.0, Settings.vol_sfx))
+
+
+## Herzschlag, wenn eine eigene Bombe gleich hochgeht: wird schneller und lauter.
+func _update_heart(delta: float) -> void:
+	_heart_cd -= delta
+	if not is_instance_valid(_game) or _game.state != DeliveryGame.State.RUNNING or _heart_cd > 0.0:
+		return
+	var b := _game.most_urgent(_game.local())
+	if b == null or b.left > 11.0 or b.frozen:
+		return
+	var k := clampf(1.0 - b.left / 11.0, 0.0, 1.0)
+	_heart_cd = lerpf(0.95, 0.46, k)
+	sfx_file("heart", lerpf(-12.0, 0.0, k), lerpf(0.95, 1.2, k), Settings.vol_sfx)
 
 
 func _update_cart_loops(delta: float) -> void:
@@ -128,9 +153,28 @@ func _update_cart_loops(delta: float) -> void:
 
 func _file(sfx_name: String) -> AudioStream:
 	if not _cache.has(sfx_name):
-		var path := SFX_DIR + sfx_name + ".mp3"
-		_cache[sfx_name] = load(path) if ResourceLoader.exists(path) else null
+		_cache[sfx_name] = null
+		for ext: String in [".mp3", ".ogg", ".wav"]:
+			if ResourceLoader.exists(SFX_DIR + sfx_name + ext):
+				_cache[sfx_name] = load(SFX_DIR + sfx_name + ext)
+				break
 	return _cache[sfx_name]
+
+
+## Datei als Schleife (eigene Kopie).
+func loop_file(sfx_name: String) -> AudioStream:
+	var st := _file(sfx_name)
+	if st == null:
+		return null
+	st = st.duplicate()
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	elif st is AudioStreamMP3:
+		(st as AudioStreamMP3).loop = true
+	elif st is AudioStreamWAV:
+		(st as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		(st as AudioStreamWAV).loop_end = int((st as AudioStreamWAV).get_length() * (st as AudioStreamWAV).mix_rate)
+	return st
 
 
 func sfx_file(sfx_name: String, db: float, pitch: float = 1.0, volume: float = 1.0) -> void:
@@ -155,6 +199,27 @@ func _play(stream: AudioStream, db: float, pitch: float, volume: float) -> void:
 	voice.volume_db = db + linear_to_db(volume)
 	voice.pitch_scale = pitch
 	voice.play()
+
+
+## Klang an einer Stelle in der Welt (Datei, sonst Synth). Räumt sich selbst auf.
+func play_at(sfx_name: String, pos: Vector3, db: float = 0.0, pitch: float = 1.0, unit: float = 9.0) -> void:
+	var st := _file(sfx_name)
+	if st == null:
+		st = Synth.get_sound(sfx_name)
+	var scene := get_tree().current_scene
+	if st == null or scene == null or Settings.vol_sfx <= 0.001:
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = st
+	p.unit_size = unit
+	p.max_db = 6.0
+	p.volume_db = db + linear_to_db(Settings.vol_sfx)
+	p.pitch_scale = pitch * randf_range(0.95, 1.05)
+	p.attenuation_filter_cutoff_hz = 9000.0
+	scene.add_child(p)
+	p.global_position = pos
+	p.finished.connect(p.queue_free)
+	p.play()
 
 
 func ui_hover() -> void:

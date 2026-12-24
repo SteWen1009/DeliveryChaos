@@ -1,0 +1,274 @@
+class_name Explosion
+extends Node3D
+## Große Explosion: Blitz, volumetrischer Feuerball, Druckwelle, Staubring, Funken, Trümmer, Rauchsäule, Brandfleck,
+## Nachglühen. Schleudert lose Gegenstände und Wagen weg.
+
+static var _vol: NoiseTexture3D
+
+var _t: float = 0.0
+var _ball: MeshInstance3D
+var _mat: ShaderMaterial
+var _light: OmniLight3D
+var _wave: MeshInstance3D
+var _wave_mat: ShaderMaterial
+var _size: float = 7.0
+
+
+## Rauschvolumen schon beim Laden backen (läuft im Hintergrund).
+static func prepare() -> void:
+	if _vol != null:
+		return
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.05
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = 4
+	n.seed = 12
+	_vol = NoiseTexture3D.new()
+	_vol.width = 64
+	_vol.height = 64
+	_vol.depth = 64
+	_vol.seamless = true
+	_vol.normalize = true
+	_vol.noise = n
+
+
+static func spawn(parent: Node3D, pos: Vector3, size: float = 5.4) -> Explosion:
+	prepare()
+	var e := Explosion.new()
+	e._size = size
+	parent.add_child(e)
+	e.global_position = pos
+	e._build()
+	return e
+
+
+func _build() -> void:
+	set_meta("dynamic_gi", true)
+	var q := Settings.lvl("detail")
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 32
+	sm.rings = 16
+	_ball = MeshInstance3D.new()
+	_ball.mesh = sm
+	_ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ball.scale = Vector3.ONE * _size
+	_mat = ShaderMaterial.new()
+	_mat.shader = load("res://shaders/fireball.gdshader")
+	_mat.set_shader_parameter("vol", _vol)
+	_mat.set_shader_parameter("seed", randf() * 3.0)
+	_mat.set_shader_parameter("steps", [20, 28, 40, 56][clampi(q, 0, 3)])
+	_mat.set_shader_parameter("sun_dir", EnvKit.sun_dir())
+	_ball.material_override = _mat
+	add_child(_ball)
+
+	_wave = MeshInstance3D.new()
+	_wave.mesh = sm
+	_wave_mat = ShaderMaterial.new()
+	_wave_mat.shader = load("res://shaders/shockwave.gdshader")
+	_wave.material_override = _wave_mat
+	_wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_wave)
+
+	_light = OmniLight3D.new()
+	_light.light_color = Color(1.0, 0.66, 0.34)
+	_light.omni_range = 46.0
+	_light.light_energy = 40.0
+	_light.light_size = 1.5
+	_light.light_specular = 0.0  # Pfützen spiegeln das Feuer schon per SSR; ein Punktlicht würde darin unendlich hell
+	_light.shadow_enabled = Settings.lvl("shadow") >= 1
+	_light.position.y = 2.4
+	_light.light_volumetric_fog_energy = 0.35
+	add_child(_light)
+
+	_add_ring()
+	for a: Array in [[170 if q >= 2 else 80, 1.7, 21.0, 72.0], [90 if q >= 2 else 40, 2.6, 12.0, 80.0]]:
+		var s := Fx.sparks(a[0], a[1], a[2], a[3])
+		s.position.y = 0.6
+		(s.process_material as ParticleProcessMaterial).scale_min = 1.0
+		(s.process_material as ParticleProcessMaterial).scale_max = 3.2
+		(s.process_material as ParticleProcessMaterial).collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+		(s.process_material as ParticleProcessMaterial).collision_bounce = 0.35
+		(s.process_material as ParticleProcessMaterial).collision_friction = 0.4
+		add_child(s)
+		s.emitting = true
+	_add_debris(q)
+	_add_smoke(q)
+	_add_floor_collision()
+	_add_scorch()
+	var fire := Fx.plume(30, 1.1, 0.7, 1.5, [[0.0, Color(2.2, 0.8, 0.16, 0.0)], [0.15, Color(2.2, 0.7, 0.10, 0.7)], [0.6, Color(1.0, 0.18, 0.02, 0.45)], [1.0, Color(0.1, 0.04, 0.03, 0.0)]], 2.2)
+	(fire.process_material as ParticleProcessMaterial).emission_sphere_radius = 1.3
+	fire.draw_pass_1 = _fire_quad()
+	fire.position.y = 0.2
+	add_child(fire)
+	get_tree().create_timer(6.5, false).timeout.connect(func() -> void:
+		if is_instance_valid(fire):
+			fire.emitting = false)
+
+	Audio.play_at("boom", global_position + Vector3.UP, 8.0, 0.9, 34.0)
+	Audio.play_at("boom_low", global_position + Vector3.UP, 9.0, 1.0, 40.0)
+	_push()
+
+
+static func _fire_quad() -> QuadMesh:
+	var q := QuadMesh.new()
+	var m := Fx.smoke_material(Color.WHITE, false, true, 0.3)
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	q.material = m
+	return q
+
+
+func _add_ring() -> void:
+	var p := GPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 64
+	p.lifetime = 2.8
+	p.visibility_aabb = AABB(Vector3(-25, -2, -25), Vector3(50, 10, 50))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = 1.6
+	pm.emission_ring_inner_radius = 1.2
+	pm.emission_ring_height = 0.2
+	pm.direction = Vector3.UP
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.8
+	pm.radial_velocity_min = 15.0
+	pm.radial_velocity_max = 24.0
+	pm.damping_min = 14.0
+	pm.damping_max = 19.0
+	pm.gravity = Vector3(0, 0.3, 0)
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.scale_min = 2.4
+	pm.scale_max = 4.4
+	pm.scale_curve = Fx.curve([Vector2(0, 0.25), Vector2(0.25, 0.75), Vector2(1, 1)])
+	pm.color_ramp = Fx.ramp([[0.0, Color(0.20, 0.16, 0.125, 0.7)], [0.3, Color(0.19, 0.16, 0.13, 0.42)], [1.0, Color(0.18, 0.16, 0.14, 0.0)]])
+	pm.anim_offset_max = 1.0
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.material = Fx._shared_smoke()
+	p.draw_pass_1 = q
+	p.position.y = 0.5
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	p.emitting = true
+
+
+func _add_debris(q: int) -> void:
+	for k in 3:
+		var p := GPUParticles3D.new()
+		p.one_shot = true
+		p.explosiveness = 1.0
+		p.amount = [10, 18, 30, 44][clampi(q, 0, 3)]
+		p.lifetime = 4.5
+		p.fixed_fps = 60
+		p.visibility_aabb = AABB(Vector3(-30, -2, -30), Vector3(60, 30, 60))
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		pm.emission_sphere_radius = 0.6
+		pm.direction = Vector3.UP
+		pm.spread = 68.0
+		pm.initial_velocity_min = 5.0
+		pm.initial_velocity_max = 19.0
+		pm.gravity = Vector3(0, -9.8, 0)
+		pm.particle_flag_rotate_y = false
+		pm.angular_velocity_min = -720.0
+		pm.angular_velocity_max = 720.0
+		pm.angle_min = -180.0
+		pm.angle_max = 180.0
+		pm.scale_min = 0.35
+		pm.scale_max = 1.5
+		pm.scale_curve = Fx.curve([Vector2(0, 1), Vector2(0.85, 1), Vector2(1, 0)])
+		pm.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+		pm.collision_bounce = 0.3
+		pm.collision_friction = 0.55
+		p.process_material = pm
+		var g := Geo.new()
+		var r := RandomNumberGenerator.new()
+		r.seed = 5 + k
+		g.box(Vector3.ZERO, Vector3(r.randf_range(0.08, 0.2), r.randf_range(0.02, 0.09), r.randf_range(0.1, 0.3)), Basis.from_euler(Vector3(r.randf(), r.randf(), r.randf()) * 3.0))
+		var mats: Array[Material] = [YardKit.pbr("asph", 1.0, Color(0.8, 0.8, 0.8), 1), Mats.steel_dark(), Mats.photo("wood", Color(0.5, 0.42, 0.35), 1.5)]
+		p.draw_pass_1 = g.commit(null, mats[k])
+		add_child(p)
+		p.emitting = true
+
+
+func _add_smoke(q: int) -> void:
+	var sm := Fx.plume([24, 40, 64, 90][clampi(q, 0, 3)], 9.0, 2.6, 7.5, [[0.0, Color(0.10, 0.09, 0.085, 0.0)], [0.08, Color(0.09, 0.085, 0.08, 0.75)], [0.5, Color(0.17, 0.16, 0.155, 0.42)], [1.0, Color(0.32, 0.31, 0.30, 0.0)]], 3.4)
+	(sm.process_material as ParticleProcessMaterial).emission_sphere_radius = 1.1
+	sm.position.y = 0.8
+	sm.emitting = false
+	add_child(sm)
+	get_tree().create_timer(0.7, false).timeout.connect(func() -> void:
+		if is_instance_valid(sm):
+			sm.emitting = true)
+	get_tree().create_timer(14.0, false).timeout.connect(func() -> void:
+		if is_instance_valid(sm):
+			sm.emitting = false)
+
+
+func _add_floor_collision() -> void:
+	var c := GPUParticlesCollisionBox3D.new()
+	c.size = Vector3(70, 2, 70)
+	c.position.y = -1.0 - global_position.y + Yard.height_at(global_position.x, global_position.z)
+	add_child(c)
+
+
+func _add_scorch() -> void:
+	var d := Decal.new()
+	d.texture_albedo = load("res://assets/t/yard/scorch.png")
+	d.size = Vector3(_size * 1.7, 2.0, _size * 1.7)
+	d.cull_mask = 16
+	d.rotation.y = randf() * TAU
+	get_parent().add_child(d)
+	d.global_position = Vector3(global_position.x, Yard.height_at(global_position.x, global_position.z), global_position.z)
+
+
+func _push() -> void:
+	var sp := SphereShape3D.new()
+	sp.radius = 13.0
+	var pq := PhysicsShapeQueryParameters3D.new()
+	pq.shape = sp
+	pq.transform = Transform3D(Basis.IDENTITY, global_position)
+	pq.collision_mask = 2 | 4
+	for hit in get_world_3d().direct_space_state.intersect_shape(pq, 64):
+		var b: Object = hit["collider"]
+		if b is RigidBody3D:
+			var rb := b as RigidBody3D
+			var d := rb.global_position - global_position
+			var f := clampf(1.0 - d.length() / 13.0, 0.0, 1.0)
+			d.y = maxf(d.y, 0.0) + 0.6 * maxf(d.length(), 1.0)
+			var v := d.normalized() * (3.0 + 17.0 * f * f)
+			if rb is Cart:
+				(rb as Cart).blast(v, f)
+			else:
+				rb.sleeping = false
+				rb.linear_velocity += v
+				rb.angular_velocity += Vector3(randf_range(-9, 9), randf_range(-6, 6), randf_range(-9, 9)) * f
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	if _ball != null:
+		_mat.set_shader_parameter("age", _t)
+		_ball.position.y = _size * 0.30 + _t * 1.35
+		_ball.scale = Vector3.ONE * _size * (1.0 + 0.07 * _t)
+		if _t > 6.6:
+			_ball.queue_free()
+			_ball = null
+	if _wave != null:
+		var f := _t / 0.55
+		_wave.scale = Vector3.ONE * lerpf(1.0, 34.0, 1.0 - pow(1.0 - minf(f, 1.0), 2.0))
+		_wave_mat.set_shader_parameter("strength", 0.11 * (1.0 - minf(f, 1.0)))
+		if f >= 1.0:
+			_wave.queue_free()
+			_wave = null
+	var e := 40.0 * exp(-_t * 9.0) + 13.0 * exp(-_t * 1.9) + (1.6 if _t < 6.5 else maxf(0.0, 1.6 - (_t - 6.5)))
+	_light.light_energy = e * (0.88 + 0.12 * sin(_t * 41.0) * sin(_t * 23.0))
+	_light.omni_range = lerpf(46.0, 14.0, minf(_t / 3.0, 1.0))
+	if _t > 26.0:
+		queue_free()

@@ -217,7 +217,7 @@ func _build_controls() -> VBoxContainer:
 	v.add_child(maprow)
 	v.add_child(_section("CONTROLLER"))
 	var rumble := ChoiceRow.new().setup("Vibration", ["Aus", "An"], 1 if Settings.rumble else 0,
-		"Der Controller vibriert bei Aufprall, Landung, Boost, Lieferung und fallen gelassenem Essen.")
+		"Der Controller vibriert bei Aufprall, Landung, Boost, Lieferung, Explosion und verlorener Bombe.")
 	rumble.value_changed.connect(func(i: int) -> void:
 		Settings.rumble = i == 1
 		Rumble.pulse(0.5, 0.5, 0.25))

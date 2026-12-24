@@ -22,7 +22,7 @@ func _ready() -> void:
 	page.custom_minimum_size = Vector2(760.0, 0.0)
 	frame.add_child(page)
 	page.add_child(UiKit.label("BESTENLISTE", 34, UiKit.PAPER, true))
-	page.add_child(UiKit.label("Einzelspieler, 2 Minuten. Jeder Fahrername zählt als eigene Person mit dem besten Ergebnis.",
+	page.add_child(UiKit.label("Einzelspieler: Wie viele Bomben bis zur ersten Explosion? Jeder Fahrername zählt mit seinem besten Ergebnis.",
 		17, UiKit.MUTED, false))
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0.0, 480.0)

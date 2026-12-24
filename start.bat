@@ -46,11 +46,20 @@ if exist "%GODOT_DIR%\Godot_v%GODOT_VER%-stable_win64.exe" set "GODOT=%GODOT_DIR
 if not defined GODOT goto :no_godot
 
 :have_godot
-rem Beim ersten Start (oder nach einem frischen Download) Projekt einmal einrichten
-if exist "%PROJECT_DIR%.godot\global_script_class_cache.cfg" goto :launch
+rem Beim ersten Start und nach jedem Update (andere Nummer in version.txt) Projekt einmal einrichten:
+rem Godot wandelt dabei Modelle und Texturen um. Der Stempel liegt in .godot und kommt nie ins Repo.
+set "DC_VER=0"
+set "DC_HAVE=-"
+if exist "%PROJECT_DIR%version.txt" set /p DC_VER=<"%PROJECT_DIR%version.txt"
+if exist "%PROJECT_DIR%.godot\dc_version.txt" set /p DC_HAVE=<"%PROJECT_DIR%.godot\dc_version.txt"
+if not exist "%PROJECT_DIR%.godot\global_script_class_cache.cfg" goto :setup
+if "%DC_VER%"=="%DC_HAVE%" goto :launch
+:setup
 echo.
-echo  Erster Start: Das Spiel wird eingerichtet - das dauert etwa eine Minute ...
+echo  Das Spiel wird eingerichtet - das passiert nur beim ersten Start
+echo  und nach einem Update und dauert ein bis drei Minuten ...
 "%GODOT%" --headless --path "%PROJECT_ARG%" --import >nul 2>nul
+if exist "%PROJECT_DIR%.godot\global_script_class_cache.cfg" copy /y "%PROJECT_DIR%version.txt" "%PROJECT_DIR%.godot\dc_version.txt" >nul
 
 :launch
 if defined DC_NO_LAUNCH goto :dry_run

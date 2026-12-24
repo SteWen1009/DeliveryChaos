@@ -1,49 +1,27 @@
 class_name GuideArrow
 extends Node3D
-## Flacher Pfeil auf dem Boden kurz vor dem Wagen: zeigt zum nächsten Paket bzw. zur passenden Station.
-## Dunkler Rand, leicht pulsierend. Farbe = Ziel (Spielerfarbe, Gold bei Express, Stationsfarbe bei Lieferung).
+## Lichtprojektor am Wagen: wirft mit geladener Bombe einen Pfeil auf den Boden, der zur Zielstation zeigt.
+## Ohne Bombe bleibt er aus – welche zuerst dran ist, muss man an den Zündern selbst ablesen.
 
 var game: DeliveryGame
 var cart: Cart
 
-var _arrow: MeshInstance3D
-var _mat: StandardMaterial3D
+var _decal: Decal
 var _t: float = 0.0
+var _show: float = 0.0
 
 
 func _init() -> void:
 	top_level = true
-	_arrow = MeshInstance3D.new()
-	var rim := MeshBuilder.new()
-	var fill := MeshBuilder.new()
-	_shape(rim, 1.0, 0.0)
-	_shape(fill, 0.74, 0.004)
-	var mesh := ArrayMesh.new()
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.02, 0.025, 0.03, 0.85)
-	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rim.commit(mesh, dark)
-	_mat = StandardMaterial3D.new()
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fill.commit(mesh, _mat)
-	_arrow.mesh = mesh
-	_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_arrow)
-
-
-## Pfeilumriss (Spitze zeigt nach -Z), s = Skalierung des Umrisses, y = Höhe.
-func _shape(mb: MeshBuilder, s: float, y: float) -> void:
-	var tip := Vector3(0.0, y, -0.62 * s)
-	var hl := Vector3(-0.36 * s, y, -0.02 * s)
-	var hr := Vector3(0.36 * s, y, -0.02 * s)
-	mb.add_tri(tip, hr, hl, Vector3.UP)
-	var sl := Vector3(-0.13 * s, y, -0.02 * s)
-	var sr := Vector3(0.13 * s, y, -0.02 * s)
-	var bl := Vector3(-0.13 * s, y, 0.5 * s)
-	var br := Vector3(0.13 * s, y, 0.5 * s)
-	mb.add_quad(sl, sr, br, bl, Vector3.UP)
+	_decal = Decal.new()
+	_decal.size = Vector3(1.5, 1.6, 2.1)
+	_decal.texture_albedo = load("res://assets/t/yard/arrow.png")
+	_decal.texture_emission = load("res://assets/t/yard/arrow.png")
+	_decal.albedo_mix = 0.0
+	_decal.cull_mask = 16
+	_decal.upper_fade = 0.05
+	_decal.lower_fade = 0.05
+	add_child(_decal)
 
 
 func _process(delta: float) -> void:
@@ -51,24 +29,24 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var target := game.get_target()
-	if target.is_empty() or game.state != DeliveryGame.State.RUNNING:
-		visible = false
+	var on := not target.is_empty() and game.state == DeliveryGame.State.RUNNING
+	_show = move_toward(_show, 1.0 if on else 0.0, delta * 6.0)
+	visible = _show > 0.01
+	if not on:
+		_decal.emission_energy = 3.0 * _show
 		return
-	visible = true
 	var c: Color = target["color"]
-	_mat.albedo_color = Color(c.r, c.g, c.b, 0.9)
+	_decal.modulate = c.lightened(0.1)
 	var xf := cart.get_global_transform_interpolated()
-	var base := Vector3(xf.origin.x, 0.05, xf.origin.z)
 	var f := -xf.basis.z
 	f.y = 0.0
 	f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
+	var base := Vector3(xf.origin.x, 0.0, xf.origin.z) + f * 2.9
 	var to: Vector3 = (target["pos"] as Vector3) - base
 	to.y = 0.0
 	if to.length() < 0.1:
 		visible = false
 		return
-	var yaw := atan2(-to.x, -to.z)
-	global_position = base + f * 2.5
-	rotation = Vector3(0.0, yaw, 0.0)
-	var pulse := 1.0 + 0.07 * sin(_t * 5.0)
-	scale = Vector3(pulse, 1.0, pulse)
+	global_position = Vector3(base.x, Yard.height_at(base.x, base.z), base.z)
+	rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-delta * 14.0))
+	_decal.emission_energy = _show * (3.2 + 0.9 * sin(_t * 5.0))

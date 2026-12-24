@@ -12,6 +12,7 @@ signal impact(strength: float)
 signal jumped
 signal landed(strength: float)
 signal boosted
+signal blasted(v: Vector3, strength: float)
 
 const WHEEL_R := 0.10
 const RIDE_H := 0.32  ## Höhe des Körper-Ursprungs über dem Boden in Ruhe
@@ -57,6 +58,7 @@ var steer_smooth: float = 0.0
 var sliding: bool = false
 var air_time: float = 0.0
 var boost_left: float = 0.0
+var knocked: float = 0.0  ## Restzeit, in der der Wagen nach einer Explosion hilflos durch die Luft wirbelt
 var lean: float = 0.0
 var is_braking: bool = false
 
@@ -172,7 +174,24 @@ func boost(strength: float = 3.5) -> void:
 	boosted.emit()
 
 
+## Von einer Explosion getroffen: Wagen wird weggeschleudert und überschlägt sich, solange knocked > 0.
+func blast(v: Vector3, f: float) -> void:
+	linear_velocity += v
+	_prev_hvel = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	if f > 0.25:
+		knocked = 6.0
+		physics_material_override.friction = 0.6
+		physics_material_override.bounce = 0.25
+		var ax := v.cross(Vector3.UP).normalized()
+		angular_velocity = -ax * (5.0 + 7.0 * f) + Vector3(randf_range(-2, 2), randf_range(-3, 3), randf_range(-2, 2))
+	blasted.emit(v, f)
+
+
 func teleport(pos: Vector3, yaw: float) -> void:
+	knocked = 0.0
+	if physics_material_override != null:
+		physics_material_override.friction = 0.0
+		physics_material_override.bounce = 0.0
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0.0, RIDE_H, 0.0))
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
@@ -217,6 +236,17 @@ func _yaw_rate_for(speed: float) -> float:
 
 
 func _physics_process(dt: float) -> void:
+	if knocked > 0.0:
+		knocked -= dt
+		grounded_count = 0
+		forward_speed = linear_velocity.dot(get_forward())
+		_prev_hvel = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+		_expected_dv = Vector3.ZERO
+		visual.rotation = visual.rotation.lerp(Vector3.ZERO, 1.0 - exp(-dt * 6.0))
+		if knocked <= 0.0:
+			var fk := get_forward()
+			teleport(Vector3(global_position.x, maxf(global_position.y - RIDE_H, 0.0) + 0.3, global_position.z), atan2(-fk.x, -fk.z))
+		return
 	_gather_input()
 	if want_reset:
 		want_reset = false

@@ -9,13 +9,15 @@ var is_bot: bool = false
 var is_local: bool = false
 var away: bool = false  ## Mitspieler hat die Runde verlassen
 var cart: Node3D  ## Cart (Physik, lokal/Bot auf dem Host) oder RemoteCart (Proxy)
-var carrying: Parcel
+var carrying: Bomb
 var delivered: int = 0
 var points: int = 0
 var streak: int = 0
 var best_streak: int = 0
-var last_delivery_t: float = 999999.0  ## Zeitpunkt der letzten Lieferung (Gleichstand: wer zuerst)
-var wrong_cd: float = 0.0
+var out: bool = false  ## Versus: eigene Bombe explodiert
+var out_t: float = 999999.0  ## Zeitpunkt des Ausscheidens
+var freeze_t: float = 0.0  ## Restzeit des Kühlsprays (Zünder stehen still)
+var claim: int = -1  ## Bot: Bombe, die er gerade holt
 
 
 func color() -> Color:

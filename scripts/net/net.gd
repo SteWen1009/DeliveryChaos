@@ -1,7 +1,7 @@
 extends Node
 ## Autoload "Net": Online-Mehrspieler über öffentliche MQTT-Broker (kein Router-Einstellen nötig).
 ##
-## Host-Autorität für das Spiel (Lobby, Pakete, Punkte, Zeit, Bots), jeder fährt seinen Wagen lokal.
+## Host-Autorität für das Spiel (Lobby, Bomben, Punkte, Bots), jeder fährt seinen Wagen lokal.
 ## Spielcode = 1 Zeichen Server (H HiveMQ, E EMQX, M Mosquitto, L lokaler Testbroker) + 5 Zeichen.
 ## Themen: deliverychaos/v2/<code>/up (Mitspieler -> Host), .../dn/all (Host -> alle),
 ##         .../dn/<sitzung> (Host -> einer), deliverychaos/v2/rooms/<code> (retained, Liste offener Spiele).
@@ -23,7 +23,7 @@ enum Role { OFFLINE, HOST, CLIENT }
 enum Msg { HELLO, WELCOME, LOBBY, START, CART, SNAP, EVENT, IMPACT, RESULT, TOLOBBY, PING, PONG, BYE, PROFILE }
 enum Mode { COOP, VERSUS }
 
-const VERSION := 3
+const VERSION := 4
 const MAX_PLAYERS := 5
 const BOT_ID_BASE := 10
 const ROOT := "deliverychaos/v2"
@@ -44,7 +44,7 @@ var lobby: Dictionary = {}
 var game_config: Dictionary = {}
 var in_game: bool = false
 var broker_override: String = ""  ## "host:port" (nur Tests)
-var test_round_sec: int = 0  ## nur Tests: kurze Runde
+var test_fuse: float = 0.0  ## nur Tests: feste Zündzeit
 
 var _mq: MqttClient
 var _letter: String = ""
@@ -177,7 +177,7 @@ func host_game() -> void:
 		_bot_order.append(n)
 	_bot_order.shuffle()
 	_bot_colors = [-1, -1, -1, -1]
-	lobby = {"mode": Mode.COOP, "round": Settings.round_minutes, "bots": Settings.bots, "state": 0, "players": []}
+	lobby = {"mode": Mode.COOP, "level": Settings.level, "bots": Settings.bots, "state": 0, "players": []}
 	var letters: Array = ["L"] if broker_override != "" else ["H", "E", "M"]
 	var ok := false
 	for letter in letters:
@@ -273,10 +273,11 @@ func set_bots(n: int) -> void:
 		_publish_room()
 
 
-func set_round_minutes(m: int) -> void:
+## Schwierigkeit 0 Leicht .. 3 Wahnsinn (DeliveryGame.LEVELS)
+func set_level(m: int) -> void:
 	if role == Role.HOST:
-		lobby["round"] = clampi(m, 2, 5)
-		Settings.round_minutes = int(lobby["round"])
+		lobby["level"] = clampi(m, 0, 3)
+		Settings.level = int(lobby["level"])
 		lobby_changed.emit()
 		_broadcast_lobby()
 
@@ -303,7 +304,7 @@ func start_game_as_host() -> void:
 		return
 	var mode: int = int(lobby["mode"])
 	var cfg := {
-		"mode": mode, "round_sec": test_round_sec if test_round_sec > 0 else int(lobby["round"]) * 60, "seed": randi() % 1000000,
+		"mode": mode, "level": int(lobby["level"]), "test_fuse": test_fuse, "seed": randi() % 1000000,
 		"start_id": randi() % 1000000, "players": (lobby["players"] as Array).duplicate(true),
 	}
 	game_config = cfg

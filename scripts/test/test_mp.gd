@@ -32,7 +32,7 @@ func _wait_game() -> DeliveryGame:
 func _attach_driver(game: DeliveryGame) -> void:
 	var sc := get_tree().current_scene
 	var nav := NavGrid.new()
-	nav.build(sc.info["solids"], ArenaProps.HALF_X, ArenaProps.HALF_Z)
+	nav.build(sc.info["solids"], Yard.HALF_X, Yard.HALF_Z)
 	var bd := BotDriver.new()
 	sc.add_child(bd)
 	bd.setup(sc.cart, game.local(), game, nav)
@@ -45,7 +45,7 @@ func _play(game: DeliveryGame, tag: String) -> void:
 	var next_log := 10.0
 	var moved_check := {}
 	var shot_done := false
-	while game.state != DeliveryGame.State.ENDED and t < 120.0:
+	while game.state != DeliveryGame.State.ENDED and t < 100.0:
 		await get_tree().create_timer(0.5).timeout
 		t += 0.5
 		if OS.get_environment("DC_SHOT") != "" and not shot_done and t >= 22.0 and tag == "CLIENT":
@@ -66,7 +66,7 @@ func _play(game: DeliveryGame, tag: String) -> void:
 			for id in game.players:
 				var p2: PlayerState = game.players[id]
 				s += "%s=%dP/%dPkt " % [p2.player_name, p2.points, p2.delivered]
-			_log("%s t=%ds state=%d zeit=%.0f | %s" % [tag, int(t), game.state, game.time_left, s])
+			_log("%s t=%ds state=%d zeit=%.0f | %s" % [tag, int(t), game.state, game.run_time, s])
 	await get_tree().create_timer(4.5).timeout
 	if OS.get_environment("DC_SHOT") != "" and tag == "CLIENT":
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("DC_SHOT").replace(".png", "_ende.png"))
@@ -74,13 +74,13 @@ func _play(game: DeliveryGame, tag: String) -> void:
 	for id in game.players:
 		var p3: PlayerState = game.players[id]
 		var mv := float(moved_check.get(id, -1.0))
-		out += "%s: %d Punkte, %d Pakete, bewegt=%.0fm | " % [p3.player_name, p3.points, p3.delivered, mv]
+		out += "%s: %d Punkte, %d Bomben, bewegt=%.0fm | " % [p3.player_name, p3.points, p3.delivered, mv]
 	_log("%s ENDE state=%d modus=%d | %s" % [tag, game.state, game.mode, out])
 	var res := game.last_result
 	if not res.is_empty():
 		var names := ""
 		for e in res["ranking"]:
-			names += "%s(%d) " % [e["name"], int(e["points"])]
+			names += "%s(%d Pkt, %.0fs) " % [e["name"], int(e["points"]), float(e["time"])]
 		_log("%s ERGEBNIS: team=%d gewinner=%d rang: %s" % [tag, int(res["team_points"]), int(res["winner"]), names])
 	else:
 		_log("%s KEIN ERGEBNIS EMPFANGEN" % tag)
@@ -94,7 +94,7 @@ func _host() -> void:
 	var bots := int(_args[1])
 	var humans := int(_args[2])
 	var dir := _args[3]
-	Net.test_round_sec = 45
+	Net.test_fuse = float(OS.get_environment("DC_FUSE")) if OS.get_environment("DC_FUSE") != "" else 26.0
 	Net.game_start.connect(func(_c: Dictionary) -> void: App.goto_arena())
 	Net.host_game()
 	var r: Array = await Net.join_result

@@ -1,5 +1,5 @@
 extends Node3D
-## Runde "Lieferrausch": große Lagerhalle, 8 Stationen. Einzelspieler, Miteinander oder Gegeneinander
+## Runde "Bombenkurier": Industriehof mit 8 Sprengkammern. Einzelspieler, Miteinander oder Gegeneinander
 ## (online, mit Computergegnern). Die Konfiguration kommt aus Net.game_config bzw. wird für Einzelspieler gebaut.
 
 var cart: Cart  ## eigener Wagen
@@ -17,7 +17,8 @@ var _tag_t: float = 0.0
 
 func _solo_config() -> Dictionary:
 	return {
-		"mode": DeliveryGame.MODE_SOLO, "round_sec": 120, "seed": randi() % 100000,
+		"mode": DeliveryGame.MODE_SOLO, "level": 1, "seed": randi() % 100000,
+		"test_fuse": float(OS.get_environment("DC_FUSE")) if App.test_mode and OS.get_environment("DC_FUSE") != "" else 0.0,
 		"players": [{"id": 0, "name": Settings.player_name, "color": Settings.color_index, "bot": false}],
 	}
 
@@ -39,19 +40,7 @@ func _ready() -> void:
 		sun.shadow_enabled = false
 	add_child(sun)
 
-	var hall := HallBuilder.build({
-		"half_x": ArenaProps.HALF_X,
-		"half_z": ArenaProps.HALF_Z,
-		"rows": [] if dbg.contains("noracks") else ArenaProps.ROWS,
-		"row_len": ArenaProps.ROW_LEN,
-		"colliders": true,
-		"quality": Settings.lvl("detail"),
-		"seed": 1234,
-		"density": 0.8,
-		"paint": ArenaProps.floor_paint(),
-	})
-	add_child(hall)
-	info = ArenaProps.build(self)  # feste Zufallszahl: bei allen Spielern dieselbe Halle
+	info = Yard.build(self)  # feste Zufallszahl: bei allen Spielern derselbe Hof
 
 	var online := Net.is_online() and not Net.game_config.is_empty() and Net.in_game
 	var cfg: Dictionary = Net.game_config if online else _solo_config()
@@ -66,7 +55,7 @@ func _ready() -> void:
 	for i in n:
 		var pd: Dictionary = plist[i]
 		var id := int(pd["id"])
-		var sp := spawn + Vector3((float(i) - float(n - 1) * 0.5) * 4.6, 0.0, 0.0)
+		var sp := spawn + Vector3((float(i) - float(n - 1) * 0.5) * 3.2, 0.0, 0.0)
 		spawn_at[id] = sp
 		var col := PlayerColors.color(int(pd["color"]))
 		if id == local_id or (bool(pd["bot"]) and is_host):
@@ -115,7 +104,7 @@ func _ready() -> void:
 			has_bots = true
 	if is_host and has_bots:
 		nav = NavGrid.new()
-		nav.build(info["solids"], ArenaProps.HALF_X, ArenaProps.HALF_Z)
+		nav.build(info["solids"], Yard.HALF_X, Yard.HALF_Z)
 		for pd in plist:
 			if bool(pd["bot"]):
 				var id2 := int(pd["id"])
@@ -136,8 +125,34 @@ func _ready() -> void:
 
 	Audio.use_arena_audio(cart, game)
 	_hook_rumble()
+	game.bomb_exploding.connect(_on_exploding)
+	game.bomb_exploded.connect(_on_exploded)
 	if is_host:
 		game.start_round()
+
+
+## Zünder abgelaufen: Beendet das die eigene Runde, schneidet die Kamera zur Bombe.
+func _on_exploding(b: Bomb, ends_run: bool) -> void:
+	if ends_run and (game.mode != Net.Mode.VERSUS or game.local().out):
+		rig.cinematic(b.global_position)
+
+
+func _on_exploded(pos: Vector3, ends_run: bool) -> void:
+	if ends_run and (game.mode != Net.Mode.VERSUS or game.local().out):
+		rig.cinematic_boom()
+		if not game.online:
+			# Zeitlupe kurz nach dem Knall, dann weich zurück
+			Engine.time_scale = 0.22
+			var tw := create_tween().set_ignore_time_scale(true)
+			tw.tween_interval(0.75)
+			tw.tween_property(Engine, "time_scale", 1.0, 0.7)
+		if game.mode == Net.Mode.VERSUS and game.state == DeliveryGame.State.RUNNING:
+			for p: PlayerState in game.ranking():
+				if not p.out:
+					rig.watch(p.cart)
+					break
+	else:
+		rig.shake(clampf(1.2 - rig.camera.global_position.distance_to(pos) / 60.0, 0.0, 1.0))
 
 
 func _hook_rumble() -> void:
@@ -145,10 +160,13 @@ func _hook_rumble() -> void:
 	cart.landed.connect(func(s: float) -> void: Rumble.pulse(0.25, clampf(s / 12.0, 0.15, 0.9), 0.2))
 	cart.jumped.connect(func() -> void: Rumble.pulse(0.3, 0.0, 0.08))
 	cart.boosted.connect(func() -> void: Rumble.pulse(0.7, 0.45, 0.4))
-	game.parcel_picked.connect(func(_p) -> void: Rumble.pulse(0.45, 0.2, 0.1))
-	game.parcel_delivered.connect(func(_st, _e, _p, bonus: bool) -> void:
-		Rumble.pulse(0.6, 0.3, 0.35 if bonus else 0.22))
-	game.parcel_dropped.connect(func() -> void: Rumble.pulse(0.2, 0.8, 0.35))
+	game.bomb_picked.connect(func(_p) -> void: Rumble.pulse(0.45, 0.2, 0.1))
+	game.bomb_delivered.connect(func(_st, _p, close: bool, _o) -> void:
+		Rumble.pulse(0.6, 0.3, 0.35 if close else 0.22))
+	game.bomb_exploded.connect(func(pos: Vector3, _e) -> void:
+		var f := clampf(1.0 - rig.camera.global_position.distance_to(pos) / 70.0, 0.15, 1.0)
+		Rumble.pulse(f, f, 0.9))
+	game.bomb_dropped.connect(func() -> void: Rumble.pulse(0.2, 0.8, 0.35))
 	game.countdown.connect(func(n: int) -> void:
 		Rumble.pulse(0.4 if n == 0 else 0.0, 0.8 if n == 0 else 0.3, 0.14 if n == 0 else 0.08))
 	game.round_over.connect(func(_r) -> void: Rumble.pulse(0.5, 0.5, 0.6))
@@ -161,6 +179,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 	Rumble.stop()
 
 
@@ -175,6 +194,8 @@ func _process(delta: float) -> void:
 			if p.is_local:
 				continue
 			var txt := "%s\n%d" % [p.player_name, p.points if game.mode != Net.Mode.COOP else p.delivered]
+			if p.out:
+				txt = "%s\nraus" % p.player_name
 			if p.away:
 				txt = "%s (weg)" % p.player_name
 			if _tags.has(id):

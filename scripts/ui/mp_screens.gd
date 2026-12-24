@@ -9,8 +9,8 @@ signal color_picked(index: int)
 
 const MODE_NAMES: PackedStringArray = ["Miteinander", "Gegeneinander"]
 const MODE_HINTS: PackedStringArray = [
-	"Ihr liefert gemeinsam – alle Lieferungen zählen fürs Team.",
-	"Jeder für sich – wer die meisten Punkte hat, gewinnt."]
+	"Ihr räumt gemeinsam auf – geht eine Bombe hoch, ist für alle Schluss.",
+	"Jeder hat seine eigenen Bomben – wem eine hochgeht, der ist raus. Der Letzte gewinnt."]
 
 var _page: VBoxContainer
 var _frame: PanelContainer
@@ -366,18 +366,18 @@ func _show_lobby() -> void:
 	_bots_plus.pressed.connect(func(): Audio.ui_click(); Net.set_bots(int(Net.lobby.get("bots", 0)) + 1))
 	brow.add_child(_bots_plus)
 
-	right.add_child(UiKit.label("RUNDENZEIT", 16, UiKit.MUTED, true))
+	right.add_child(UiKit.label("SCHWIERIGKEIT  (wie schnell die Zünder laufen)", 16, UiKit.MUTED, true))
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 10)
 	right.add_child(trow)
 	_time_minus = UiKit.button("−", UiKit.AUTO, 28, Vector2(64.0, 52.0))
-	_time_minus.pressed.connect(func(): Audio.ui_click(); Net.set_round_minutes(int(Net.lobby.get("round", 3)) - 1))
+	_time_minus.pressed.connect(func(): Audio.ui_click(); Net.set_level(int(Net.lobby.get("level", 1)) - 1))
 	trow.add_child(_time_minus)
-	_time_label = UiKit.label("3 Minuten", 28, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER)
+	_time_label = UiKit.label("Normal", 28, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER)
 	_time_label.custom_minimum_size = Vector2(240.0, 0.0)
 	trow.add_child(_time_label)
 	_time_plus = UiKit.button("+", UiKit.AUTO, 28, Vector2(64.0, 52.0))
-	_time_plus.pressed.connect(func(): Audio.ui_click(); Net.set_round_minutes(int(Net.lobby.get("round", 3)) + 1))
+	_time_plus.pressed.connect(func(): Audio.ui_click(); Net.set_level(int(Net.lobby.get("level", 1)) + 1))
 	trow.add_child(_time_plus)
 	for b in [_bots_minus, _bots_plus, _time_minus, _time_plus]:
 		b.disabled = not is_host
@@ -480,10 +480,10 @@ func _refresh_lobby() -> void:
 	var humans := players.size() - bots
 	_bots_plus.disabled = not is_host or players.size() >= Net.MAX_PLAYERS
 	_bots_minus.disabled = not is_host or bots <= 0
-	var minutes := int(lob.get("round", 3))
-	_time_label.text = "%d Minuten" % minutes
-	_time_minus.disabled = not is_host or minutes <= 2
-	_time_plus.disabled = not is_host or minutes >= 5
+	var lvl := clampi(int(lob.get("level", 1)), 0, 3)
+	_time_label.text = str(DeliveryGame.LEVELS[lvl][0])
+	_time_minus.disabled = not is_host or lvl <= 0
+	_time_plus.disabled = not is_host or lvl >= 3
 	for i in _swatches.size():
 		var col := PlayerColors.color(i)
 		var taken := Net.color_taken(i, Net.my_id)

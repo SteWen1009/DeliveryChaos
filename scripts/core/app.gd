@@ -3,7 +3,7 @@ extends Node
 ##
 ## Startparameter (nach "--"):
 ##   --test-shots <Ordner>   automatischer Testlauf mit Screenshots und [WH]-Log
-##   --drive                 direkt in die Fahrhalle starten
+##   --drive                 direkt in eine Runde starten
 
 const SCENE_MENU := "res://scenes/main.tscn"
 const SCENE_ARENA := "res://scenes/arena.tscn"
@@ -99,6 +99,7 @@ func change_scene(path: String, fade_time: float = 0.28) -> void:
 	tw.tween_property(_fade_rect, "modulate:a", 1.0, fade_time)
 	await tw.finished
 	get_tree().paused = false
+	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file(path)
 	# zwei Bilder warten, damit die neue Szene fertig aufgebaut ist
 	await get_tree().process_frame

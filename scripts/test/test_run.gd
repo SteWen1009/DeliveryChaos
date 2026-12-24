@@ -251,38 +251,116 @@ func _colortest() -> void:
 	get_tree().quit(0)
 
 
-## Alle Lebensmittel in zwei Reihen (frisch / verdorben) in der Arena aufstellen und fotografieren.
-func _food_sheet() -> void:
+## Alle sieben Bomben auf dem Hof aufstellen und einzeln fotografieren (DC_BOMBS=1).
+func _bomb_sheet() -> void:
 	App.goto_arena()
-	await get_tree().create_timer(8.0).timeout
+	await _arena_ready()
+	var arena := get_tree().current_scene
+	var cart: Cart = arena.cart
+	cart.input_locked = true
+	arena.game.set_physics_process(false)
+	arena.hud.visible = false
+	var rig: CameraRig = arena.rig
+	rig.set_process(false)
+	for k in Bomb.COUNT:
+		var b := Bomb.new()
+		arena.add_child(b)
+		b.setup(k % 8 + 1, k, 60.0, true)
+		b.left = 47.3 - k * 6.0
+		b.position = Vector3(-6.0 + float(k) * 2.0, 0.0, 12.0)
+		b.rotation.y = 0.35
+	await get_tree().create_timer(2.0).timeout
+	rig.global_transform = Transform3D(Basis.looking_at(Vector3(0, -0.32, -1.0), Vector3.UP), Vector3(0, 2.6, 18.6))
+	rig.camera.fov = 60.0
+	await _shot("bombs_all")
+	for k in Bomb.COUNT:
+		var x := -6.0 + float(k) * 2.0
+		var from := Vector3(x + 0.35, 0.85, 13.35)
+		rig.global_transform = Transform3D(Basis.looking_at(Vector3(x, 0.22, 12.0) - from, Vector3.UP), from)
+		rig.camera.fov = 40.0
+		await _frames(20)
+		await _shot("bomb_%d" % k)
+	get_tree().quit(0)
+
+
+## Wartet, bis die Arena aufgebaut ist und die Runde läuft bzw. der Countdown gestartet hat.
+func _arena_ready(running: bool = false) -> void:
+	var guard := 0
+	while guard < 6000:
+		var a := get_tree().current_scene
+		if a != null and "game" in a and a.game != null and a.hud != null:
+			if not running or a.game.state == DeliveryGame.State.RUNNING:
+				return
+		await get_tree().process_frame
+		guard += 1
+
+
+## Der Autopilot (Computergegner-Steuerung) spielt die Runde des Spielers. DC_PLAY=Sekunden, DC_EVERY=Bildabstand,
+## DC_FUSE=feste Zündzeit. Endet nach einer Explosion mit dem Ergebnisbild.
+func _play() -> void:
+	App.goto_arena()
+	await _arena_ready(true)
 	var arena := get_tree().current_scene
 	var game: DeliveryGame = arena.game
 	var cart: Cart = arena.cart
-	cart.input_locked = true
-	var rig: CameraRig = arena.rig
-	rig.set_process(false)
-	var items: Array[Parcel] = []
-	for k in Food.COUNT:
-		for row in 2:
-			var pc := Parcel.new()
-			arena.add_child(pc)
-			pc.setup(k % 8 + 1, k, Color(0.14, 0.4, 0.9))
-			pc.set_process(false)
-			pc.set_beam_allowed(false)
-			pc.on_pallet = true
-			pc.position = Vector3(-8.0 + float(k) * 1.5, 0.0, 40.0 - float(row) * 1.6 - 14.0)
-			pc.age = 0.0 if row == 0 else Food.LIFE[k] * 1.01
-			pc._update_look(true)
-			pc._model.rotation.y = 0.5
-			items.append(pc)
-	await get_tree().create_timer(1.0).timeout
-	for k in Food.COUNT:
-		var x := -8.0 + float(k) * 1.5
-		var from := Vector3(x + 0.35, 0.95, 28.2)
-		var to := Vector3(x, 0.15, 25.4)
-		rig.global_transform = Transform3D(Basis.looking_at(to - from, Vector3.UP), from)
-		rig.camera.fov = 38.0
-		await _shot("food_%02d" % k)
+	var nav := NavGrid.new()
+	nav.build(arena.info["solids"], Yard.HALF_X, Yard.HALF_Z)
+	var bot := BotDriver.new()
+	arena.add_child(bot)
+	bot.setup(cart, game.local(), game, nav)
+	if OS.get_environment("DC_SKILL") != "":
+		bot.skill = float(OS.get_environment("DC_SKILL"))
+	var total := float(OS.get_environment("DC_PLAY"))
+	var every := float(OS.get_environment("DC_EVERY")) if OS.get_environment("DC_EVERY") != "" else 8.0
+	game.bomb_delivered.connect(func(st: Station, pts: int, close: bool, ok: bool) -> void:
+		print("[PLAY] %.1fs geliefert Station %d +%d knapp=%s reihenfolge=%s gesamt=%d" % [game.run_time, st.number, pts, close, ok, game.delivered]))
+	game.bomb_picked.connect(func(b: Bomb) -> void: print("[PLAY] %.1fs geladen %s -> %d, Rest %.1f" % [game.run_time, Bomb.kind_name(b.kind), b.number, b.left]))
+	game.timers_frozen.connect(func(_s: float) -> void: print("[PLAY] %.1fs Kuehlspray" % game.run_time))
+	if OS.get_environment("DC_DELIVERSHOT") != "":
+		game.bomb_delivered.connect(func(_st, _p, _c, _o) -> void:
+			for i in 5:
+				await get_tree().create_timer(0.16).timeout
+				await _shot("deliver_%d_%d" % [game.delivered, i]), CONNECT_ONE_SHOT)
+	if OS.get_environment("DC_SIM") != "":
+		# Schwierigkeit messen: ohne Bilder bis zur Explosion durchspielen (schnell mit --headless --fixed-fps 60)
+		game.level = int(OS.get_environment("DC_SIM"))
+		var last := cart.global_position
+		var check := 4.0
+		while game.state == DeliveryGame.State.RUNNING and game.run_time < total:
+			await get_tree().process_frame
+			if game.run_time > check:
+				check += 4.0
+				if cart.global_position.distance_to(last) < 2.5:
+					var tg := game.target_for(game.local())
+					print("[SIM] haengt bei %s yaw=%.1f ziel=%s boden=%d" % [cart.global_position.snapped(Vector3.ONE * 0.1), cart.rotation.y, (tg.get("pos", Vector3.ZERO) as Vector3).snapped(Vector3.ONE * 0.1), cart.debug_state()["grounded"]])
+				last = cart.global_position
+		print("[SIM] stufe=%d koennen=%.2f geliefert=%d punkte=%d zeit=%.0fs letzte zuendzeit=%.0fs" % [game.level, bot.skill, game.delivered, game.points, game.run_time, game.fuse_for(game.delivered)])
+		get_tree().quit(0)
+		return
+	var next := every
+	var k := 0
+	while game.run_time < total and game.state == DeliveryGame.State.RUNNING:
+		await get_tree().process_frame
+		_fps_sum += Engine.get_frames_per_second()
+		_fps_n += 1
+		if game.run_time > next:
+			next += every
+			await _shot("play_%02d" % k)
+			k += 1
+	print("[PLAY] nach %.1fs: geliefert=%d punkte=%d zustand=%d mittlere fps=%.0f" % [game.run_time, game.delivered, game.points, game.state, _fps_sum / maxf(_fps_n, 1)])
+	if game.state == DeliveryGame.State.RUNNING:
+		game.most_urgent(game.local()).left = 0.05
+	var t0 := Time.get_ticks_msec()
+	var times: Array[float] = [0.35, 0.62, 0.75, 1.0, 1.4, 2.0, 2.8, 3.6, 4.4]
+	for i in times.size():
+		while (Time.get_ticks_msec() - t0) / 1000.0 < times[i]:
+			await get_tree().process_frame
+		await _shot("boom_%d" % i)
+	while game.state != DeliveryGame.State.ENDED:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.2).timeout
+	await _shot("result")
+	print("[PLAY] ergebnis ", game.last_result)
 	get_tree().quit(0)
 
 
@@ -355,13 +433,14 @@ func _run() -> void:
 			await get_tree().physics_frame
 		bg.local().delivered = 4
 		bg.local().points = 5
-		bg.time_left = 0.2
+		bg.most_urgent(bg.local()).left = 0.1
+		await get_tree().create_timer(4.0).timeout
 		await get_tree().create_timer(4.0).timeout
 		await _shot("board_result")
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_CARRY") != "":
-		# Essen aufnehmen und Bilder machen: stehend und im Lauf
+		# Bombe aufnehmen und Bilder machen: stehend und im Lauf
 		App.goto_arena()
 		await get_tree().create_timer(9.0).timeout
 		var cr := get_tree().current_scene
@@ -370,8 +449,8 @@ func _run() -> void:
 		while cgame.state != DeliveryGame.State.RUNNING:
 			await get_tree().physics_frame
 		for t in 40:
-			var tg := cgame.get_target()
-			if tg.is_empty() or str(tg["kind"]) != "parcel":
+			var tg := cgame.target_for(cgame.local())
+			if tg.is_empty() or str(tg["kind"]) != "bomb":
 				break
 			ccart.teleport(Vector3(tg["pos"].x, 0.0, tg["pos"].z), 0.0)
 			await _phys(40)
@@ -422,8 +501,11 @@ func _run() -> void:
 		print("[PAD] X -> Wagen steht wieder: ", c.global_transform.basis.y.y > 0.8, " (y=%.2f)" % c.global_transform.basis.y.y)
 		get_tree().quit(0)
 		return
-	if OS.get_environment("DC_FOOD") != "":
-		await _food_sheet()
+	if OS.get_environment("DC_BOMBS") != "":
+		await _bomb_sheet()
+		return
+	if OS.get_environment("DC_PLAY") != "":
+		await _play()
 		return
 	if OS.get_environment("DC_SETTINGS") != "":
 		await get_tree().create_timer(4.0).timeout
@@ -482,7 +564,7 @@ func _run() -> void:
 		guard += 1
 	var game: DeliveryGame = _arena.game
 	var cart: Cart = _arena.cart
-	print("[WH] arena bereit, parcels=", game.parcels.size(), " stations=", game.stations.size())
+	print("[WH] arena bereit, bomben=", game.bombs.size(), " stations=", game.stations.size())
 	await _shot("02_countdown")
 	while game.state != DeliveryGame.State.RUNNING:
 		await get_tree().physics_frame
@@ -496,7 +578,7 @@ func _run() -> void:
 	var stuck := 0
 	var shots := {600: "04_drive_a", 1500: "05_drive_b"}
 	while t < 2400 and game.state == DeliveryGame.State.RUNNING:
-		var target := game.get_target()
+		var target := game.target_for(game.local())
 		if not target.is_empty():
 			_steer_to(cart, target["pos"])
 		if cart.linear_velocity.length() < 0.6 and t > 240:
@@ -523,7 +605,7 @@ func _run() -> void:
 	for i in 7:
 		if game.state != DeliveryGame.State.RUNNING:
 			break
-		var tgt := game.get_target()
+		var tgt := game.target_for(game.local())
 		if tgt.is_empty():
 			break
 		cart.teleport(Vector3(tgt["pos"].x, 0.0, tgt["pos"].z), 0.0)
@@ -538,7 +620,7 @@ func _run() -> void:
 						break
 				await _phys(40)
 				print("[WH] falsche Station getestet, traegt noch=", game.carrying != null)
-			var tgt2 := game.get_target()
+			var tgt2 := game.target_for(game.local())
 			cart.teleport(Vector3(tgt2["pos"].x, 0.0, tgt2["pos"].z), 0.0)
 			await _phys(60)
 			if i == 3:
@@ -546,10 +628,13 @@ func _run() -> void:
 		print("[WH] test %d: geliefert=%d punkte=%d serie=%d" % [i, game.delivered, game.points, game.streak])
 
 	# --- Ende ---
-	game.time_left = 0.5
+	if game.state == DeliveryGame.State.RUNNING:
+		game.most_urgent(game.local()).left = 0.3
 	await get_tree().create_timer(1.5).timeout
-	await _shot("07_time_up")
-	await get_tree().create_timer(2.6).timeout
+	await _shot("07_boom")
+	while game.state != DeliveryGame.State.ENDED:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout
 	await _shot("08_result")
 	print("[WH] ende: geliefert=%d punkte=%d beste serie=%d rekord=%s" % [
 		game.delivered, game.points, game.best_streak, str(game.new_record)])
@@ -577,7 +662,7 @@ func _physics_sheet(cart: Cart, game: DeliveryGame) -> void:
 	for pad in _arena.info["pads"]:
 		pad.queue_free()
 	# Boost-Test: aus 8 m/s einmal boosten, Spitzentempo messen
-	cart.teleport(Vector3(-42.0, 0.0, 27.0), 0.0)
+	cart.teleport(Vector3(20.0, 0.0, 22.0), 0.0)
 	await _phys(120)
 	cart.throttle = 0.6
 	await _phys(180)
@@ -588,7 +673,7 @@ func _physics_sheet(cart: Cart, game: DeliveryGame) -> void:
 		await get_tree().physics_frame
 		v_peak = maxf(v_peak, cart.forward_speed)
 	print("[WH] boost: %.1f -> %.1f m/s (+%.1f)" % [v_before, v_peak, v_peak - v_before])
-	cart.teleport(Vector3(-42.0, 0.0, 27.0), 0.0)
+	cart.teleport(Vector3(20.0, 0.0, 22.0), 0.0)
 	await _phys(120)
 	cart.throttle = 1.0
 	cart.steer = 0.0
@@ -598,7 +683,7 @@ func _physics_sheet(cart: Cart, game: DeliveryGame) -> void:
 		top = maxf(top, cart.forward_speed)
 		if i % 120 == 119:
 			print("[WH] gas t=%ds v=%.1f m/s (%.0f km/h) z=%.1f" % [(i + 1) / 120, cart.forward_speed, cart.forward_speed * 3.6, cart.global_position.z])
-		if cart.global_position.z < -24.0:
+		if cart.global_position.z < -26.0:
 			break
 	print("[WH] hoechsttempo=%.1f m/s (%.0f km/h)" % [top, top * 3.6])
 	# Kurve mit vollem Einschlag

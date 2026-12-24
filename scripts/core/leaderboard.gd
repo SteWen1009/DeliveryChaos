@@ -1,11 +1,12 @@
 class_name Leaderboard
 extends RefCounted
-## Bestenliste für den Einzelspieler (2 Minuten): jeder Fahrername ist eine eigene Person mit ihrem besten Ergebnis.
+## Bestenliste für den Einzelspieler: Wie viele Bomben bis zur ersten Explosion? Jeder Fahrername ist eine eigene Person
+## mit ihrem besten Ergebnis. (Die alte Liste mit Essen und 2 Minuten bleibt unberührt in leaderboard.cfg.)
 ## Wird lokal in user://leaderboard.cfg gespeichert (nie im Repo). Groß-/Kleinschreibung zählt nicht als anderer Name.
 
-const FILE := "user://leaderboard.cfg"
+const FILE := "user://bombenliste.cfg"
 
-## Name (klein) -> {name, deliveries, points, rounds, when}  (when = Zeitpunkt des besten Ergebnisses)
+## Name (klein) -> {name, deliveries, points, time, rounds, when}  (when = Zeitpunkt des besten Ergebnisses)
 static var _entries: Dictionary = {}
 static var _loaded: bool = false
 
@@ -26,14 +27,11 @@ static func _load() -> void:
 				"name": str(cf.get_value(section, "name", section)),
 				"deliveries": int(cf.get_value(section, "deliveries", 0)),
 				"points": int(cf.get_value(section, "points", 0)),
+				"time": float(cf.get_value(section, "time", 0.0)),
 				"rounds": int(cf.get_value(section, "rounds", 1)),
 				"when": float(cf.get_value(section, "when", 0.0)),
 			}
 			_entries[_key(e["name"])] = e
-	elif Settings.name_set and Settings.best_deliveries > 0:
-		# Der Rekord aus der Zeit vor der Bestenliste gehört dem aktuellen Fahrer
-		_entries[_key(Settings.player_name)] = {"name": Settings.player_name, "deliveries": Settings.best_deliveries,
-			"points": Settings.best_points, "rounds": 1, "when": 0.0}
 
 
 static func _save() -> void:
@@ -44,7 +42,7 @@ static func _save() -> void:
 	var i := 0
 	for e in sorted():
 		var section := "fahrer%d" % i
-		for key in ["name", "deliveries", "points", "rounds", "when"]:
+		for key in ["name", "deliveries", "points", "time", "rounds", "when"]:
 			cf.set_value(section, key, e[key])
 		i += 1
 	cf.save(FILE)
@@ -82,7 +80,7 @@ static func entry_of(player_name: String) -> Dictionary:
 
 
 ## Ergebnis einer Runde eintragen. Rückgabe: {improved, first, best, previous, rank}
-static func submit(player_name: String, deliveries: int, points: int) -> Dictionary:
+static func submit(player_name: String, deliveries: int, points: int, time: float = 0.0) -> Dictionary:
 	_load()
 	var key := _key(player_name)
 	var now := Time.get_unix_time_from_system()
@@ -92,7 +90,7 @@ static func submit(player_name: String, deliveries: int, points: int) -> Diction
 	var previous := int(old.get("deliveries", 0))
 	if first:
 		if deliveries > 0:
-			_entries[key] = {"name": player_name.strip_edges(), "deliveries": deliveries, "points": points, "rounds": 1, "when": now}
+			_entries[key] = {"name": player_name.strip_edges(), "deliveries": deliveries, "points": points, "time": time, "rounds": 1, "when": now}
 			improved = true
 	else:
 		old["rounds"] = int(old["rounds"]) + 1
@@ -100,6 +98,7 @@ static func submit(player_name: String, deliveries: int, points: int) -> Diction
 		if deliveries > int(old["deliveries"]) or (deliveries == int(old["deliveries"]) and points > int(old["points"])):
 			old["deliveries"] = deliveries
 			old["points"] = points
+			old["time"] = time
 			old["when"] = now
 			improved = true
 	_save()
@@ -117,7 +116,7 @@ static func build_table(max_rows: int, highlight: String, font_size: int = 22) -
 		v.add_child(UiKit.label("Noch keine Ergebnisse. Fahr eine Runde im Einzelspieler!", font_size, UiKit.MUTED, false,
 			HORIZONTAL_ALIGNMENT_CENTER))
 		return v
-	v.add_child(_row("PLATZ", "FAHRER", "LIEFERUNGEN", "PUNKTE", "RUNDEN", UiKit.MUTED, font_size - 6, false))
+	v.add_child(_row("PLATZ", "FAHRER", "BOMBEN", "PUNKTE", "ZEIT", "RUNDEN", UiKit.MUTED, font_size - 6, false))
 	var shown := mini(max_rows, list.size())
 	var my_rank := rank_of(highlight)
 	for i in shown:
@@ -135,20 +134,24 @@ static func build_table(max_rows: int, highlight: String, font_size: int = 22) -
 			color = Color(0.82, 0.86, 0.9)
 		elif rank == 3:
 			color = Color(0.9, 0.62, 0.38)
-		v.add_child(_row("%d." % rank, e["name"], str(e["deliveries"]), str(e["points"]), str(e["rounds"]), color, font_size, mine))
+		v.add_child(_row("%d." % rank, e["name"], str(e["deliveries"]), str(e["points"]), clock(float(e["time"])), str(e["rounds"]), color, font_size, mine))
 	return v
 
 
-static func _row(a: String, b: String, c: String, d: String, e: String, color: Color, size: int, mine: bool) -> Control:
+static func clock(sec: float) -> String:
+	return "%d:%02d" % [int(sec) / 60, int(sec) % 60]
+
+
+static func _row(a: String, b: String, c: String, d: String, e: String, f: String, color: Color, size: int, mine: bool) -> Control:
 	var panel := PanelContainer.new()
 	var bg := Color(UiKit.accent(), 0.3) if mine else Color(0.05, 0.09, 0.13, 0.55)
 	panel.add_theme_stylebox_override("panel", UiKit.box(bg, 5, 2 if mine else 0, UiKit.accent(), 10.0))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	panel.add_child(h)
-	var widths: Array[float] = [70.0, 250.0, 150.0, 90.0, 90.0]
-	var texts: Array[String] = [a, b, c, d, e]
-	for i in 5:
+	var widths: Array[float] = [70.0, 236.0, 100.0, 90.0, 84.0, 90.0]
+	var texts: Array[String] = [a, b, c, d, e, f]
+	for i in 6:
 		var l := UiKit.label(texts[i], size, color, true,
 			HORIZONTAL_ALIGNMENT_LEFT if i < 2 else HORIZONTAL_ALIGNMENT_RIGHT)
 		l.custom_minimum_size = Vector2(widths[i], 0.0)

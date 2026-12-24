@@ -1,5 +1,5 @@
 extends Node3D
-## Spielmenü: Die UI liegt vor einer echten 3D-Ansicht der Lagerhalle.
+## Spielmenü: Die UI liegt vor einer echten 3D-Ansicht des Industriehofs mit Kurier, Wagen und scharfen Bomben.
 
 const PAPER := Color("f3f6f8")
 const MUTED := Color("afbdc8")
@@ -7,6 +7,7 @@ const INK := Color("071018")
 
 var _accent: Color
 var _camera: Camera3D
+var _bombs: Array[Bomb] = []
 var _showcase: Node3D
 var _rider: Rider
 var _cart_model: CartModel
@@ -26,15 +27,14 @@ var _notice: Label
 var _settings_overlay: Control
 var _menu_time := 0.0
 
+const SHOW_AT := Vector3(3.0, 0.0, 14.0)
+
 
 func _ready() -> void:
 	Settings.use_menu_quality()
 	_accent = PlayerColors.color(Settings.color_index)
 	Audio.play_menu_ambience()
 	_build_world()
-	# Texturen für die Runde schon jetzt vorbereiten (falls anders als die Menü-Stufe)
-	if int(Settings.gfx["tex"]) != Settings.lvl("tex"):
-		HallBuilder.warm_textures(int(Settings.gfx["tex"]))
 	_build_interface()
 	_after_ready.call_deferred()
 
@@ -47,22 +47,11 @@ func _build_world() -> void:
 	add_child(environment)
 	add_child(EnvKit.make_sun())
 
-	# Echte, kleinere Lagerhalle als ruhige Menü-Kulisse.
-	var hall := HallBuilder.build({
-		"half_x": 31.0,
-		"half_z": 27.0,
-		"rows": [-25.0, -19.0, 19.0, 25.0],
-		"row_len": 48.0,
-		"colliders": false,
-		"quality": Settings.lvl("detail"),
-		"seed": 7307,
-		"density": 0.72,
-	})
-	add_child(hall)
+	Yard.build(self, {"full": false})
 
 	_showcase = Node3D.new()
 	_showcase.name = "MenuCartShowcase"
-	_showcase.position = Vector3(0.0, 0.0, 3.0)
+	_showcase.position = SHOW_AT
 	add_child(_showcase)
 	var cart := CartModel.new()
 	cart.set_color(_accent)
@@ -75,26 +64,44 @@ func _build_world() -> void:
 	_rider.set_color(_accent)
 	_showcase.add_child(_rider)
 
-	# Drehpunkt in der Mitte von Figur + Wagen: Kamera und Lichter kreisen gemeinsam darum
+	_place_bombs()
+
+	# Drehpunkt in der Mitte von Figur + Wagen
 	_pivot = Node3D.new()
 	_pivot.name = "OrbitPivot"
-	_pivot.position = Vector3(0.0, 1.0, 3.25)
+	_pivot.position = SHOW_AT + Vector3(0.0, 1.0, 0.25)
 	add_child(_pivot)
-	_key_light = _add_showcase_light(Vector3(-3.0, 3.4, 3.6), _accent, 5.0, 11.0)
-	_add_showcase_light(Vector3(3.0, 2.2, -3.4), Color("f29b4b"), 3.6, 9.0)
-	# weiches Aufhelllicht von der Kamera aus, damit das Gesicht auch bei dunklem Raumlicht (SDFGI) lesbar bleibt
-	var fill := _add_showcase_light(Vector3(0.6, 0.9, 4.6), Color(1.0, 0.95, 0.9), 2.4, 11.0)
-	fill.shadow_enabled = false
+	# weiches Aufhelllicht von der Kamera aus, damit das Gesicht auch im Gegenlicht lesbar bleibt
+	_key_light = _add_showcase_light(Vector3(-0.8, 1.2, 4.4), Color(1.0, 0.95, 0.88), 1.4, 9.0)
+	_key_light.shadow_enabled = false
 
 	_camera = Camera3D.new()
 	_camera.name = "MenuCamera"
 	_camera.current = true
 	_camera.fov = 44.0
 	_camera.near = 0.03
-	_camera.far = 180.0
+	_camera.far = 700.0
 	_camera.attributes = EnvKit.make_camera_attributes(true)
 	_pivot.add_child(_camera)
 	_update_camera(0.0)
+
+
+## Ein C4-Paket im Korb, dazu Dynamit, Seemine und Kugelbombe rund um den Wagen.
+func _place_bombs() -> void:
+	for e: Array in [[Bomb.C4, Vector3.INF, 0.0, 7], [Bomb.DYNAMITE, Vector3(1.35, 0.0, -0.5), 0.5, 1], [Bomb.MINE, Vector3(-1.5, 0.0, -1.2), -0.4, 4], [Bomb.ROUND, Vector3(-1.7, 0.0, 1.5), 0.0, 3]]:
+		var b := Bomb.new()
+		if e[1] == Vector3.INF:
+			_cart_model.basket_anchor.add_child(b)
+		else:
+			_showcase.add_child(b)
+			b.position = e[1]
+		b.setup(int(e[3]), int(e[0]), 99.0, e[0] == Bomb.MINE or e[0] == Bomb.DYNAMITE)
+		b.rotation.y = e[2]
+		if e[1] == Vector3.INF:
+			b.set_carried(true)
+		b.running = true
+		b.left = randf_range(70.0, 98.0)
+		_bombs.append(b)
 
 
 func _add_showcase_light(pos: Vector3, color: Color, energy: float, light_range: float) -> OmniLight3D:
@@ -113,6 +120,9 @@ func _process(delta: float) -> void:
 	_menu_time += delta
 	if is_instance_valid(_rider):
 		_rider.update_pose(delta, 0.0, true, sin(_menu_time * 0.35) * 0.12)
+	for b in _bombs:
+		if b.left < 30.0:
+			b.left = 99.0  # im Menü geht nichts hoch
 	_update_camera(delta)
 
 
@@ -136,13 +146,27 @@ func _build_interface() -> void:
 	layer.layer = 5
 	add_child(layer)
 
+	# dunkler Verlauf links, damit Schrift und Knöpfe vor jeder Kulisse lesbar sind
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	grad.colors = PackedColorArray([Color(0.01, 0.015, 0.02, 0.82), Color(0.01, 0.015, 0.02, 0.45), Color(0.01, 0.015, 0.02, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	var shade := TextureRect.new()
+	shade.texture = gt
+	shade.anchor_bottom = 1.0
+	shade.offset_right = 860.0
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(shade)
+
 	var logo := VBoxContainer.new()
 	logo.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	logo.position = Vector2(62.0, 48.0)
+	logo.position = Vector2(62.0, 40.0)
 	logo.add_theme_constant_override("separation", 0)
 	layer.add_child(logo)
 	var studio := Label.new()
-	studio.text = "NACHTSCHICHT  •  LAGER 07"
+	studio.text = "KAMPFMITTELRÄUMDIENST  •  HOF 07"
 	studio.add_theme_color_override("font_color", _accent)
 	_studio_label = studio
 	studio.add_theme_font_size_override("font_size", 14)
@@ -150,12 +174,12 @@ func _build_interface() -> void:
 	var title := Label.new()
 	title.text = "DELIVERY CHAOS"
 	title.add_theme_color_override("font_color", PAPER)
-	title.add_theme_font_size_override("font_size", 42)
+	title.add_theme_font_size_override("font_size", 64)
 	logo.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = "EINKAUFSWAGEN-RENNEN"
+	subtitle.text = "BOMBENKURIER MIT EINKAUFSWAGEN"
 	subtitle.add_theme_color_override("font_color", MUTED)
-	subtitle.add_theme_font_size_override("font_size", 13)
+	subtitle.add_theme_font_size_override("font_size", 17)
 	logo.add_child(subtitle)
 
 	var menu_panel := PanelContainer.new()
@@ -167,9 +191,9 @@ func _build_interface() -> void:
 	var menu := VBoxContainer.new()
 	menu.add_theme_constant_override("separation", 7)
 	menu_panel.add_child(menu)
-	menu.add_child(_menu_button("EINZELSPIELER", "Fahrhalle starten", true, _start_singleplayer))
+	menu.add_child(_menu_button("EINZELSPIELER", "Wie viele Bomben schaffst du?", true, _start_singleplayer))
 	menu.add_child(_menu_button("MEHRSPIELER", "Online mit Freunden und Computern", false, _open_multiplayer))
-	menu.add_child(_menu_button("BESTENLISTE", "Wer liefert am meisten?", false, _open_leaderboard))
+	menu.add_child(_menu_button("BESTENLISTE", "Wer überlebt am längsten?", false, _open_leaderboard))
 	var settings_button := _menu_button("EINSTELLUNGEN", "Grafik, Ton & Steuerung", false, _open_settings)
 	_settings_button = settings_button
 	menu.add_child(settings_button)
@@ -241,8 +265,6 @@ func _apply_color_visual(i: int) -> void:
 		_style_menu_button(b)
 	if is_instance_valid(_studio_label):
 		_studio_label.add_theme_color_override("font_color", _accent)
-	if is_instance_valid(_key_light):
-		_key_light.light_color = _accent
 	UiKit.restyle(self)
 	_update_swatches()
 	_update_profile()
@@ -268,7 +290,7 @@ func _panel_style(color: Color, radius: int, border: int, border_color: Color) -
 
 
 func _start_singleplayer() -> void:
-	_notice.text = "FAHRHALLE WIRD GELADEN …"
+	_notice.text = "HOF WIRD GELADEN …"
 	App.goto_arena()
 
 
@@ -331,7 +353,7 @@ func _input(event: InputEvent) -> void:
 func _on_settings_closed(graphics_changed: bool) -> void:
 	_settings_overlay = null
 	if graphics_changed:
-		# Hallen-Kulisse neu aufbauen, damit Texturen, Licht und Nebel sofort zu sehen sind
+		# Kulisse neu aufbauen, damit Texturen, Licht und Nebel sofort zu sehen sind
 		App.goto_menu()
 		return
 	if _settings_button != null:

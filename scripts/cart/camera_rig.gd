@@ -30,6 +30,12 @@ var _bob_t: float = 0.0
 var _fov: float = FOV_THIRD
 var _look_active: bool = false
 var _sphere: SphereShape3D
+var _cine_t: float = -1.0  ## >= 0: Filmkamera auf eine explodierende Bombe
+var _cine_at := Vector3.ZERO
+var _cine_yaw: float = 0.0
+var _cine_r: float = 12.0
+var _cine_lift: float = 0.2
+var _watch: Node3D  ## Zuschauer: diesem Wagen folgen
 
 
 func _init() -> void:
@@ -49,6 +55,7 @@ func bind(cart: Cart) -> void:
 	target = cart
 	cart.impact.connect(_on_impact)
 	cart.boosted.connect(func(): _fov_kick = 10.0)
+	cart.blasted.connect(func(_v: Vector3, f: float): _shake = maxf(_shake, 0.6 + 0.6 * f))
 	cart.landed.connect(func(s: float): _shake = maxf(_shake, clampf(s / 16.0, 0.0, 0.5)))
 	snap()
 	_apply_mode_visibility()
@@ -107,8 +114,99 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_mode()
 
 
+## Filmkamera: probiert Winkel, Höhen und Abstände rund um die Bombe durch und nimmt den Platz mit der
+## freiesten Sicht auf den ganzen Feuerball (auch noch am Ende der langsamen Kreisfahrt).
+func cinematic(at: Vector3) -> void:
+	_cine_at = at
+	_cine_t = 0.0
+	target.rider.set_head_visible(true)
+	var space := get_world_3d().direct_space_state
+	var me := target.global_position - at
+	var probe := PhysicsShapeQueryParameters3D.new()
+	probe.shape = _sphere
+	probe.collision_mask = 1 | 4
+	var best := -INF
+	for i in 24:
+		var a := TAU * i / 24.0
+		var d := Vector3(sin(a), 0.0, cos(a))
+		var side := Vector3(d.z, 0.0, -d.x)
+		# Sonne im Rücken und den eigenen Wagen im Bild bevorzugen
+		var taste := 1.2 * d.dot(EnvKit.sun_dir()) + (1.2 * d.dot(-me.normalized()) if me.length() < 25.0 else 0.0)
+		for lift: float in [0.2, 0.42, 0.75]:
+			for r: float in [17.0, 13.0, 9.5, 7.0]:
+				var score := taste + r * 0.12 - lift * 2.0
+				for drift: float in [0.0, 0.2]:
+					var cam := _cine_pos(a + drift, r, lift)
+					probe.transform = Transform3D(Basis.IDENTITY, cam)
+					if not space.intersect_shape(probe, 1).is_empty():
+						score -= 20.0
+						continue
+					for to: Vector3 in [Vector3(0, 0.7, 0), Vector3(0, 3.0, 0), Vector3(0, 5.5, 0), side * 2.6 + Vector3(0, 1.5, 0), side * -2.6 + Vector3(0, 1.5, 0)]:
+						var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(cam, at + to, 1))
+						if hit.is_empty() or (hit.position as Vector3).distance_to(at + to) < 0.8:
+							score += 2.0
+				if score > best:
+					best = score
+					_cine_yaw = a
+					_cine_r = r
+					_cine_lift = lift
+	_wall_t = 1.0
+	_shake = 0.0
+
+
+func _cine_pos(yaw: float, r: float, lift: float) -> Vector3:
+	return _cine_at + Vector3(sin(yaw) * r, 1.5 + r * lift, cos(yaw) * r)
+
+
+func cinematic_boom() -> void:
+	_shake = 1.5
+
+
+## Ausgeschieden: hinter einem anderen Wagen herfliegen (null = beenden).
+func watch(n: Node3D) -> void:
+	_watch = n
+
+
+func shake(s: float) -> void:
+	_shake = maxf(_shake, s)
+
+
+func _update_cinematic(dt: float) -> void:
+	_cine_t += dt
+	_shake = maxf(_shake - dt * 0.9, 0.0)
+	var a := _cine_yaw + minf(0.05 * _cine_t, 0.22)
+	var pos := _cine_pos(a, _cine_r * minf(0.86 + 0.05 * _cine_t, 1.0), _cine_lift)
+	var amp := _shake * _shake * 0.16
+	pos += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * amp
+	var look := _cine_at + Vector3(0, 0.9 + minf(_cine_t, 3.0) * 0.55, 0)
+	var b := Basis.looking_at((look - pos).normalized(), Vector3.UP) * Basis(Vector3.BACK, randf_range(-1, 1) * amp * 0.25)
+	camera.fov = lerpf(46.0, 62.0, smoothstep(0.3, 1.2, _cine_t))
+	global_transform = Transform3D(b, pos)
+	camera.transform = Transform3D.IDENTITY
+
+
+func _update_watch(dt: float) -> void:
+	_cam_yaw += dt * 0.12
+	_shake = maxf(_shake - dt * 2.0, 0.0)
+	var at := _watch.global_position + Vector3(0, 0.6, 0)
+	_base_y = lerpf(_base_y, at.y, 1.0 - exp(-dt * 6.0))
+	var pos := Vector3(at.x + sin(_cam_yaw) * 7.5, _base_y + 4.2, at.z + cos(_cam_yaw) * 7.5)
+	global_transform = Transform3D(Basis.looking_at((at - pos).normalized(), Vector3.UP), pos)
+	camera.transform = Transform3D.IDENTITY
+	camera.fov = 58.0
+
+
 func _process(dt: float) -> void:
 	if target == null:
+		return
+	if _cine_t >= 0.0:
+		_update_cinematic(dt)
+		if _watch != null and _cine_t > 4.5:
+			_cine_t = -1.0
+		return
+	if _watch != null:
+		if is_instance_valid(_watch):
+			_update_watch(dt)
 		return
 	_update(dt, false)
 
@@ -189,7 +287,7 @@ func _update_first(dt: float, ratio: float) -> void:
 	var rider := target.rider
 	var head_xf := rider.head.get_global_transform_interpolated()
 	var vis_xf := target.visual.get_global_transform_interpolated()
-	var eye := head_xf * Vector3(0.0, 0.025, -0.075)
+	var eye := head_xf * Vector3(0.0, 0.03, -0.05)
 	_bob_t += dt * (3.0 + 7.0 * ratio) * (1.0 if absf(target.forward_speed) > 0.3 else 0.0)
 	var move := clampf(absf(target.forward_speed) / 3.0, 0.0, 1.0)
 	var bob := Vector3(sin(_bob_t * 0.5) * 0.012, absf(sin(_bob_t)) * 0.02, 0.0) * move

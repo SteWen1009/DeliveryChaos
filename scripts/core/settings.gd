@@ -13,17 +13,17 @@ const GFX: Array = [
 	["tex", "Texturen", ["Niedrig", "Mittel", "Hoch", "Ultra"],
 		"Schärfe und Feinheit von Beton, Karton, Metall, Stoff und Haut. Kostet vor allem Grafikspeicher."],
 	["detail", "Objekt-Details", ["Niedrig", "Mittel", "Hoch", "Ultra"],
-		"Wie voll die Regale sind und ob kleine Dinge Schatten werfen."],
+		"Wie voll die Regale sind, wie viel Rauch und Trümmer fliegen."],
 	["shadow", "Schatten", ["Niedrig", "Mittel", "Hoch", "Ultra"],
 		"Schärfe und Reichweite der Schatten."],
 	["gi", "Globale Beleuchtung (SDFGI)", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
 		"Licht prallt von Wänden und Boden ab und färbt die Umgebung. Der größte Look-Sprung, aber teuer."],
 	["fog", "Volumennebel", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
-		"Staub in der Luft: Lichtstrahlen aus den Oberlichtern werden sichtbar."],
+		"Dunst über dem Hof: Sonnenstrahlen durch Dach und Regale werden sichtbar."],
 	["ao", "Umgebungsverdeckung (SSAO)", ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
 		"Dunkle Kontaktschatten in Ecken, unter Regalen und unter dem Wagen."],
 	["ssr", "Spiegelungen", ["Aus", "Niedrig", "Mittel", "Hoch"],
-		"Der glatte Hallenboden und Metall spiegeln die Umgebung."],
+		"Pfützen und Metall spiegeln die Umgebung."],
 	["bloom", "Bloom (Leuchten)", ["Aus", "An"],
 		"Helle Lampen und Leuchtstreifen strahlen leicht aus."],
 	["aa", "Kantenglättung", ["Aus", "FXAA", "MSAA 2x", "MSAA 4x", "MSAA 8x"],
@@ -42,13 +42,13 @@ const GFX_GROUPS: Array = [
 		"hint": "Schärfe und Reichweite der Schatten. Ab Hoch kommen dunkle Kontaktschatten in Ecken und unter Regalen dazu.",
 		"sets": [{"shadow": 0, "ao": 0}, {"shadow": 1, "ao": 0}, {"shadow": 2, "ao": 2}, {"shadow": 3, "ao": 4}]},
 	{"title": "Globale Beleuchtung (SDFGI)", "levels": ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
-		"hint": "Licht prallt von Wänden und Boden ab. Der größte Look-Sprung, aber teuer: auf schwachen Laptops Aus oder Niedrig.",
+		"hint": "Sonnenlicht prallt von Wänden und Boden ab. Der größte Look-Sprung, aber teuer: auf schwachen Laptops Aus oder Niedrig.",
 		"sets": [{"gi": 0}, {"gi": 1}, {"gi": 2}, {"gi": 3}, {"gi": 4}]},
 	{"title": "Volumennebel", "levels": ["Aus", "Niedrig", "Mittel", "Hoch", "Ultra"],
-		"hint": "Staub in der Luft: Lichtstrahlen aus den Oberlichtern werden sichtbar. Kostet wenig Leistung.",
+		"hint": "Dunst über dem Hof: Sonnenstrahlen durch Dach und Regale werden sichtbar. Kostet wenig Leistung.",
 		"sets": [{"fog": 0}, {"fog": 1}, {"fog": 2}, {"fog": 3}, {"fog": 4}]},
 	{"title": "Reflexionen & Bloom", "levels": ["Aus", "Nur Bloom", "Spiegelung Niedrig", "Spiegelung Mittel", "Spiegelung Hoch"],
-		"hint": "Bloom lässt Lampen und Leuchtstreifen strahlen. Spiegelung: glatter Boden und Metall spiegeln die Umgebung.",
+		"hint": "Bloom lässt Lampen und Leuchtstreifen strahlen. Spiegelung: Pfützen und Metall spiegeln die Umgebung.",
 		"sets": [{"bloom": 0, "ssr": 0}, {"bloom": 1, "ssr": 0}, {"bloom": 1, "ssr": 1}, {"bloom": 1, "ssr": 2}, {"bloom": 1, "ssr": 3}]},
 	{"title": "Bildschärfe", "levels": ["Sparsam", "Niedrig", "Mittel", "Hoch", "Ultra"],
 		"hint": "Kantenglättung und Render-Auflösung. Sparsam/Niedrig rechnen kleiner und skalieren hoch (mehr Bildrate), Hoch/Ultra glätten mit MSAA.",
@@ -84,7 +84,7 @@ var show_fps: bool = false
 var vol_music: float = 0.7
 var vol_sfx: float = 0.8
 var vol_cart: float = 0.8
-var round_minutes: int = 3
+var level: int = 1  ## Schwierigkeit im Mehrspieler (0 Leicht .. 3 Wahnsinn)
 var bots: int = 2
 var best_deliveries: int = 0
 var best_points: int = 0
@@ -125,7 +125,7 @@ func load_settings() -> void:
 	vol_music = clampf(float(cf.get_value("audio", "music", vol_music)), 0.0, 1.0)
 	vol_sfx = clampf(float(cf.get_value("audio", "sfx", vol_sfx)), 0.0, 1.0)
 	vol_cart = clampf(float(cf.get_value("audio", "cart", vol_cart)), 0.0, 1.0)
-	round_minutes = clampi(int(cf.get_value("game", "round_minutes", round_minutes)), 2, 5)
+	level = clampi(int(cf.get_value("game", "level", level)), 0, 3)
 	bots = clampi(int(cf.get_value("game", "bots", bots)), 0, 4)
 	best_deliveries = int(cf.get_value("record", "deliveries", 0))
 	best_points = int(cf.get_value("record", "points", 0))
@@ -152,7 +152,7 @@ func save_settings() -> void:
 	cf.set_value("audio", "music", vol_music)
 	cf.set_value("audio", "sfx", vol_sfx)
 	cf.set_value("audio", "cart", vol_cart)
-	cf.set_value("game", "round_minutes", round_minutes)
+	cf.set_value("game", "level", level)
 	cf.set_value("game", "bots", bots)
 	cf.set_value("record", "deliveries", best_deliveries)
 	cf.set_value("record", "points", best_points)
@@ -182,6 +182,7 @@ func _setup_input() -> void:
 	_action("cart_right", [KEY_D, KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
 	_action("cart_jump", [KEY_SPACE], [JOY_BUTTON_A], [])
 	_action("cart_reset", [KEY_R], [JOY_BUTTON_X], [])
+	_action("bomb_drop", [KEY_E, KEY_Q], [JOY_BUTTON_B], [])
 	_action("cam_toggle", [KEY_C], [JOY_BUTTON_Y], [])
 	_action("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
 	_action("map_toggle", [KEY_N], [JOY_BUTTON_BACK], [])

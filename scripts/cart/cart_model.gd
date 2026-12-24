@@ -103,7 +103,7 @@ func _init() -> void:
 
 func set_color(c: Color) -> void:
 	_color = c
-	color_mat.albedo_color = c
+	color_mat.albedo_color = Color(c.r * 0.72, c.g * 0.72, c.b * 0.72)
 	flag_mat.set_shader_parameter("flag_color", c)
 
 

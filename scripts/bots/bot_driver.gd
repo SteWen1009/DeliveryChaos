@@ -1,7 +1,7 @@
 class_name BotDriver
 extends Node
 ## Computergegner: fährt den Wagen wie ein Spieler (gleiche Physik, gleiche Steuer-Eingabe, nur automatisch gesetzt).
-## Ziele: ohne Essen das nächste eigene Lebensmittel, mit Essen die passende Station.
+## Ziele: ohne Ladung die Bombe, die als nächste platzt, mit Bombe die passende Station.
 ## Wegfindung über das A*-Raster, Wunschtempo-Regelung, Steckenbleiben-Erkennung mit Zurücksetzen.
 ## Fähigkeit pro Bot zufällig (0,62 - 0,82), damit nicht alle gleich gut sind.
 
