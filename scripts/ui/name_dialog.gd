@@ -1,7 +1,7 @@
 class_name NameDialog
 extends Control
 ## Fahrername eingeben. Beim ersten Start Pflicht (kein Abbrechen), später über "Name ändern" mit Abbrechen.
-## Tastatur: einfach tippen. Controller: Bildschirmtastatur (Steuerkreuz, A tippt, B löscht den letzten Buchstaben).
+## Tastatur: einfach tippen. Controller: Bildschirmtastatur (Steuerkreuz wählt, A tippt, X löscht, Y Leerzeichen, Menü-Taste fertig).
 
 signal confirmed(player_name: String)
 signal cancelled
@@ -72,33 +72,51 @@ func _build(current: String) -> void:
 		if row_chars == ROWS[ROWS.size() - 1]:
 			var back := UiKit.button("⌫", UiKit.AUTO, 22, Vector2(96.0, 52.0))
 			back.pressed.connect(_backspace)
+			back.add_child(_corner("X"))
 			row.add_child(back)
 	var space := UiKit.button("LEERZEICHEN", UiKit.AUTO, 20, Vector2(0.0, 52.0))
 	space.pressed.connect(func(): _type(" "))
+	UiNav.badge(space, "Y")
 	board.add_child(space)
 
 	_ok = UiKit.button("LOS GEHT'S" if mandatory else "ÜBERNEHMEN", UiKit.AUTO, 30, Vector2(0.0, 68.0))
 	_ok.pressed.connect(_confirm)
+	UiNav.badge(_ok, "MENU")
 	page.add_child(_ok)
 	if not mandatory:
 		var cancel := UiKit.button("ABBRECHEN", UiKit.AUTO, 22, Vector2(0.0, 52.0))
 		cancel.pressed.connect(func(): Audio.ui_click(); cancelled.emit())
+		UiNav.badge(cancel, "B")
 		page.add_child(cancel)
 	_update_ok()
-	if Input.get_connected_joypads().is_empty():
+	if not UiNav.pad:
 		_edit.grab_focus()
 		_edit.caret_column = _edit.text.length()
 	else:
-		first_key.grab_focus()
+		_edit.focus_mode = Control.FOCUS_CLICK  # mit dem Steuerkreuz nicht ins Textfeld geraten
+		UiNav.focus(first_key)
+
+
+## Kleines Controller-Symbol in der Ecke einer Taste.
+func _corner(kind: String) -> Glyph:
+	var g := Glyph.pad(kind, 20.0, Glyph.When.PAD)
+	g.position = Vector2(4.0, 4.0)
+	return g
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if not mandatory:
+			Audio.ui_click()
 			cancelled.emit()
 		elif event is InputEventJoypadButton:
-			_backspace()  # B am Controller löscht den letzten Buchstaben
+			_backspace()  # B löscht den letzten Buchstaben, Abbrechen gibt es hier nicht
+	elif event is InputEventJoypadButton and event.pressed:
+		match (event as InputEventJoypadButton).button_index:
+			JOY_BUTTON_X: _backspace()
+			JOY_BUTTON_Y: _type(" ")
+			JOY_BUTTON_START: _confirm()
 
 
 func _type(ch: String) -> void:

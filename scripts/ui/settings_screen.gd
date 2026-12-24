@@ -1,17 +1,38 @@
 class_name SettingsScreen
 extends Control
-## Einstellungen mit drei Reitern: GRAFIK (jede Option einzeln, plus Voreinstellung), TON, STEUERUNG.
-## Bedienung: Maus, Tastatur oder Controller (Steuerkreuz wählt, links/rechts ändert, LB/RB wechselt den Reiter, B zurück).
+## Einstellungen in vier Reitern: GRAFIK (jede Option einzeln, plus Voreinstellung), ANZEIGE, TON, STEUERUNG (mit Tastenübersicht).
+## Bedienung: Maus, Tastatur oder Controller (Steuerkreuz wählt, links/rechts ändert, LB/RB bzw. Tab wechselt den Reiter, B bzw. Esc zurück).
+## Aus der Pause heraus (in_game) fehlt GRAFIK, weil die Karte dafür neu aufgebaut werden müsste.
 
 signal closed(graphics_changed: bool)
 
-const TAB_NAMES: Array[String] = ["GRAFIK", "TON", "STEUERUNG"]
+## Aktion, Tasten, Controller-Symbole
+const CONTROLS: Array = [
+	["Gas geben", ["W", "↑"], ["RT"]],
+	["Bremsen / rückwärts", ["S", "↓"], ["LT"]],
+	["Lenken", ["A", "D", "←", "→"], ["LS"]],
+	["Springen", ["Leertaste"], ["A"]],
+	["Bombe abstellen", ["E", "Q"], ["B"]],
+	["Wagen aufstellen", ["R"], ["X"]],
+	["Kamera wechseln", ["C"], ["Y"]],
+	["Umschauen", ["Maus ziehen"], ["RS"]],
+	["Minikarte umschalten", ["N"], ["VIEW"]],
+	["Pause", ["Esc"], ["MENU"]],
+	["Musik an / aus", ["M"], []],
+	["FPS anzeigen", ["F3"], []],
+]
 
+var in_game: bool = false
+
+var _names: Array[String] = []
 var _pages: Array[VBoxContainer] = []
-var _tab_buttons: Array[Button] = []
+var _lists: Array = []  ## je Reiter die Zeilen, die man auswählen kann
+var _tabs: Array[Button] = []
 var _scroll: ScrollContainer
 var _hint: Label
+var _done: Button
 var _preset_row: ChoiceRow
+var _fps_row: ChoiceRow
 var _rows: Dictionary = {}
 var _tab := 0
 var _start_gfx: Dictionary
@@ -32,97 +53,91 @@ func _ready() -> void:
 	center.add_child(frame)
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 10)
-	page.custom_minimum_size = Vector2(900.0, 0.0)
+	page.custom_minimum_size = Vector2(980.0, 0.0)
 	frame.add_child(page)
-
 	page.add_child(UiKit.label("EINSTELLUNGEN", 34, UiKit.PAPER, true))
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	page.add_child(tabs)
-	for i in TAB_NAMES.size():
-		var b := UiKit.button(TAB_NAMES[i], UiKit.AUTO, 22, Vector2(0.0, 46.0))
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(_show_tab.bind(i, true))
-		tabs.add_child(b)
-		_tab_buttons.append(b)
+
+	_names = ["ANZEIGE", "TON", "STEUERUNG"]
+	if not in_game:
+		_names.push_front("GRAFIK")
+	var bar := UiKit.tab_bar(_names, _show_tab)
+	_tabs = bar.get_meta("tabs")
+	page.add_child(bar)
 
 	_scroll = ScrollContainer.new()
-	_scroll.custom_minimum_size = Vector2(0.0, 540.0)
+	_scroll.custom_minimum_size = Vector2(0.0, 572.0)
 	_scroll.follow_focus = true
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(_scroll)
 	var holder := VBoxContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(holder)
-	_pages = [_build_graphics(), _build_audio(), _build_controls()]
-	for p in _pages:
+	for n in _names:
+		_lists.append([])
+		var p: VBoxContainer
+		match n:
+			"GRAFIK": p = _build_graphics()
+			"ANZEIGE": p = _build_display()
+			"TON": p = _build_audio()
+			_: p = _build_controls()
 		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		holder.add_child(p)
+		_pages.append(p)
 
 	_hint = UiKit.label("", 17, UiKit.MUTED, false)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size = Vector2(0.0, 48.0)
 	page.add_child(_hint)
-	var done := UiKit.button("SPEICHERN UND ZURÜCK", UiKit.AUTO, 26, Vector2(0.0, 58.0))
-	done.pressed.connect(close)
-	page.add_child(done)
-	page.add_child(UiKit.label("Steuerkreuz: wählen   ◀ ▶: ändern   LB / RB: Reiter   B: zurück", 15, UiKit.MUTED, false))
-	_show_tab(0, false)
+	_done = UiKit.button("SPEICHERN UND ZURÜCK", UiKit.AUTO, 26, Vector2(0.0, 58.0))
+	_done.pressed.connect(close)
+	UiNav.badge(_done, "B")
+	page.add_child(_done)
+	_show_tab(0)
+	Settings.changed.connect(_on_settings_changed)
 
 
-func _show_tab(index: int, focus_page: bool) -> void:
-	_tab = index
+## F3 kann die Anzeige umschalten, während die Einstellungen offen sind.
+func _on_settings_changed() -> void:
+	_fps_row.set_value(1 if Settings.show_fps else 0)
+
+
+func _show_tab(index: int) -> void:
+	_tab = posmod(index, _names.size())
 	for i in _pages.size():
-		_pages[i].visible = i == index
-		var b := _tab_buttons[i]
-		b.set_meta("dc_auto_accent", true)
-		UiKit.style_button(b, UiKit.accent(), UiKit.on_accent())
-		if i == index:
-			b.add_theme_stylebox_override("normal", UiKit.box(UiKit.accent().darkened(0.15), 5, 1, Color.WHITE))
-			b.add_theme_color_override("font_color", UiKit.on_accent())
+		_pages[i].visible = i == _tab
+		UiKit.style_tab(_tabs[i], i == _tab)
 	_scroll.scroll_vertical = 0
 	_hint.text = ""
-	if focus_page:
-		_focus_first(_pages[index])
-		var f := get_viewport().gui_get_focus_owner()
-		if f is ChoiceRow:
-			_hint.text = (f as ChoiceRow).hint
+	var list: Array = _lists[_tab].duplicate()
+	list.append(_done)
+	UiNav.ring(list)
+	start_focus()
 
 
-func _focus_first(node: Node) -> bool:
-	for c in node.get_children():
-		if c is ChoiceRow or c is HSlider:
-			(c as Control).grab_focus()
-			return true
-		if _focus_first(c):
-			return true
-	return false
+## Erste Zeile des Reiters auswählen.
+func start_focus() -> void:
+	if is_inside_tree():
+		UiNav.focus(_lists[_tab][0])
+
+
+func _input(event: InputEvent) -> void:
+	var turn := UiKit.tab_step(event)
+	if turn != 0:
+		if event is InputEventKey:
+			get_viewport().set_input_as_handled()
+		Audio.ui_click()
+		_show_tab(_tab + turn)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()
-	elif event is InputEventJoypadButton and event.pressed:
-		var jb := (event as InputEventJoypadButton).button_index
-		if jb == JOY_BUTTON_LEFT_SHOULDER:
-			get_viewport().set_input_as_handled()
-			Audio.ui_click()
-			_show_tab(posmod(_tab - 1, TAB_NAMES.size()), true)
-		elif jb == JOY_BUTTON_RIGHT_SHOULDER:
-			get_viewport().set_input_as_handled()
-			Audio.ui_click()
-			_show_tab(posmod(_tab + 1, TAB_NAMES.size()), true)
-
-
-func start_focus() -> void:
-	_focus_first(_pages[_tab])
-	var f := get_viewport().gui_get_focus_owner()
-	if f is ChoiceRow:
-		_hint.text = (f as ChoiceRow).hint
 
 
 func close() -> void:
+	if is_queued_for_deletion():
+		return
 	Audio.ui_confirm()
 	Settings.save_settings()
 	closed.emit(Settings.gfx != _start_gfx)
@@ -139,34 +154,39 @@ func _build_graphics() -> VBoxContainer:
 		"Setzt alle Optionen darunter auf einmal. Danach kannst du jede einzeln ändern, dann steht hier „Eigene“.")
 	_preset_row.wrap = false
 	_preset_row.value_changed.connect(_on_preset)
-	_hook_hint(_preset_row)
-	v.add_child(_preset_row)
+	_add(v, _preset_row)
 	v.add_child(_section("ODER JEDES EINZELN"))
 	for gi in Settings.GFX_GROUPS.size():
 		var g: Dictionary = Settings.GFX_GROUPS[gi]
 		var row := ChoiceRow.new().setup(g["title"], g["levels"], Settings.group_level(gi), g["hint"])
 		row.value_changed.connect(_on_group.bind(gi))
-		_hook_hint(row)
-		v.add_child(row)
+		_add(v, row)
 		_rows[gi] = row
-	v.add_child(_section("FENSTER"))
-	var full := ChoiceRow.new().setup("Vollbild", ["Aus", "An"], 1 if Settings.fullscreen else 0, "Spiel im ganzen Bildschirm statt im Fenster.")
-	full.value_changed.connect(func(i: int) -> void:
-		Settings.fullscreen = i == 1
-		Settings.apply_window())
-	_hook_hint(full)
-	v.add_child(full)
-	var vs := ChoiceRow.new().setup("Vertikale Synchronisierung", ["Aus", "An"], 1 if Settings.vsync else 0,
-		"An: kein Bildreißen, die Bildrate richtet sich nach dem Monitor. Aus: so schnell wie möglich.")
-	vs.value_changed.connect(func(i: int) -> void:
-		Settings.vsync = i == 1
-		Settings.apply_window())
-	_hook_hint(vs)
-	v.add_child(vs)
-	var fps := ChoiceRow.new().setup("Bildrate anzeigen", ["Aus", "An"], 1 if Settings.show_fps else 0, "Zeigt oben rechts die Bilder pro Sekunde (auch mit F3).")
-	fps.value_changed.connect(func(i: int) -> void: Settings.show_fps = i == 1)
-	_hook_hint(fps)
-	v.add_child(fps)
+	return v
+
+
+# --- Reiter ANZEIGE ----------------------------------------------------------------
+
+func _build_display() -> VBoxContainer:
+	var v := _page_box()
+	v.add_child(_section("BILDSCHIRM"))
+	_switch(v, "Anzeigemodus", ["Fenster", "Vollbild"], Settings.fullscreen,
+		"Vollbild füllt den ganzen Bildschirm. Im Fenster kannst du nebenbei andere Programme sehen.",
+		func(on: bool) -> void:
+			Settings.fullscreen = on
+			Settings.apply_window())
+	_switch(v, "Vertikale Synchronisierung", ["Aus", "An"], Settings.vsync,
+		"An: kein Bildreißen, die Bildrate richtet sich nach dem Monitor. Aus: so schnell wie möglich.",
+		func(on: bool) -> void:
+			Settings.vsync = on
+			Settings.apply_window())
+	_fps_row = _switch(v, "FPS anzeigen", ["Aus", "An"], Settings.show_fps,
+		"Zeigt oben rechts die Bilder pro Sekunde, im Menü und im Spiel. Schnell umschalten geht mit F3.",
+		func(on: bool) -> void: Settings.show_fps = on)
+	v.add_child(_section("IM SPIEL"))
+	_switch(v, "Minikarte", ["Norden oben (ganze Karte)", "Drehend (Pfeil oben)"], Settings.map_rotate,
+		"Norden oben zeigt die ganze Karte. Drehend hält deinen Pfeil in der Mitte, die Karte dreht sich mit.",
+		func(on: bool) -> void: Settings.map_rotate = on)
 	return v
 
 
@@ -192,15 +212,20 @@ func _on_group(index: int, group: int) -> void:
 
 func _build_audio() -> VBoxContainer:
 	var v := _page_box()
-	v.add_child(_slider_row("Musik / Ambiente", Settings.vol_music, func(x: float) -> void:
+	v.add_child(_section("LAUTSTÄRKE"))
+	_slider(v, "Gesamtlautstärke", Settings.vol_master, func(x: float) -> void:
+		Settings.vol_master = x
+		Audio.refresh_volumes(), "Macht alles zusammen lauter oder leiser. Bei 0 % ist das Spiel stumm.")
+	v.add_child(_section("EINZELN"))
+	_slider(v, "Musik / Ambiente", Settings.vol_music, func(x: float) -> void:
 		Settings.vol_music = x
-		Audio.refresh_volumes(), "Lautstärke der Musik und der Hintergrundgeräusche."))
-	v.add_child(_slider_row("Effekte", Settings.vol_sfx, func(x: float) -> void:
+		Audio.refresh_volumes(), "Lautstärke der Musik und der Hintergrundgeräusche.")
+	_slider(v, "Effekte", Settings.vol_sfx, func(x: float) -> void:
 		Settings.vol_sfx = x
-		Audio.refresh_volumes(), "Aufprall, Lieferung, Menü."))
-	v.add_child(_slider_row("Wagen & Figur", Settings.vol_cart, func(x: float) -> void:
+		Audio.refresh_volumes(), "Explosionen, Zünder, Aufprall, Lieferung und Menü.")
+	_slider(v, "Wagen & Figur", Settings.vol_cart, func(x: float) -> void:
 		Settings.vol_cart = x
-		Audio.refresh_volumes(), "Räder, Klappern, Schritte."))
+		Audio.refresh_volumes(), "Räder, Klappern, Schritte.")
 	return v
 
 
@@ -208,41 +233,44 @@ func _build_audio() -> VBoxContainer:
 
 func _build_controls() -> VBoxContainer:
 	var v := _page_box()
-	v.add_child(_section("MINIKARTE"))
-	var maprow := ChoiceRow.new().setup("Ansicht der Minikarte", ["Norden oben (ganze Karte)", "Drehend (Pfeil immer oben)"],
-		1 if Settings.map_rotate else 0,
-		"Norden oben zeigt die ganze Karte. Drehend hält deinen Pfeil in der Mitte, die Karte dreht sich mit. Im Spiel umschalten: N bzw. Back-Taste.")
-	maprow.value_changed.connect(func(i: int) -> void: Settings.map_rotate = i == 1)
-	_hook_hint(maprow)
-	v.add_child(maprow)
+	v.add_child(_controls_table())
 	v.add_child(_section("CONTROLLER"))
-	var rumble := ChoiceRow.new().setup("Vibration", ["Aus", "An"], 1 if Settings.rumble else 0,
-		"Der Controller vibriert bei Aufprall, Landung, Boost, Lieferung, Explosion und verlorener Bombe.")
-	rumble.value_changed.connect(func(i: int) -> void:
-		Settings.rumble = i == 1
-		Rumble.pulse(0.5, 0.5, 0.25))
-	_hook_hint(rumble)
-	v.add_child(rumble)
-	v.add_child(_slider_row("Vibrationsstärke", Settings.rumble_strength, func(x: float) -> void:
+	_switch(v, "Vibration", ["Aus", "An"], Settings.rumble,
+		"Der Controller vibriert bei Aufprall, Landung, Boost, Lieferung, Explosion und verlorener Bombe.",
+		func(on: bool) -> void:
+			Settings.rumble = on
+			Rumble.pulse(0.5, 0.5, 0.25))
+	_slider(v, "Vibrationsstärke", Settings.rumble_strength, func(x: float) -> void:
 		Settings.rumble_strength = x
-		Rumble.pulse(0.6, 0.6, 0.2), "Wie kräftig der Controller vibriert."))
-	v.add_child(_section("TASTATUR"))
-	v.add_child(_info("W A S D / Pfeile", "Fahren und lenken"))
-	v.add_child(_info("Leertaste", "Springen"))
-	v.add_child(_info("C", "Kamera wechseln"))
-	v.add_child(_info("N", "Minikarte umschalten"))
-	v.add_child(_info("E / Q", "Bombe abstellen"))
-	v.add_child(_info("R", "Wagen aufstellen"))
-	v.add_child(_info("Esc", "Pause"))
-	v.add_child(_section("CONTROLLER (XBOX)"))
-	v.add_child(_info("RT / LT", "Gas / Bremse und Rückwärts"))
-	v.add_child(_info("Linker Stick", "Lenken"))
-	v.add_child(_info("A", "Springen / im Menü bestätigen"))
-	v.add_child(_info("Y", "Kamera wechseln"))
-	v.add_child(_info("Back (Ansicht-Taste)", "Minikarte umschalten"))
-	v.add_child(_info("X", "Wagen zurücksetzen"))
-	v.add_child(_info("Menü-Taste (drei Striche)", "Pause-Menü"))
+		Rumble.pulse(0.6, 0.6, 0.2), "Wie kräftig der Controller vibriert.")
 	return v
+
+
+## Übersicht: links die Aktion, daneben Tasten und Controller-Knöpfe als Symbole.
+func _controls_table() -> Control:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.box(Color(0.05, 0.09, 0.13, 0.6), 6, 1, Color(1, 1, 1, 0.1), 14.0))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 3)
+	panel.add_child(grid)
+	for t: String in ["AKTION", "TASTATUR", "CONTROLLER"]:
+		var l := UiKit.label(t, 15, UiKit.MUTED, true)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(l)
+	for e: Array in CONTROLS:
+		grid.add_child(UiKit.label(str(e[0]), 19, UiKit.PAPER, true))
+		for col in 2:
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 6)
+			for k: String in e[col + 1]:
+				h.add_child(Glyph.key(k, 27.0) if col == 0 else Glyph.pad(k, 27.0))
+			if col == 1:
+				h.add_child(UiKit.label({"LS": "Linker Stick", "RS": "Rechter Stick", "VIEW": "Ansicht-Taste", "MENU": "Menü-Taste"}.get(
+					str(e[2][0]) if not (e[2] as Array).is_empty() else "", "" if not (e[2] as Array).is_empty() else "–"), 16, UiKit.MUTED, false))
+			grid.add_child(h)
+	return panel
 
 
 # --- Hilfen -------------------------------------------------------------------------
@@ -260,23 +288,30 @@ func _section(text: String) -> Label:
 	return l
 
 
-func _info(keys: String, what: String) -> Control:
-	var h := HBoxContainer.new()
-	var a := UiKit.label(keys, 19, UiKit.accent(), true)
-	a.custom_minimum_size = Vector2(300.0, 0.0)
-	h.add_child(a)
-	h.add_child(UiKit.label(what, 19, UiKit.PAPER, false))
-	return h
+## Zeile einbauen: Sie ist auswählbar und zeigt markiert ihren Hilfetext.
+func _add(v: VBoxContainer, row: ChoiceRow) -> void:
+	v.add_child(row)
+	_lists[-1].append(row)
+	UiNav.on_mark(row, func(on: bool) -> void:
+		row.mark(on)
+		if on:
+			_hint.text = row.hint)
 
 
-func _hook_hint(row: ChoiceRow) -> void:
-	row.focus_entered.connect(func() -> void: _hint.text = row.hint)
-	row.mouse_entered.connect(func() -> void: _hint.text = row.hint)
+## Zeile mit zwei Möglichkeiten: cb(an: bool)
+func _switch(v: VBoxContainer, title: String, options: Array, on: bool, hint_text: String, cb: Callable) -> ChoiceRow:
+	var row := ChoiceRow.new().setup(title, options, 1 if on else 0, hint_text)
+	row.value_changed.connect(func(i: int) -> void: cb.call(i == 1))
+	_add(v, row)
+	return row
 
 
-func _slider_row(title: String, value: float, cb: Callable, hint_text: String) -> Control:
+func _slider(v: VBoxContainer, title: String, value: float, cb: Callable, hint_text: String) -> void:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiKit.box(Color(0.05, 0.09, 0.13, 0.78), 5, 1, Color(1, 1, 1, 0.1)))
+	var plain := UiKit.box(Color(0.05, 0.09, 0.13, 0.78), 5, 1, Color(1, 1, 1, 0.1))
+	var lit := UiKit.box(Color(UiKit.accent(), 0.22), 5, 2, UiKit.accent())
+	panel.add_theme_stylebox_override("panel", plain)
+	v.add_child(panel)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
 	panel.add_child(h)
@@ -291,15 +326,22 @@ func _slider_row(title: String, value: float, cb: Callable, hint_text: String) -
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.custom_minimum_size = Vector2(0.0, 32.0)
 	s.focus_mode = Control.FOCUS_ALL
+	var line := UiKit.box(Color(1, 1, 1, 0.16), 4, 0, Color.TRANSPARENT, 5.0)
+	var fill := UiKit.box(UiKit.accent(), 4, 0, Color.TRANSPARENT, 5.0)
+	s.add_theme_stylebox_override("slider", line)
+	s.add_theme_stylebox_override("grabber_area", fill)
+	s.add_theme_stylebox_override("grabber_area_highlight", fill)
+	s.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	h.add_child(s)
 	var pct := UiKit.label("%d %%" % roundi(value * 100.0), 20, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	pct.custom_minimum_size = Vector2(70.0, 0.0)
 	h.add_child(pct)
 	s.value_changed.connect(func(x: float) -> void:
 		pct.text = "%d %%" % roundi(x * 100.0)
-		cb.call(x))
-	s.focus_entered.connect(func() -> void:
-		_hint.text = hint_text
-		l.add_theme_color_override("font_color", UiKit.accent()))
-	s.focus_exited.connect(func() -> void: l.add_theme_color_override("font_color", UiKit.PAPER))
-	return panel
+		cb.call(x)
+		Audio.ui_hover())
+	_lists[-1].append(s)
+	UiNav.on_mark(s, func(on: bool) -> void:
+		panel.add_theme_stylebox_override("panel", lit if on else plain)
+		if on:
+			_hint.text = hint_text)

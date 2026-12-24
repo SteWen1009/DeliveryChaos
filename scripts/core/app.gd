@@ -19,15 +19,17 @@ var _fade_layer: CanvasLayer
 var _fade_rect: ColorRect
 var _busy: bool = false
 var _loading: Control
+var _fps: Label
+var _fps_t: float = 0.0
 
 const TIPS: PackedStringArray = [
 	"Schau auf die Uhren oben: Die Bombe mit der kleinsten Zahl zuerst.",
-	"Mit E stellst du eine Bombe ab, wenn eine andere dringender wird.",
+	"Mit E bzw. B am Controller stellst du eine Bombe ab, wenn eine andere dringender wird.",
 	"Kühlspray friert alle Zünder für ein paar Sekunden ein.",
 	"Drei Lieferungen in der richtigen Reihenfolge geben einen Bonus.",
 	"Leuchtende Felder am Boden schieben dich an.",
 	"Bei Vollgas springt der Kurier hinten auf und fährt mit.",
-	"Zu harte Aufpralle werfen die Bombe aus dem Korb.",
+	"Zu harte Aufpralle werfen die Bombe vom Wagen.",
 ]
 
 
@@ -62,6 +64,8 @@ func _ready() -> void:
 	EnvKit.watch_dynamic(get_tree())
 	# überall Bahnschrift (sonst Segoe UI) statt der Standardschrift
 	ThemeDB.get_default_theme().default_font = UiKit.font(true)
+	add_child(UiNav.new())
+	_build_fps()
 	_fade_layer = CanvasLayer.new()
 	_fade_layer.layer = 100
 	add_child(_fade_layer)
@@ -79,6 +83,31 @@ func _ready() -> void:
 		add_child(runner)
 	elif start_in_arena:
 		call_deferred("goto_arena")
+
+
+## Kleine Bildrate oben rechts, im Menü wie im Spiel (Einstellungen > Anzeige oder F3).
+func _build_fps() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 99
+	add_child(layer)
+	_fps = UiKit.label("", 16, Color(0.6, 1.0, 0.6), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_fps.add_theme_stylebox_override("normal", UiKit.box(Color(0.02, 0.035, 0.055, 0.8), 4, 0, Color.TRANSPARENT, 8.0))
+	_fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_fps.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_fps.position = Vector2(-36.0, 0.0)
+	_fps.visible = false
+	layer.add_child(_fps)
+
+
+func _process(delta: float) -> void:
+	if Input.is_action_just_pressed("toggle_fps"):
+		Settings.show_fps = not Settings.show_fps
+		Settings.save_settings()
+	_fps.visible = Settings.show_fps
+	_fps_t -= delta
+	if Settings.show_fps and _fps_t <= 0.0:
+		_fps_t = 0.25
+		_fps.text = "%d FPS" % roundi(Engine.get_frames_per_second())
 
 
 func goto_menu() -> void:

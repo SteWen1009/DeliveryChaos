@@ -18,10 +18,13 @@ schaffst, bis eine hochgeht**. Zwei Karten, fünf Wagen, eine Bestenliste je Kar
 - Beim allerersten Start und nach jedem Update richtet das Spiel sich selbst ein (1–3 Minuten, Modelle und Texturen werden umgewandelt),
   danach startet es sofort.
 - Beim **ersten Start** fragt das Spiel nach deinem **Fahrernamen** (Pflicht, mit Bildschirmtastatur für den Controller). Der Name wird nur lokal bei dir
-  gespeichert, nie im Repo; später im Menü unter „Dein Name“ änderbar.
+  gespeichert, nie im Repo; später im Hauptmenü über deinen Namen unten links änderbar.
+- Das Spiel startet im **Vollbild**. Auf Fenster umstellen: **Einstellungen → Anzeige → Anzeigemodus**.
 - Ohne Internet: `Godot_v4.7.2-stable_win64.exe` von godotengine.org selbst in den Ordner `godot\` legen.
 
 ## Steuerung
+Im Spiel nachzulesen unter **Einstellungen → Steuerung**, auch aus der Pause heraus.
+
 | Aktion | Tastatur | Controller |
 |---|---|---|
 | Fahren / Rückwärts | W / S | RT / LT |
@@ -34,7 +37,7 @@ schaffst, bis eine hochgeht**. Zwei Karten, fünf Wagen, eine Bestenliste je Kar
 | Pause-Menü | Esc | Menü-Taste (drei Striche) |
 | Minikarte umschalten | N | Back (Ansicht-Taste) |
 | Musik an/aus | M | – |
-| Bildrate | F3 | – |
+| FPS anzeigen | F3 | – |
 
 ## Grafik einstellen
 Hauptmenü → **Einstellungen** → Reiter **Grafik**. Oben eine **Voreinstellung** (Niedrig / Mittel / Hoch / Ultra), darunter sechs
@@ -44,6 +47,11 @@ zusammengefasste Zeilen, die sich **einzeln** ändern lassen (dann steht oben �
 So kann ein Laptop z. B. Texturen auf *Hoch* und Licht auf *Aus/Niedrig* fahren, ein starker PC alles auf *Ultra*.
 SDFGI und Volumennebel gibt es in fünf Stufen (Aus bis Ultra) und sind auf *Niedrig/Mittel* dezent.
 Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoch* gezeichnet, Licht und Nebel bleiben wie eingestellt.
+
+## Anzeige und Ton
+- Reiter **Anzeige:** Vollbild oder Fenster, vertikale Synchronisierung, **FPS anzeigen** (ab Werk aus, steht dann oben rechts), Minikarte.
+- Reiter **Ton:** **Gesamtlautstärke** für alles, darunter Musik, Effekte und Wagen & Figur einzeln.
+- Beides geht auch mitten in der Runde: Pause → **Einstellungen**. Grafik lässt sich nur im Hauptmenü ändern.
 
 ## Regeln
 - Es liegen immer **3 Bomben** auf der Karte (Dynamit, C4, Kugelbombe, Seemine, Fliegerbombe, Gasflasche, Benzinkanister). Jede hat einen eigenen
@@ -70,7 +78,7 @@ Im Hauptmenü mit ◀ ▶ (Klick, Pfeiltasten oder Steuerkreuz) aussuchen. Alle 
 | **Einkaufswagen** | kann alles gleich gut | – |
 | **Hubwagen** | beste Haftung und Bremse, die Bombe sitzt am festesten | langsamster Wagen, springt kaum |
 | **Schubkarre** | am wendigsten, legt sich tief in die Kurve | rutscht leichter |
-| **Sackkarre** | schnellster Antritt, höchster Sprung | verliert die Bombe am leichtesten |
+| **Sackkarre** | beschleunigt am schnellsten, springt am höchsten | verliert die Bombe am leichtesten |
 | **Bollerwagen** | höchstes Tempo | braucht Platz zum Lenken und Bremsen |
 
 Die Werte stehen in `scripts/cart/carts.gd`, die Modelle daneben (`cart_model.gd`, `pallet_jack.gd`, `wheelbarrow.gd`, `hand_truck.gd`, `wagon.gd`).
@@ -81,7 +89,7 @@ mit seinem besten Ergebnis drin (mehr Bomben, bei Gleichstand mehr Punkte). Wer 
 siehst du deinen Platz. Groß-/Kleinschreibung macht keinen neuen Namen. Gespeichert wird nur lokal auf diesem Rechner.
 
 ## Controller (Xbox)
-Alle Menüs (auch Karten- und Wagenauswahl, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück. Den Namen kann man mit der Bildschirmtastatur eintippen. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
+Alle Menüs (auch Karten- und Wagenauswahl, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück, **LB/RB** Reiter wechseln. Gedrückt halten läuft weiter. Die passenden Knöpfe stehen direkt auf den Feldern, sobald du den Controller benutzt; mit der Maus ist nur markiert, worüber der Zeiger steht. Den Namen kann man mit der Bildschirmtastatur eintippen (**X** löscht, **Y** Leerzeichen). Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
 **A** springen, **Y** Kamera, rechter Stick umsehen, **X** zurücksetzen, **Menü-Taste** (die mit den drei Strichen) öffnet das Pause-Menü, **Back** (Ansicht-Taste) schaltet die Minikarte um. Der Controller **vibriert** bei Aufprall, Landung, Sprung, Boost, Bombe aufnehmen/abliefern/verlieren, Explosion
 und Countdown, dazu ein leises Rattern beim schnellen Fahren und Driften. Einstellungen → **Steuerung**: Vibration an/aus und Stärke.
 

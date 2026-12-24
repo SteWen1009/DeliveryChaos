@@ -65,6 +65,8 @@ const PRESETS: Array = [
 ## Im Menü wird die Kulisse mindestens so schön gezeichnet (Licht/Nebel bleiben wie eingestellt).
 const MENU_MIN := {"tex": 2, "detail": 2, "shadow": 2, "ao": 2, "bloom": 1, "aa": 3, "res": 3}
 
+const VERSION := 2  ## Stand der Einstellungsdatei
+
 var player_name: String = "Fahrer"
 ## false = erster Start: der Fahrername wird abgefragt (steht nie im Repo, nur in der lokalen Einstellungsdatei)
 var name_set: bool = false
@@ -78,9 +80,10 @@ var rumble: bool = true
 ## Minikarte: false = Norden oben (ganze Karte), true = der Pfeil bleibt in der Mitte und zeigt nach oben, die Karte dreht sich
 var map_rotate: bool = false
 var rumble_strength: float = 1.0
-var fullscreen: bool = false
+var fullscreen: bool = true
 var vsync: bool = true
 var show_fps: bool = false
+var vol_master: float = 1.0  ## Gesamtlautstärke, wirkt auf alles
 var vol_music: float = 0.7
 var vol_sfx: float = 0.8
 var vol_cart: float = 0.8
@@ -123,9 +126,12 @@ func load_settings() -> void:
 	rumble = bool(cf.get_value("input", "rumble", rumble))
 	map_rotate = bool(cf.get_value("input", "map_rotate", map_rotate))
 	rumble_strength = clampf(float(cf.get_value("input", "rumble_strength", rumble_strength)), 0.0, 1.0)
-	fullscreen = bool(cf.get_value("video", "fullscreen", fullscreen))
+	# Bis Version 2.1 war das Fenster der Standard. Einmal auf Vollbild umstellen, danach gilt die eigene Wahl.
+	if int(cf.get_value("meta", "version", 1)) >= VERSION:
+		fullscreen = bool(cf.get_value("video", "fullscreen", fullscreen))
 	vsync = bool(cf.get_value("video", "vsync", vsync))
 	show_fps = bool(cf.get_value("video", "show_fps", show_fps))
+	vol_master = clampf(float(cf.get_value("audio", "master", vol_master)), 0.0, 1.0)
 	vol_music = clampf(float(cf.get_value("audio", "music", vol_music)), 0.0, 1.0)
 	vol_sfx = clampf(float(cf.get_value("audio", "sfx", vol_sfx)), 0.0, 1.0)
 	vol_cart = clampf(float(cf.get_value("audio", "cart", vol_cart)), 0.0, 1.0)
@@ -141,6 +147,7 @@ func save_settings() -> void:
 		changed.emit()
 		return
 	var cf := ConfigFile.new()
+	cf.set_value("meta", "version", VERSION)
 	cf.set_value("player", "name", player_name)
 	cf.set_value("player", "name_set", name_set)
 	cf.set_value("player", "color", color_index)
@@ -153,6 +160,7 @@ func save_settings() -> void:
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("video", "vsync", vsync)
 	cf.set_value("video", "show_fps", show_fps)
+	cf.set_value("audio", "master", vol_master)
 	cf.set_value("audio", "music", vol_music)
 	cf.set_value("audio", "sfx", vol_sfx)
 	cf.set_value("audio", "cart", vol_cart)
@@ -168,8 +176,18 @@ func apply_window() -> void:
 	# Im Testlauf (--test-shots) bleibt das Fenster, wie es ist.
 	if App.test_mode:
 		return
-	DisplayServer.window_set_mode(
-		DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	var now := DisplayServer.window_get_mode()
+	var full := now == DisplayServer.WINDOW_MODE_FULLSCREEN or now == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	if fullscreen and not full:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif full and not fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		# mittig auf dem Bildschirm, höchstens 1600 x 900 und mit Platz für Rahmen und Taskleiste
+		var area := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+		var k := minf(1.0, minf(area.size.x * 0.92 / 1600.0, area.size.y * 0.86 / 900.0))
+		var size := Vector2i(int(1600.0 * k), int(900.0 * k))
+		DisplayServer.window_set_size(size)
+		DisplayServer.window_set_position(area.position + (area.size - size) / 2)
 	DisplayServer.window_set_vsync_mode(
 		DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 

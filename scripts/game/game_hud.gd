@@ -26,17 +26,13 @@ var _markers: Markers
 var _minimap: MiniMap
 var _center_box: CenterContainer
 var _speed_label: Label
-var _fps_label: Label
 var _msg_box: VBoxContainer
 var _messages: Array = []
 var _countdown_label: Label
-var _hint: Label
 var _pause: Control
+var _settings: SettingsScreen
 var _result: Control
-var _hint_t: float = 16.0
-var _show_fps: bool = false
 var _last_delivered: int = -1
-var _using_pad: bool = false
 var _freeze: float = 0.0
 
 
@@ -50,7 +46,6 @@ func setup(g: DeliveryGame, c: Cart, r: CameraRig, info: Dictionary) -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	_show_fps = Settings.show_fps
 	_build_overlays()
 	_build_top_left()
 	_build_top_center()
@@ -205,12 +200,6 @@ func _build_top_right() -> void:
 	v.add_child(_time_label)
 	_level_label = UiKit.label("", 17, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	v.add_child(_level_label)
-	_fps_label = UiKit.label("", 16, Color(0.7, 1.0, 0.7), false, HORIZONTAL_ALIGNMENT_RIGHT)
-	_fps_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_fps_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_fps_label.position = Vector2(-44.0, -170.0)
-	_root.add_child(_fps_label)
 
 
 func _build_bottom(info: Dictionary) -> void:
@@ -236,20 +225,6 @@ func _build_bottom(info: Dictionary) -> void:
 	_speed_label = UiKit.label("0", 84, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	sp.add_child(_speed_label)
 	sp.add_child(UiKit.label("KM/H", 16, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
-
-	_hint = UiKit.label("WASD fahren   ·   Leertaste springen   ·   E Bombe abstellen   ·   C Kamera   ·   R aufstellen   ·   Esc Pause",
-		17, Color(0.9, 0.94, 0.98, 0.9), false, HORIZONTAL_ALIGNMENT_CENTER)
-	_hint.add_theme_stylebox_override("normal", UiKit.box(Color(0.02, 0.035, 0.055, 0.6), 6, 0, Color.TRANSPARENT, 14.0))
-	var hint_box := CenterContainer.new()
-	hint_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	hint_box.offset_top = -58.0
-	hint_box.offset_bottom = -14.0
-	hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_box.add_child(_hint)
-	_root.add_child(hint_box)
-	_using_pad = not Input.get_connected_joypads().is_empty()
-	if _using_pad:
-		_update_hint()
 
 
 func _build_center() -> void:
@@ -287,13 +262,6 @@ func _process(delta: float) -> void:
 	_speed_label.text = "%d" % roundi(absf(cart.forward_speed) * 3.6)
 	_update_cards()
 	_update_danger(delta)
-
-	if Input.is_action_just_pressed("toggle_fps"):
-		_show_fps = not _show_fps
-	_fps_label.text = ("%d FPS  ·  %.1f ms" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0)]) if _show_fps else ""
-
-	_hint_t = maxf(_hint_t - delta, 0.0)
-	_hint.modulate.a = clampf(_hint_t / 2.0, 0.0, 1.0)
 
 	for m in _messages.duplicate():
 		m["ttl"] -= delta
@@ -503,8 +471,8 @@ func _show_result(result: Dictionary) -> void:
 	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 22, Vector2(0.0, 46.0))
 	menu.pressed.connect(func(): Audio.ui_click(); App.goto_menu())
 	v.add_child(menu)
-	again.grab_focus()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UiNav.ring([again, menu])
+	UiNav.focus(again)
 
 
 func _overlay() -> Control:
@@ -521,6 +489,9 @@ func _overlay() -> Control:
 # --- Pause ---------------------------------------------------------------------
 
 func toggle_pause() -> void:
+	if is_instance_valid(_settings):  # Menü-Taste in den Einstellungen: erst die schließen
+		_settings.close()
+		return
 	if game.state == DeliveryGame.State.ENDED or game.state == DeliveryGame.State.BOOM:
 		return
 	if _pause != null:
@@ -546,11 +517,30 @@ func toggle_pause() -> void:
 	var restart := UiKit.button("NEUSTART", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	restart.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
 	v.add_child(restart)
+	var setup_btn := UiKit.button("EINSTELLUNGEN", UiKit.AUTO, 26, Vector2(360.0, 60.0))
+	setup_btn.pressed.connect(func() -> void:
+		Audio.ui_click()
+		_open_settings(setup_btn))
+	v.add_child(setup_btn)
 	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	menu.pressed.connect(func(): Audio.ui_click(); App.goto_menu())
 	v.add_child(menu)
-	resume.grab_focus()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UiNav.ring([resume, restart, setup_btn, menu])
+	UiNav.focus(resume)
+
+
+## Einstellungen mitten in der Runde: Anzeige, Ton und Steuerung (Grafik geht nur im Hauptmenü).
+func _open_settings(back_to: Control) -> void:
+	_settings = SettingsScreen.new()
+	_settings.in_game = true
+	_pause.visible = false
+	add_child(_settings)
+	_settings.start_focus()
+	_settings.closed.connect(func(_g: bool) -> void:
+		_settings = null
+		if _pause != null:
+			_pause.visible = true
+			UiNav.focus(back_to))
 
 
 func is_paused() -> bool:
@@ -860,30 +850,13 @@ class MiniMap extends Control:
 			draw_string(UiKit.font(true), np + Vector2(-8.0, 6.0), "N", HORIZONTAL_ALIGNMENT_CENTER, 16.0, 15, Color(1.0, 0.82, 0.3))
 
 
-## Controller oder Tastatur zuletzt benutzt? Steuert den Hinweistext unten.
 func _input(event: InputEvent) -> void:
-	var pad := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5)
-	var kb := event is InputEventKey or event is InputEventMouseButton
 	if event.is_action_pressed("bomb_drop") and not event.is_echo() and _pause == null and _result == null:
 		game.request_drop()
-	if event.is_action_pressed("map_toggle") and not event.is_echo():
+	if event.is_action_pressed("map_toggle") and not event.is_echo() and _pause == null:
 		Settings.map_rotate = not Settings.map_rotate
 		Settings.save_settings()
 		_add_message("Karte: Pfeil immer oben (Karte dreht sich)" if Settings.map_rotate else "Karte: Norden oben", Color(0.8, 0.92, 1.0))
-	if pad and not _using_pad:
-		_using_pad = true
-		_update_hint()
-	elif kb and _using_pad:
-		_using_pad = false
-		_update_hint()
-
-
-func _update_hint() -> void:
-	if _hint == null:
-		return
-	_hint.text = "RT Gas  ·  LT Bremse/Rückwärts  ·  Stick lenken  ·  A springen  ·  B Bombe abstellen  ·  Y Kamera  ·  X aufstellen  ·  Menü-Taste Pause" if _using_pad \
-		else "WASD fahren   ·   Leertaste springen   ·   E Bombe abstellen   ·   C Kamera   ·   R aufstellen   ·   Esc Pause"
-	_hint_t = 8.0
 
 
 func _unhandled_input(event: InputEvent) -> void:

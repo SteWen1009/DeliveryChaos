@@ -33,12 +33,15 @@ func _ready() -> void:
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(close)
 	page.add_child(back)
+	UiNav.badge(back, "B")
 	for i in _cards.size():
 		_cards[i].focus_neighbor_right = _cards[(i + 1) % _cards.size()].get_path()
 		_cards[i].focus_neighbor_left = _cards[posmod(i - 1, _cards.size())].get_path()
 		_cards[i].focus_neighbor_bottom = back.get_path()
-	back.focus_neighbor_top = _cards[Settings.map].get_path()
-	_cards[Settings.map].grab_focus.call_deferred()
+		_cards[i].focus_neighbor_top = back.get_path()
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		back.set_focus_neighbor(side, _cards[Settings.map].get_path())
+	UiNav.focus.call_deferred(_cards[Settings.map])
 
 
 func _card(i: int) -> Control:
@@ -46,13 +49,13 @@ func _card(i: int) -> Control:
 	var b := Button.new()
 	b.custom_minimum_size = CARD + Vector2(0.0, 206.0)
 	b.add_theme_stylebox_override("normal", UiKit.box(Color(0.02, 0.035, 0.055, 0.96), 12, 2, Color(0.7, 0.8, 0.9, 0.2), 0.0))
-	for st: String in ["hover", "focus", "pressed"]:
+	b.add_theme_stylebox_override("hover", b.get_theme_stylebox("normal"))
+	b.set_meta("dc_pop", "mid")
+	for st: String in ["focus", "pressed"]:
 		b.add_theme_stylebox_override(st, UiKit.box(Color(0.03, 0.05, 0.075, 0.98), 12, 5, UiKit.accent(), 0.0))
 	b.pressed.connect(func() -> void:
 		Audio.ui_confirm()
 		chosen.emit(i))
-	b.mouse_entered.connect(b.grab_focus)
-	b.focus_entered.connect(Audio.ui_hover)
 	_cards.append(b)
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
@@ -92,6 +95,10 @@ func _card(i: int) -> Control:
 			best = "Dein Bestwert: %d Bomben  ·  Platz %d" % [int(mine["deliveries"]), Leaderboard.rank_of(i, Settings.player_name)]
 	tv.add_child(UiKit.label(best, 21, Color(1.0, 0.82, 0.3), true))
 	_ignore_mouse(v)
+	UiNav.badge(b, "A", true)
+	var h: Control = b.get_meta("dc_badge")
+	h.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	h.position.y -= 40.0
 	return b
 
 

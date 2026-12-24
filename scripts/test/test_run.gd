@@ -11,6 +11,10 @@ var _fps_n: int = 0
 func _ready() -> void:
 	_dir = App.test_dir if App.test_dir != "" else "user://shots"
 	DirAccess.make_dir_recursive_absolute(_dir)
+	# Das Testfenster nimmt niemandem den Fokus weg und reagiert nicht auf die echte Maus
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_MOUSE_PASSTHROUGH, true)
 	_run()
 
 
@@ -132,69 +136,211 @@ func _pad_tap(button: int) -> void:
 	await get_tree().create_timer(0.25).timeout
 
 
+## Name dessen, was gerade markiert ist (mit "unsichtbar", wenn die Markierung wegen der Maus nicht gezeigt wird).
 func _focus_name() -> String:
 	var f := get_viewport().gui_get_focus_owner()
 	if f == null:
 		return "KEINER"
-	var t: Variant = f.text if "text" in f else f.name
-	return "%s: %s" % [f.get_class(), str(t).replace("
-", " | ")]
+	var t := str(f.name)
+	if f.has_meta("title"):
+		t = (f.get_meta("title") as Label).text
+	elif f is ChoiceRow:
+		t = "%s = %s" % [(f as ChoiceRow)._title.text, (f as ChoiceRow)._value_label.text]
+	elif f is HSlider:
+		t = "Regler %.2f" % (f as HSlider).value
+	elif f is CartPicker:
+		t = "Wagen %d" % (f as CartPicker).kind
+	elif f is Button:
+		t = (f as Button).text
+	return t if f.has_focus(true) else t + " (unsichtbar)"
+
+
+func _pad_stick(axis: int, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.device = 0
+	ev.axis = axis
+	ev.axis_value = value
+	Input.parse_input_event(ev)
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
 
 
 ## Menü nur mit simuliertem Xbox-Controller bedienen.
 func _pad_menu() -> void:
-	await get_tree().create_timer(4.5).timeout
+	await _wait(4.5)
 	var menu := get_tree().current_scene
-	print("[PAD] Start-Fokus: ", _focus_name())
+	print("[PAD] Start mit Maus: ", _focus_name())
+	await _shot("pad_0_maus")
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	print("[PAD] erster Druck zeigt nur die Auswahl: ", _focus_name())
+	await _shot("pad_1_spielen")
 	await _pad_tap(JOY_BUTTON_A)
-	await get_tree().create_timer(0.8).timeout
-	print("[PAD] A auf Spielen -> Kartenauswahl offen: ", is_instance_valid(menu._maps), " | Fokus: ", menu._maps._cards.find(get_viewport().gui_get_focus_owner()))
+	await _wait(0.8)
+	print("[PAD] A auf Spielen -> Kartenauswahl offen: ", is_instance_valid(menu._maps), " | Karte ", menu._maps._cards.find(get_viewport().gui_get_focus_owner()))
 	await _shot("maps_a")
 	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
 	print("[PAD] rechts -> Karte ", menu._maps._cards.find(get_viewport().gui_get_focus_owner()))
 	await _shot("maps_b")
 	await _pad_tap(JOY_BUTTON_B)
-	await get_tree().create_timer(0.6).timeout
-	print("[PAD] B -> Kartenauswahl zu: ", not is_instance_valid(menu._maps), " | Fokus: ", _focus_name())
+	await _wait(0.4)
+	print("[PAD] B -> Kartenauswahl zu: ", not is_instance_valid(menu._maps), " | ", _focus_name())
 	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
-	print("[PAD] unten -> Wagenauswahl hat den Fokus: ", menu._cart_pick.has_focus(), " | Wagen ", menu._cart_pick.kind)
+	print("[PAD] unten -> ", _focus_name())
 	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
 	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
-	print("[PAD] 2x rechts -> Wagen ", menu._cart_pick.kind, " im Bild: ", menu._cart_model is Wheelbarrow, " | Fokus bleibt: ", menu._cart_pick.has_focus())
+	print("[PAD] 2x rechts -> ", _focus_name(), " im Bild: ", menu._cart_model is Wheelbarrow)
+	await _shot("pad_2_wagen")
 	await _pad_tap(JOY_BUTTON_DPAD_LEFT)
 	await _pad_tap(JOY_BUTTON_A)
-	print("[PAD] links, A -> Wagen ", menu._cart_pick.kind)
+	print("[PAD] links, A -> ", _focus_name())
 	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
 	await _pad_tap(JOY_BUTTON_A)
-	await get_tree().create_timer(0.8).timeout
-	print("[PAD] A auf Bestenliste -> offen: ", is_instance_valid(menu._board), " | Karte ", menu._board._map, " | Fokus: ", _focus_name())
+	await _wait(0.6)
+	print("[PAD] A auf Bestenliste -> offen: ", is_instance_valid(menu._board), " | Karte ", menu._board._map, " | ", _focus_name())
 	await _shot("board_a")
 	await _pad_tap(JOY_BUTTON_RIGHT_SHOULDER)
 	print("[PAD] RB -> Karte ", menu._board._map)
+	await _pad_tap(JOY_BUTTON_DPAD_LEFT)
+	print("[PAD] links -> Karte ", menu._board._map)
 	await _shot("board_b")
 	await _pad_tap(JOY_BUTTON_B)
-	await get_tree().create_timer(0.5).timeout
-	print("[PAD] B -> Bestenliste zu: ", not is_instance_valid(menu._board), " | Fokus: ", _focus_name())
+	await _wait(0.4)
+	print("[PAD] B -> Bestenliste zu: ", not is_instance_valid(menu._board), " | ", _focus_name())
 	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	print("[PAD] unten -> ", _focus_name())
 	await _pad_tap(JOY_BUTTON_A)
-	await get_tree().create_timer(0.8).timeout
-	print("[PAD] A auf Einstellungen -> offen: ", is_instance_valid(menu._settings_overlay), " | Fokus: ", _focus_name())
+	await _wait(0.6)
+	print("[PAD] A auf Einstellungen -> offen: ", is_instance_valid(menu._settings_overlay), " | ", _focus_name())
 	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
 	print("[PAD] Einstellungen: unten -> ", _focus_name())
 	await _pad_tap(JOY_BUTTON_B)
-	await get_tree().create_timer(0.6).timeout
-	print("[PAD] B -> Einstellungen zu: ", not is_instance_valid(menu._settings_overlay), " | Fokus: ", _focus_name())
-	# Karte 2 starten
-	await _pad_tap(JOY_BUTTON_DPAD_UP)
-	await _pad_tap(JOY_BUTTON_DPAD_UP)
+	await _wait(0.4)
+	print("[PAD] B -> Einstellungen zu: ", not is_instance_valid(menu._settings_overlay), " | ", _focus_name())
+	# linker Stick: einmal antippen = ein Schritt, halten = läuft weiter
+	_pad_stick(JOY_AXIS_LEFT_Y, 0.4)
+	_pad_stick(JOY_AXIS_LEFT_Y, 0.8)
+	_pad_stick(JOY_AXIS_LEFT_Y, 1.0)
+	await _wait(0.15)
+	_pad_stick(JOY_AXIS_LEFT_Y, 0.0)
+	await _wait(0.2)
+	print("[PAD] Stick kurz unten (ein Schritt) -> ", _focus_name())
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	print("[PAD] unten -> ", _focus_name())
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	var col := Settings.color_index
+	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	print("[PAD] unten, rechts -> Farbe ", col, " > ", Settings.color_index)
+	await _shot("pad_3_farbe")
+	_pad_stick(JOY_AXIS_LEFT_X, 1.0)
+	await _wait(0.75)
+	_pad_stick(JOY_AXIS_LEFT_X, 0.0)
+	print("[PAD] Stick 0,75 s rechts gehalten -> Farbe ", Settings.color_index)
+	await _wait(0.3)
 	await _pad_tap(JOY_BUTTON_DPAD_UP)
 	await _pad_tap(JOY_BUTTON_A)
-	await get_tree().create_timer(0.8).timeout
+	await _wait(0.6)
+	print("[PAD] A auf Name -> Dialog offen: ", is_instance_valid(menu._name_dialog), " | ", _focus_name())
+	await _shot("pad_4_name")
+	await _pad_tap(JOY_BUTTON_X)
+	await _pad_tap(JOY_BUTTON_A)
+	print("[PAD] X, A -> Text: ", menu._name_dialog._edit.text)
+	await _pad_tap(JOY_BUTTON_B)
+	await _wait(0.4)
+	print("[PAD] B -> Dialog zu: ", not is_instance_valid(menu._name_dialog), " | ", _focus_name())
+	# im Kreis: von der Farbe weiter nach unten landet man wieder bei SPIELEN
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	print("[PAD] 2x unten (im Kreis) -> ", _focus_name())
+	# Maus dazwischen: Markierung verschwindet, mit dem Controller kommt sie zurück
+	var mm := InputEventMouseMotion.new()
+	mm.position = Vector2(1500.0, 300.0)
+	mm.global_position = mm.position
+	mm.relative = Vector2(30.0, 0.0)
+	Input.parse_input_event(mm)
+	await _wait(0.2)
+	print("[PAD] Maus bewegt -> ", _focus_name(), " | Zeiger sichtbar: ", Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	await _pad_tap(JOY_BUTTON_A)
+	print("[PAD] A -> ", _focus_name(), " | Kartenauswahl noch zu: ", not is_instance_valid(menu._maps), " | Zeiger versteckt: ", Input.mouse_mode == Input.MOUSE_MODE_HIDDEN)
+	# Karte 2 starten
+	await _pad_tap(JOY_BUTTON_A)
+	await _wait(0.8)
 	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
 	await _pad_tap(JOY_BUTTON_A)
 	await _arena_ready()
 	print("[PAD] Runde gestartet auf: ", Maps.map_name(), " mit ", Carts.LIST[(get_tree().current_scene.cart as Cart).kind]["name"])
 	get_tree().quit(0)
+
+
+## Menü mit der Maus: Es darf immer nur der Knopf unter dem Zeiger markiert sein (DC_MOUSE=1).
+func _mouse_menu() -> void:
+	await _wait(4.5)
+	var menu := get_tree().current_scene
+	print("[MAUS] Start: ", _focus_name())
+	for b: Control in [menu._board_button, menu._settings_button, menu._first_button, menu._cart_pick]:
+		await _mouse_to(b.get_global_rect().get_center())
+		print("[MAUS] ueber -> ", _focus_name())
+	await _mouse_to(menu._board_button.get_global_rect().get_center())
+	await _shot("maus_1_bestenliste")
+	await _mouse_to(Vector2(1500.0, 300.0))
+	print("[MAUS] daneben -> ", _focus_name())
+	await _shot("maus_2_daneben")
+	await _mouse_to(menu._settings_button.get_global_rect().get_center())
+	await _mouse_click()
+	await _wait(0.6)
+	var scr: SettingsScreen = menu._settings_overlay
+	print("[MAUS] Klick -> Einstellungen offen: ", is_instance_valid(scr))
+	await _mouse_to(scr._tabs[1].get_global_rect().get_center())
+	await _mouse_click()
+	print("[MAUS] Reiter ", scr._names[scr._tab], " | ", _focus_name())
+	var row: ChoiceRow = scr._fps_row
+	await _mouse_to(row.get_global_rect().get_center())
+	await _mouse_click()
+	await _wait(0.5)
+	print("[MAUS] Klick auf ", _focus_name(), " | Anzeige: ", App._fps.visible, " ", App._fps.text)
+	await _shot("maus_3_fps")
+	await _mouse_to(row._arrows[0].get_global_rect().get_center())
+	await _mouse_click()
+	print("[MAUS] Klick auf Pfeil links -> ", _focus_name(), " | Anzeige: ", App._fps.visible)
+	await _mouse_to(scr._tabs[2].get_global_rect().get_center())
+	await _mouse_click()
+	var sl: HSlider = scr._lists[2][0]
+	var r := sl.get_global_rect()
+	await _mouse_to(r.position + Vector2(r.size.x * 0.5, r.size.y * 0.5))
+	await _mouse_click()
+	print("[MAUS] Gesamtlautstaerke auf ", Settings.vol_master, " -> Master %.1f dB" % AudioServer.get_bus_volume_db(0))
+	sl.value = 0.0
+	print("[MAUS] Gesamtlautstaerke 0 -> stumm: ", AudioServer.is_bus_mute(0))
+	sl.value = 1.0
+	print("[MAUS] Gesamtlautstaerke 1 -> stumm: ", AudioServer.is_bus_mute(0), " %.1f dB" % AudioServer.get_bus_volume_db(0))
+	get_tree().quit(0)
+
+
+func _mouse_to(canvas_pos: Vector2) -> void:
+	var p := get_viewport().get_screen_transform() * canvas_pos
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	mm.relative = Vector2(20.0, 5.0)
+	Input.parse_input_event(mm)
+	_mouse_at = p
+	await _wait(0.25)
+
+
+var _mouse_at := Vector2.ZERO
+
+
+func _mouse_click() -> void:
+	for down: bool in [true, false]:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		mb.pressed = down
+		mb.position = _mouse_at
+		mb.global_position = _mouse_at
+		Input.parse_input_event(mb)
+		await _wait(0.1)
+	await _wait(0.15)
 
 
 ## Alle sieben Bomben auf dem Hof aufstellen und einzeln fotografieren (DC_BOMBS=1).
@@ -523,8 +669,20 @@ func _run() -> void:
 		var c: Cart = ar.cart
 		await _pad_tap(JOY_BUTTON_START)
 		print("[PAD] Start -> Pause offen: ", hud._pause != null)
+		await _shot("pause")
+		await _pad_tap(JOY_BUTTON_DPAD_UP)
+		await _pad_tap(JOY_BUTTON_DPAD_UP)
+		await _pad_tap(JOY_BUTTON_A)
+		await _wait(0.3)
+		print("[PAD] Einstellungen in der Pause: ", is_instance_valid(hud._settings), " | ", _focus_name())
+		await _pad_tap(JOY_BUTTON_B)
+		await _wait(0.3)
+		print("[PAD] B -> zurueck in der Pause: ", hud._pause != null and hud._pause.visible, " | ", _focus_name())
 		await _pad_tap(JOY_BUTTON_START)
 		print("[PAD] Start nochmal -> Pause zu: ", hud._pause == null)
+		Settings.show_fps = true
+		await _wait(0.5)
+		await _shot("spiel_fps")
 		# Wagen umkippen, dann mit X wieder aufstellen
 		c.global_transform = Transform3D(c.global_transform.basis.rotated(Vector3.FORWARD, PI * 0.9), c.global_position + Vector3(0.0, 1.0, 0.0))
 		c.linear_velocity = Vector3.ZERO
@@ -540,18 +698,23 @@ func _run() -> void:
 	if OS.get_environment("DC_PLAY") != "":
 		await _play()
 		return
+	if OS.get_environment("DC_MOUSE") != "":
+		await _mouse_menu()
+		return
 	if OS.get_environment("DC_SETTINGS") != "":
 		await get_tree().create_timer(4.0).timeout
 		var sm := get_tree().current_scene
 		sm._open_settings()
 		await get_tree().create_timer(0.8).timeout
 		var scr: SettingsScreen = sm._settings_overlay
-		for i in 3:
-			scr._show_tab(i, true)
+		if OS.get_environment("DC_SETTINGS") != "maus":
+			await _pad_tap(JOY_BUTTON_DPAD_UP)  # Controller benutzen, damit die Symbole zu sehen sind
+		for i in 4:
+			scr._show_tab(i)
 			await get_tree().create_timer(0.5).timeout
 			await _shot("settings_%d" % i)
 		# Controller: Wert mit Steuerkreuz ändern, Reiter mit Schulterknopf, B schließt
-		scr._show_tab(0, true)
+		scr._show_tab(0)
 		await get_tree().create_timer(0.3).timeout
 		print("[PAD] Fokus Grafik: ", _focus_name())
 		await _pad_tap(JOY_BUTTON_DPAD_DOWN)
@@ -568,7 +731,7 @@ func _run() -> void:
 		await get_tree().create_timer(5.0).timeout
 		await _shot("menu_hoch")
 		var m := get_tree().current_scene
-		m._cart_pick.grab_focus()
+		UiNav.focus(m._cart_pick)
 		for k in Carts.LIST.size():
 			m._cart_pick.step(1)
 			m._menu_time = [2.0, 12.0, 30.0, 46.0, 60.0][k]

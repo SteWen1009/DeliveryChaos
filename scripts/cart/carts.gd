@@ -11,7 +11,7 @@ const LIST: Array[Dictionary] = [
 		"speed": 19.4, "force": 230.0, "grip": 15.4, "turn": 1.02, "jump": 1.55, "lean": 11.0, "hold": 13.0, "brake": 17.0},
 	{"name": "SCHUBKARRE", "text": "Ein Rad, viel Schräglage. Kommt um jede Ecke, rutscht aber leichter.",
 		"speed": 21.0, "force": 262.0, "grip": 12.2, "turn": 1.2, "jump": 1.9, "lean": 29.0, "hold": 8.3, "brake": 13.0},
-	{"name": "SACKKARRE", "text": "Federleicht: schnellster Antritt, höchster Sprung. Lässt die Bombe schnell fallen.",
+	{"name": "SACKKARRE", "text": "Federleicht: beschleunigt am schnellsten, springt am höchsten. Lässt die Bombe schnell fallen.",
 		"speed": 20.0, "force": 330.0, "grip": 13.0, "turn": 1.12, "jump": 2.45, "lean": 17.0, "hold": 7.8, "brake": 15.0},
 	{"name": "BOLLERWAGEN", "text": "Rollt ewig und wird am schnellsten. Braucht Platz und driftet gern.",
 		"speed": 22.8, "force": 246.0, "grip": 12.4, "turn": 0.94, "jump": 1.8, "lean": 15.0, "hold": 10.5, "brake": 12.0},
@@ -27,7 +27,7 @@ static func make(kind: int) -> Vehicle:
 	return CartModel.new()
 
 
-## Balken für die Auswahl (0..1): Tempo, Antritt, Wendigkeit, Halt.
+## Balken für die Auswahl (0..1): Tempo, Beschleunigung, Wendigkeit, wie fest die Bombe sitzt.
 static func stats(kind: int) -> Array[float]:
 	var c: Dictionary = LIST[kind]
 	return [remap(c["speed"], 18.5, 23.0, 0.15, 1.0), remap(c["force"], 215.0, 335.0, 0.15, 1.0),
