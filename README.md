@@ -4,6 +4,11 @@
 Einkaufswagen und bring jede zur Station mit der passenden Zahl – die mit der kürzesten Zündzeit zuerst.
 Es gibt keine Rundenzeit: Gezählt wird, **wie viele Bomben du schaffst, bis eine hochgeht**. Allein oder online mit bis zu 5 Teilnehmern.
 
+| | |
+|---|---|
+| ![Mit einer Bombe unterwegs](docs/spiel.jpg) | ![Explosion](docs/explosion.jpg) |
+| ![Ego-Ansicht](docs/ego.jpg) | ![Regalhalle](docs/regalhalle.jpg) |
+
 ## Starten (Windows)
 **`start.bat` doppelklicken – mehr ist nicht nötig.**
 - Ist Godot nicht vorhanden, lädt `start.bat` es **einmalig automatisch** herunter (offizielle Version 4.7.2 von

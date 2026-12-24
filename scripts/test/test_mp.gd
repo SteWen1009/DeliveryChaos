@@ -44,13 +44,13 @@ func _play(game: DeliveryGame, tag: String) -> void:
 	var t := 0.0
 	var next_log := 10.0
 	var moved_check := {}
-	var shot_done := false
+	var shots := 0
 	while game.state != DeliveryGame.State.ENDED and t < 100.0:
 		await get_tree().create_timer(0.5).timeout
 		t += 0.5
-		if OS.get_environment("DC_SHOT") != "" and not shot_done and t >= 22.0 and tag == "CLIENT":
-			shot_done = true
-			get_viewport().get_texture().get_image().save_png(OS.get_environment("DC_SHOT"))
+		if OS.get_environment("DC_SHOT") != "" and t >= 9.0 + 6.0 * shots:  # alle 6 s ein Bild (nur mit Fenster)
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("DC_SHOT").replace(".png", "_%s_%d.png" % [tag, shots]))
+			shots += 1
 		for id in game.players:
 			var p: PlayerState = game.players[id]
 			if not p.is_local and is_instance_valid(p.cart):

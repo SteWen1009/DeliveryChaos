@@ -4,6 +4,9 @@ Dieses Dokument beschreibt **alles**, was das Spiel können und wie es aussehen 
 
 Stand: 23.10.2026. Alles, was mit **[OFFEN]** markiert ist, muss noch entschieden werden (Liste am Ende).
 
+> **Stand 24.12.2026:** Regeln, Karte und Grafik wurden komplett umgebaut (Bomben statt Pakete/Essen, keine Rundenzeit,
+> Industriehof statt Halle). Was heute gilt, steht in `README.md`; dieses Dokument bleibt als ursprüngliche Angabe erhalten.
+
 ---
 
 ## 1. Vision in einem Absatz
