@@ -1,6 +1,6 @@
 class_name Cart
 extends RigidBody3D
-## Einkaufswagen mit Eigenbau-Fahrwerk (kein VehicleBody3D):
+## Der Wagen des Spielers (Einkaufswagen, Hubwagen ... siehe Carts) mit Eigenbau-Fahrwerk (kein VehicleBody3D):
 ##  - vier Raycast-Federbeine (Feder + Dämpfer + Anschlagpuffer) halten das Chassis schwebend,
 ##  - Collider-Reibung = 0, Seitenführung und Rollwiderstand kommen aus eigenem Code,
 ##  - Lenken auch im Stand (Drehung auf der Stelle), Driften bei hohem Tempo und vollem Einschlag,
@@ -40,6 +40,8 @@ var lat_max_accel: float = 13.5  ## m/s²: Haftgrenze, darüber rutscht der Wage
 var yaw_accel: float = 16.0
 var lean_max: float = deg_to_rad(20.0)
 var boost_duration: float = 0.9
+var turn: float = 1.0  ## Wendigkeit
+var hold: float = 9.0  ## Aufprall (m/s), ab dem die Bombe herausfällt
 
 # Eingabe (vom Spieler, Bot oder Test gesetzt)
 var throttle: float = 0.0
@@ -62,17 +64,18 @@ var knocked: float = 0.0  ## Restzeit, in der der Wagen nach einer Explosion hil
 var lean: float = 0.0
 var is_braking: bool = false
 
-var model: CartModel
+var kind: int = 0  ## Art des Wagens (Carts.LIST), vor dem Einfügen in den Baum setzen
+var model: Vehicle
 var rider: Rider
-var visual: Node3D
+var visual: Node3D  ## Wagen mit Kurvenlage und Federn
+var rider_root: Node3D  ## Standplatz der Figur
+var fx: CartFx
 
 var _spring_k: float
 var _bump_k: float = 26000.0
 var _damp_comp: float = 95.0
 var _damp_reb: float = 140.0
 var _wheel_len: Array[float] = [SPRING_LEN, SPRING_LEN, SPRING_LEN, SPRING_LEN]
-var _wheel_spin: Array[float] = [0.0, 0.0, 0.0, 0.0]
-var _wheel_yaw: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _thr_smooth: float = 0.0
 var _lean_vel: float = 0.0
 var _pitch: float = 0.0
@@ -88,12 +91,20 @@ var _jump_held: bool = false
 var _prev_grounded: bool = true
 var _prev_vy: float = 0.0
 var _color: Color = Color(0.14, 0.4, 0.9)
+var _target_len: Array[float] = [RIDE_H - WHEEL_R, RIDE_H - WHEEL_R, RIDE_H - WHEEL_R, RIDE_H - WHEEL_R]
+var _vt: float = 0.0
+var _heave: float = 0.0
+var _heave_vel: float = 0.0
+var _trail: float = 0.0
+var _slab: Array[Vector2i] = [Vector2i.ZERO, Vector2i.ZERO]
 
 
 func _ready() -> void:
+	_apply_kind()
 	mass = 25.0
 	gravity_scale = grav_scale
 	can_sleep = false
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	continuous_cd = true
 	linear_damp = 0.0
 	angular_damp = 0.0
@@ -126,18 +137,46 @@ func _ready() -> void:
 	visual = Node3D.new()
 	visual.name = "Visual"
 	visual.position = Vector3(0.0, -RIDE_H, 0.0)
+	visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(visual)
-	model = CartModel.new()
+	model = Carts.make(kind)
 	visual.add_child(model)
 	rider = Rider.new()
-	rider.position = Vector3(0.0, 0.0, CartModel.STANCE_Z)
+	rider.position = Vector3(0.0, 0.0, Vehicle.STANCE_Z)
 	rider.model = model
-	visual.add_child(rider)
+	rider_root = Node3D.new()
+	rider_root.name = "RiderRoot"
+	rider_root.position = Vector3(0.0, -RIDE_H, 0.0)
+	rider_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(rider_root)
+	rider_root.add_child(rider)
+	fx = CartFx.new()
+	fx.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(fx)
+	var shade := ContactShadow.new()
+	add_child(shade)
+	shade.setup(self)
+	add_to_group("carts")
 	EnvKit.add_character_fill(visual)
 	landed.connect(rider.on_landed)
 	jumped.connect(rider.on_jump)
 	impact.connect(rider.on_impact)
+	landed.connect(_on_landed)
+	impact.connect(_on_impact)
 	set_color(_color)
+
+
+## Fahrwerte des gewählten Wagens übernehmen.
+func _apply_kind() -> void:
+	var c: Dictionary = Carts.LIST[kind]
+	max_speed = c["speed"]
+	engine_force = c["force"]
+	lat_max_accel = c["grip"]
+	turn = c["turn"]
+	jump_height = c["jump"]
+	lean_max = deg_to_rad(c["lean"])
+	brake_decel = c["brake"]
+	hold = c["hold"]
 
 
 func set_color(c: Color) -> void:
@@ -151,6 +190,20 @@ func set_color(c: Color) -> void:
 ## Spielerfarbe als Index (PlayerColors).
 func set_color_index(i: int) -> void:
 	set_color(PlayerColors.color(i))
+
+
+func _on_landed(strength: float) -> void:
+	_heave_vel -= clampf(strength * 0.10, 0.15, 0.9)
+	_pitch_vel -= clampf(strength * 0.09, 0.1, 0.8)
+	model.jolt(strength)
+	fx.land(strength)
+
+
+func _on_impact(strength: float) -> void:
+	_pitch_vel -= clampf(strength * 0.12, 0.2, 1.3)
+	_lean_vel += randf_range(-1.0, 1.0) * clampf(strength * 0.12, 0.2, 1.2)
+	model.jolt(strength)
+	fx.crash(strength)
 
 
 func get_forward() -> Vector3:
@@ -198,6 +251,8 @@ func teleport(pos: Vector3, yaw: float) -> void:
 	_prev_hvel = Vector3.ZERO
 	_lean_vel = 0.0
 	lean = 0.0
+	_prev_vf = 0.0
+	_heave = 0.0
 	reset_physics_interpolation()
 
 
@@ -242,7 +297,6 @@ func _physics_process(dt: float) -> void:
 		forward_speed = linear_velocity.dot(get_forward())
 		_prev_hvel = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 		_expected_dv = Vector3.ZERO
-		visual.rotation = visual.rotation.lerp(Vector3.ZERO, 1.0 - exp(-dt * 6.0))
 		if knocked <= 0.0:
 			var fk := get_forward()
 			teleport(Vector3(global_position.x, maxf(global_position.y - RIDE_H, 0.0) + 0.3, global_position.z), atan2(-fk.x, -fk.z))
@@ -340,8 +394,9 @@ func _physics_process(dt: float) -> void:
 	total_force += fwd_g * f_long
 
 	# --- Seitenführung: Haftgrenze, darüber rutscht der Wagen ---
-	var a_need := -v_r * lat_grip
-	var cap := lat_max_accel * (0.8 if _slide_t > 0.0 else 1.0)
+	var grip := Maps.grip_at(global_position.x, global_position.z)
+	var a_need := -v_r * lat_grip * grip
+	var cap := lat_max_accel * grip * (0.8 if _slide_t > 0.0 else 1.0)
 	if absf(a_need) > cap:
 		_slide_t = 0.16
 	else:
@@ -355,7 +410,7 @@ func _physics_process(dt: float) -> void:
 	var rev := 1.0
 	if v_f < -0.5:
 		rev = lerpf(1.0, -1.0, smoothstep(0.5, 3.0, -v_f))
-	var yaw_target := -steer_smooth * _yaw_rate_for(absf(v_f)) * rev
+	var yaw_target := -steer_smooth * _yaw_rate_for(absf(v_f)) * turn * rev
 	var w := angv.dot(up)
 	if grounded > 0:
 		var new_w := move_toward(w, yaw_target, yaw_accel * dt * drive_auth)
@@ -402,37 +457,101 @@ func _physics_process(dt: float) -> void:
 	var after := linear_velocity
 	_prev_hvel = Vector3(after.x, 0.0, after.z)
 
-	_update_visuals(dt, v_f, v_r, target_len)
+	_target_len = target_len
 
 
 # --- Optik: Räder, Neigung, Figur -------------------------------------------
+# Läuft mit jedem Bild (nicht im Physiktakt). Der Körper selbst wird von Godot zwischen den Physikschritten
+# weich weitergerechnet, darum bewegt sich alles gleichmäßig, egal wie viele Bilder pro Sekunde laufen.
 
-func _update_visuals(dt: float, v_f: float, v_r: float, target_len: Array[float]) -> void:
+func _process(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	if knocked > 0.0:
+		visual.rotation = visual.rotation.lerp(Vector3.ZERO, 1.0 - exp(-dt * 6.0))
+		visual.position = visual.position.lerp(Vector3(0.0, -RIDE_H, 0.0), 1.0 - exp(-dt * 6.0))
+		return
+	_update_visuals(minf(dt, 0.05))
+
+
+## Unebenheit des Bodens an einer Stelle (m): feines Rütteln, dazu Kanten an den Betonfugen.
+func _rough(p: Vector3) -> float:
+	var a := sin(p.x * 7.3 + p.z * 3.1) * sin(p.z * 6.7 - p.x * 2.3) + 0.6 * sin(p.x * 13.7 - p.z * 11.9)
+	return a * Maps.roughness()
+
+
+func _update_visuals(dt: float) -> void:
+	_vt += dt
+	var v_f := forward_speed
+	var v_r := side_speed
+	var spd := absf(v_f)
+	var on_ground := grounded_count >= 2
+	# Fahrbahn unter den vier Rädern
+	var xf := get_global_transform_interpolated()
+	var rough: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	if grounded_count > 0:
+		var amp := smoothstep(0.2, 6.0, spd)
+		for i in 4:
+			rough[i] = _rough(xf * MOUNTS[i]) * amp
+
+		# Betonfugen: erst die Vorderräder, dann die Hinterräder – tack-tack
+		for ax in 2:
+			var cell := Maps.slab(xf * Vector3(0.0, 0.0, MOUNTS[ax * 2].z))
+			if cell != _slab[ax]:
+				_slab[ax] = cell
+				_pitch_vel += (0.16 if ax == 0 else -0.16) * amp
+				_heave_vel += 0.10 * amp
+
 	# Neigung in die Kurve (Fliehkraft ~ Tempo x Drehgeschwindigkeit), weich nachziehend
 	var lat_acc := v_f * yaw_rate
-	var lean_target := clampf(lat_acc * lean_max / 14.0, -lean_max, lean_max)
-	_lean_vel += ((lean_target - lean) * 90.0 - _lean_vel * 13.0) * dt
+	var lean_target := clampf(lat_acc * lean_max / 15.0, -lean_max, lean_max)
+	if not on_ground:
+		lean_target = clampf(yaw_rate * 0.14, -0.22, 0.22)  # in der Luft legt sich der Wagen quer
+	_lean_vel += ((lean_target - lean) * 95.0 - _lean_vel * 12.0) * dt
 	lean += _lean_vel * dt
-	# Nicken beim Beschleunigen/Bremsen
-	var acc := (v_f - _prev_vf) / maxf(dt, 0.0001)
+	# Nicken: Anschieben hebt die Nase, Bremsen drückt sie runter, im Sprung folgt sie der Flugbahn
+	var acc := clampf((v_f - _prev_vf) / maxf(dt, 0.0001), -30.0, 30.0)
 	_prev_vf = v_f
-	_long_acc = lerpf(_long_acc, clampf(acc, -16.0, 16.0), 1.0 - exp(-10.0 * dt))
-	var pitch_target := clampf(_long_acc * 0.004, -0.06, 0.06)
-	_pitch_vel += ((pitch_target - _pitch) * 70.0 - _pitch_vel * 11.0) * dt
+	_long_acc = lerpf(_long_acc, acc, 1.0 - exp(-9.0 * dt))
+	var pitch_target := clampf(_long_acc * 0.0075, -0.085, 0.10)
+	if not on_ground:
+		pitch_target = clampf(linear_velocity.y * 0.028, -0.17, 0.19)
+	_pitch_vel += ((pitch_target - _pitch) * 105.0 - _pitch_vel * 10.5) * dt
 	_pitch += _pitch_vel * dt
-	visual.rotation = Vector3(_pitch, 0.0, lean)
+	# Aufbau federt nach (Landung, Bodenwellen)
+	_heave_vel += (-_heave * 420.0 - _heave_vel * 15.0) * dt
+	_heave = clampf(_heave + _heave_vel * dt, -0.05, 0.05)
+	var wave_pitch := ((rough[0] + rough[1]) - (rough[2] + rough[3])) * 0.5 / 0.92
+	var wave_roll := ((rough[1] + rough[3]) - (rough[0] + rough[2])) * 0.5 / 0.5
+	var wave_y := (rough[0] + rough[1] + rough[2] + rough[3]) * 0.25
+	var roll := lean + wave_roll
+	# gekippt steht der Wagen auf den zwei inneren Rädern, statt im Boden zu versinken
+	var tilt := Basis.from_euler(Vector3(_pitch, 0.0, roll))
+	var low := INF
+	for c in model.contacts:
+		low = minf(low, (tilt * c).y)
+	visual.transform = Transform3D(Basis.from_euler(Vector3(_pitch + wave_pitch, 0.0, roll)), Vector3(0.0, -RIDE_H - low + _heave + wave_y, 0.0))
 
-	# Räder: Höhe aus der Federung, Rollen nach Boden-Tempo, Schwenkrollen folgen der Bewegung
+	# Räder: Höhe aus der Federung, Rollen nach Boden-Tempo, Schwenkrollen folgen der Bewegung und flattern bei Tempo
 	for i in 4:
-		_wheel_len[i] = lerpf(_wheel_len[i], target_len[i], 1.0 - exp(-28.0 * dt))
-		model.wheel_roots[i].position.y = RIDE_H - _wheel_len[i]
-		var px := MOUNTS[i].x
-		var pz := MOUNTS[i].z
-		var v_right_w := v_r + yaw_rate * pz
-		var v_fwd_w := v_f + yaw_rate * px
-		var yaw_goal := 0.0
+		_wheel_len[i] = lerpf(_wheel_len[i], _target_len[i], 1.0 - exp(-28.0 * dt))
+	for i in model.wheels.size():
+		var w: Dictionary = model.wheels[i]
+		var at: Vector3 = model.contacts[i]
+		var r: float = w["r"]
+		if float(w["travel"]) > 0.0:
+			var side := clampf(at.x / 0.5 + 0.5, 0.0, 1.0)
+			var rear := clampf((at.z + 0.5) / 0.92, 0.0, 1.0)
+			var spring := lerpf(lerpf(_wheel_len[0], _wheel_len[1], side), lerpf(_wheel_len[2], _wheel_len[3], side), rear)
+			var ground := lerpf(lerpf(rough[0], rough[1], side), lerpf(rough[2], rough[3], side), rear)
+			var hang := clampf(0.5 * ((tilt * at).y - low), 0.0, 0.022)
+			(w["root"] as Node3D).position.y = r + (RIDE_H - WHEEL_R - spring) * float(w["travel"]) - hang + ground - wave_y
+		var v_right_w := v_r + yaw_rate * at.z
+		var v_fwd_w := v_f + yaw_rate * at.x
 		var roll_speed := v_fwd_w
-		if i < 2:
+		if w["caster"]:
+			var yaw: float = w["yaw"]
+			var yaw_goal := yaw
 			if Vector2(v_right_w, v_fwd_w).length() > 0.25:
 				var a := atan2(v_right_w, v_fwd_w)
 				if a > PI * 0.5:
@@ -441,14 +560,26 @@ func _update_visuals(dt: float, v_f: float, v_r: float, target_len: Array[float]
 					a += PI
 				yaw_goal = -a
 				roll_speed = v_fwd_w * cos(a) + v_right_w * sin(a)
-			else:
-				yaw_goal = _wheel_yaw[i]
-			_wheel_yaw[i] = lerp_angle(_wheel_yaw[i], clampf(yaw_goal, -1.2, 1.2), 1.0 - exp(-16.0 * dt))
-			model.wheel_swivels[i].rotation.y = _wheel_yaw[i]
-		if grounded_count > 0:
-			_wheel_spin[i] -= roll_speed * dt / WHEEL_R
-		else:
-			_wheel_spin[i] -= (_prev_vf) * dt / WHEEL_R * 0.9
-		model.wheel_spins[i].rotation.x = fposmod(_wheel_spin[i], TAU)
+			yaw = lerp_angle(yaw, clampf(yaw_goal, -1.35, 1.35), 1.0 - exp(-(16.0 if on_ground else 2.0) * dt))
+			w["yaw"] = yaw
+			var burst := clampf(0.55 + 0.75 * sin(_vt * (1.9 + 0.7 * i) + i * 2.1), 0.0, 1.0)
+			var flutter := smoothstep(6.0, 15.0, spd) * (0.30 if on_ground else 0.10) * burst
+			(w["swivel"] as Node3D).rotation.y = yaw + flutter * sin(_vt * (52.0 + 9.0 * i) + i)
+		w["angle"] = fposmod(float(w["angle"]) - (roll_speed if grounded_count > 0 else v_f * 0.9) * dt / r, TAU)
+		(w["spin"] as Node3D).rotation.x = w["angle"]
 
-	rider.update_pose(dt, v_f, grounded_count >= 2 or air_time < 0.08, steer_smooth, is_braking)
+	# Lose Teile am Wagen und die Ladung
+	model.update_loose(dt, _long_acc, lat_acc, steer_smooth, on_ground, rough[2] + rough[3])
+
+	# Figur: läuft auf dem Boden hinter dem Wagen, beim Mitfahren steht sie auf ihm
+	var ride := rider.ride_amount()
+	var v_lat := v_r + yaw_rate * Vehicle.STANCE_Z
+	_trail = lerpf(_trail, clampf(-v_lat * 0.045, -0.12, 0.12) if on_ground else 0.0, 1.0 - exp(-7.0 * dt))
+	var run_xf := Transform3D(Basis(Vector3.BACK, clampf(lean, -0.38, 0.38)), Vector3(_trail, -RIDE_H, 0.0))
+	rider_root.transform = run_xf.interpolate_with(visual.transform, ride)
+	rider.side_speed = v_lat
+	rider.climb = linear_velocity.y
+	rider.gas = throttle
+	rider.boosting = boost_left > 0.0
+	rider.update_pose(dt, v_f, on_ground or air_time < 0.08, steer_smooth, is_braking)
+	fx.update(dt, self)

@@ -8,9 +8,11 @@ const INK := Color("071018")
 var _accent: Color
 var _camera: Camera3D
 var _bombs: Array[Bomb] = []
+var _cargo: Bomb  ## Ladung auf dem Wagen
+var _cart_pick: CartPicker
 var _showcase: Node3D
 var _rider: Rider
-var _cart_model: CartModel
+var _cart_model: Vehicle
 var _profile: Label
 var _swatches: Array[Button] = []
 var _maps: Control
@@ -55,18 +57,12 @@ func _build_world() -> void:
 	_showcase.name = "MenuCartShowcase"
 	_showcase.position = SHOW_AT[Maps.current]
 	add_child(_showcase)
-	var cart := CartModel.new()
-	cart.set_color(_accent)
-	cart.set_flag_visible(true)
-	_showcase.add_child(cart)
-	_cart_model = cart
 	_rider = Rider.new()
-	_rider.position = Vector3(0.0, 0.0, CartModel.STANCE_Z)
-	_rider.model = cart
+	_rider.position = Vector3(0.0, 0.0, Vehicle.STANCE_Z)
 	_rider.set_color(_accent)
 	_showcase.add_child(_rider)
-
 	_place_bombs()
+	_show_cart()
 
 	# Drehpunkt in der Mitte von Figur + Wagen
 	_pivot = Node3D.new()
@@ -88,19 +84,36 @@ func _build_world() -> void:
 	_update_camera(0.0)
 
 
-## Ein C4-Paket im Korb, dazu Dynamit, Seemine und Kugelbombe rund um den Wagen.
+## Den gewählten Wagen vor die Figur stellen, mit dem C4-Paket als Ladung.
+func _show_cart() -> void:
+	if is_instance_valid(_cart_model):
+		_cart_model.queue_free()
+	var cart := Carts.make(Settings.cart)
+	cart.set_color(_accent)
+	cart.set_flag_visible(true)
+	_showcase.add_child(cart)
+	_cart_model = cart
+	_rider.model = cart
+	if is_instance_valid(_cargo):
+		_cargo.queue_free()
+		_bombs.erase(_cargo)
+	_cargo = Bomb.new()
+	cart.basket_anchor.add_child(_cargo)
+	_cargo.setup(7, Bomb.C4, 99.0, false)
+	_cargo.set_carried(true)
+	_cargo.running = true
+	_cargo.left = randf_range(70.0, 98.0)
+	_bombs.append(_cargo)
+
+
+## Dynamit, Seemine und Kugelbombe rund um den Wagen.
 func _place_bombs() -> void:
-	for e: Array in [[Bomb.C4, Vector3.INF, 0.0, 7], [Bomb.DYNAMITE, Vector3(1.35, 0.0, -0.5), 0.5, 1], [Bomb.MINE, Vector3(-1.5, 0.0, -1.2), -0.4, 4], [Bomb.ROUND, Vector3(-1.7, 0.0, 1.5), 0.0, 3]]:
+	for e: Array in [[Bomb.DYNAMITE, Vector3(1.35, 0.0, -0.5), 0.5, 1], [Bomb.MINE, Vector3(-1.5, 0.0, -1.2), -0.4, 4], [Bomb.ROUND, Vector3(-1.7, 0.0, 1.5), 0.0, 3]]:
 		var b := Bomb.new()
-		if e[1] == Vector3.INF:
-			_cart_model.basket_anchor.add_child(b)
-		else:
-			_showcase.add_child(b)
-			b.position = e[1]
+		_showcase.add_child(b)
+		b.position = e[1]
 		b.setup(int(e[3]), int(e[0]), 99.0, e[0] == Bomb.MINE or e[0] == Bomb.DYNAMITE)
 		b.rotation.y = e[2]
-		if e[1] == Vector3.INF:
-			b.set_carried(true)
 		b.running = true
 		b.left = randf_range(70.0, 98.0)
 		_bombs.append(b)
@@ -179,14 +192,14 @@ func _build_interface() -> void:
 	title.add_theme_font_size_override("font_size", 64)
 	logo.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = "BOMBENKURIER MIT EINKAUFSWAGEN"
+	subtitle.text = "EIN KURIER, EIN WAGEN, DREI SCHARFE BOMBEN"
 	subtitle.add_theme_color_override("font_color", MUTED)
 	subtitle.add_theme_font_size_override("font_size", 17)
 	logo.add_child(subtitle)
 
 	var menu_panel := PanelContainer.new()
 	menu_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	menu_panel.position = Vector2(62.0, -168.0)
+	menu_panel.position = Vector2(62.0, -250.0)
 	menu_panel.size = Vector2(392.0, 318.0)
 	menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.015, 0.034, 0.055, 0.78), 8, 1, Color(0.65, 0.78, 0.86, 0.18)))
 	layer.add_child(menu_panel)
@@ -194,6 +207,12 @@ func _build_interface() -> void:
 	menu.add_theme_constant_override("separation", 7)
 	menu_panel.add_child(menu)
 	menu.add_child(_menu_button("SPIELEN", "Karte aussuchen und losfahren", true, _open_maps))
+	_cart_pick = CartPicker.new()
+	_cart_pick.picked.connect(func(kind: int) -> void:
+		Settings.cart = kind
+		Settings.save_settings()
+		_show_cart())
+	menu.add_child(_cart_pick)
 	menu.add_child(_menu_button("BESTENLISTE", "Eine für jede Karte", false, _open_leaderboard))
 	var settings_button := _menu_button("EINSTELLUNGEN", "Grafik, Ton & Steuerung", false, _open_settings)
 	_settings_button = settings_button
@@ -267,6 +286,7 @@ func _apply_color_visual(i: int) -> void:
 	if is_instance_valid(_studio_label):
 		_studio_label.add_theme_color_override("font_color", _accent)
 	UiKit.restyle(self)
+	_cart_pick.refresh()
 	_update_swatches()
 	_update_profile()
 

@@ -43,6 +43,12 @@ Fotogescannte Assets von [polyhaven.com](https://polyhaven.com), Lizenz [CC0 1.0
 | `assets/m/cbag` | [Cement Bag](https://polyhaven.com/a/cement_bag) | PierreB3D |
 | `assets/m/weld` | [Portable Welding Cart](https://polyhaven.com/a/portable_welding_cart) | Georgii Gorbunov |
 | `assets/m/aircon` | [Exterior Aircon Unit](https://polyhaven.com/a/exterior_aircon_unit) | Monsta3D |
+| `assets/m/desk` | [Metal Office Desk](https://polyhaven.com/a/metal_office_desk) | Ulan Cabanilla |
+| `assets/m/chest` | [Metal Tool Chest](https://polyhaven.com/a/metal_tool_chest) | Yann Kervran, John Hutcheson |
+| `assets/m/pcr3` | [Plastic Crate 03](https://polyhaven.com/a/plastic_crate_03) | Pacific Penguin |
+| `assets/m/pcon` | [Plastic Container](https://polyhaven.com/a/plastic_container) | PierreB3D |
+| `assets/m/camc` | [Security Camera 01](https://polyhaven.com/a/security_camera_01) | Alexander Otterbeck, Yann Kervran |
+| `assets/m/wrack` | [Worn Metal Rack](https://polyhaven.com/a/worn_metal_rack) | Luca B |
 | `assets/t/asph` | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
 | `assets/t/hang` | [Hangar Concrete Floor](https://polyhaven.com/a/hangar_concrete_floor) | Dimitrios Savva |
 | `assets/t/conc` | [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva, Rico Cilliers |
@@ -56,6 +62,8 @@ Fotogescannte Assets von [polyhaven.com](https://polyhaven.com), Lizenz [CC0 1.0
 | `assets/t/mpl` | [Metal Plate](https://polyhaven.com/a/metal_plate) | Rob Tuytel |
 | `assets/t/slab` | [Concrete Slab Wall](https://polyhaven.com/a/concrete_slab_wall) | Dimitrios Savva |
 | `assets/t/brush` | [Brushed Concrete ](https://polyhaven.com/a/brushed_concrete) | Dario Barresi, Dimitrios Savva |
+| `assets/t/gar` | [Garage Floor](https://polyhaven.com/a/garage_floor) | Jenelle van Heerden |
+| `assets/t/green` | [Painted Concrete](https://polyhaven.com/a/painted_concrete) | Dario Barresi, Dimitrios Savva |
 | `assets/hdr/sky.hdr` | [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) | Greg Zaal, Jarod Guest |
 
 ## Figur – Microsoft Rocketbox (MIT)
@@ -80,6 +88,8 @@ Von [ambientCG.com](https://ambientcg.com), Lizenz CC0 1.0, unter `assets/textur
 - Weitere Klänge: `scripts/core/synth.gd` (selbst erzeugt).
 
 ## Sonstiges
-- Einkaufswagen, Bomben, Container, Silos, Kran, Stationen, Regalhalle, Explosionen und alle Shader sind im Code selbst erzeugt,
-  die Masken und Aufdrucke in `assets/t/yard/` mit `tools/bake_yard.py`.
+- Einkaufswagen, Hubwagen, Schubkarre, Bollerwagen, Bomben, Container, Silos, Kran, Stationen, Lagerhalle mit Regalen, Förderbändern,
+  Staplern und Robotern, Explosionen und alle Shader sind im Code selbst erzeugt, die Masken und Aufdrucke in `assets/t/yard/` und
+  `assets/t/hall/` mit `tools/bake_yard.py` und `tools/bake_hall.py`. `assets/t/boxw` ist eine hell umgefärbte Fassung von `boxp`.
+- Die Sackkarre ist der Fotoscan „Hand Truck“ (oben) mit eigenen Griffen, Stützrollen und Trittblech.
 - Schrift: Bahnschrift / Segoe UI (Windows-Systemschrift).

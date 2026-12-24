@@ -33,17 +33,18 @@ static func prepare() -> void:
 	_vol.noise = n
 
 
-static func spawn(parent: Node3D, pos: Vector3, size: float = 5.4) -> Explosion:
+## dry = nur zum Vorwärmen beim Laden: ohne Ton, ohne Druckwelle, ohne Brandfleck.
+static func spawn(parent: Node3D, pos: Vector3, size: float = 5.4, dry: bool = false) -> Explosion:
 	prepare()
 	var e := Explosion.new()
 	e._size = size
 	parent.add_child(e)
 	e.global_position = pos
-	e._build()
+	e._build(dry)
 	return e
 
 
-func _build() -> void:
+func _build(dry: bool) -> void:
 	set_meta("dynamic_gi", true)
 	var q := Settings.lvl("detail")
 	var sm := SphereMesh.new()
@@ -97,15 +98,16 @@ func _build() -> void:
 	_add_debris(q)
 	_add_smoke(q)
 	_add_floor_collision()
-	_add_scorch()
+	if not dry:
+		_add_scorch()
 	var fire := Fx.plume(30, 1.1, 0.7, 1.5, [[0.0, Color(2.2, 0.8, 0.16, 0.0)], [0.15, Color(2.2, 0.7, 0.10, 0.7)], [0.6, Color(1.0, 0.18, 0.02, 0.45)], [1.0, Color(0.1, 0.04, 0.03, 0.0)]], 2.2)
 	(fire.process_material as ParticleProcessMaterial).emission_sphere_radius = 1.3
 	fire.draw_pass_1 = _fire_quad()
 	fire.position.y = 0.2
 	add_child(fire)
-	get_tree().create_timer(6.5, false).timeout.connect(func() -> void:
-		if is_instance_valid(fire):
-			fire.emitting = false)
+	_stop_at(fire, 6.5)
+	if dry:
+		return
 
 	Audio.play_at("boom", global_position + Vector3.UP, 8.0, 0.9, 34.0)
 	Audio.play_at("boom_low", global_position + Vector3.UP, 9.0, 1.0, 40.0)
@@ -203,12 +205,17 @@ func _add_smoke(q: int) -> void:
 	sm.position.y = 0.8
 	sm.emitting = false
 	add_child(sm)
-	get_tree().create_timer(0.7, false).timeout.connect(func() -> void:
-		if is_instance_valid(sm):
-			sm.emitting = true)
-	get_tree().create_timer(14.0, false).timeout.connect(func() -> void:
-		if is_instance_valid(sm):
-			sm.emitting = false)
+	var tw := create_tween()
+	tw.tween_interval(0.7)
+	tw.tween_property(sm, "emitting", true, 0.0)
+	_stop_at(sm, 14.0)
+
+
+## Teilchenquelle nach t Sekunden versiegen lassen.
+func _stop_at(p: GPUParticles3D, t: float) -> void:
+	var tw := create_tween()
+	tw.tween_interval(t)
+	tw.tween_property(p, "emitting", false, 0.0)
 
 
 func _add_floor_collision() -> void:

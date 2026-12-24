@@ -14,6 +14,7 @@ var _wp: int = 0
 var _repath_t: float = 0.0
 var _goal := Vector3.INF
 var _stuck_t: float = 0.0
+var _free: Vector3 = Vector3.INF  ## letzter Ort auf freiem Boden (Start der Wegsuche, wenn der Wagen dicht an einer Wand steht)
 var _rev_t: float = 0.0
 var _rev_dir: float = 1.0
 var _rng := RandomNumberGenerator.new()
@@ -42,9 +43,11 @@ func _physics_process(dt: float) -> void:
 	var goal: Vector3 = target["pos"]
 	var pos := cart.global_position
 	_repath_t -= dt
+	if not nav.astar.is_point_solid(nav.world_to_cell(pos)):
+		_free = pos
 	if _repath_t <= 0.0 or _goal.distance_to(goal) > 2.5:
 		_goal = goal
-		_path = nav.find_path(pos, goal)
+		_path = nav.find_path(_free if _free.distance_to(pos) < 4.0 else pos, goal)
 		_wp = 0
 		_repath_t = 1.6
 

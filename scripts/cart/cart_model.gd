@@ -1,16 +1,11 @@
 class_name CartModel
-extends Node3D
-## Drahtkorb-Einkaufswagen, komplett prozedural. Boden = y 0, vorne = -Z, hinten (Griff) = +Z.
-## Maße: ca. 1,3 m lang, 0,72 m breit, Griff 0,985 m hoch.
-##
-## Oberfläche für die Fahrphysik: wheel_roots / wheel_swivels / wheel_spins.
-## Oberfläche für die Figur: grip_l / grip_r (Griffpunkte), STANCE_Z (Standpunkt der Figur).
+extends Vehicle
+## Drahtkorb-Einkaufswagen, komplett prozedural. Maße: ca. 1,3 m lang, 0,72 m breit, Griff 0,985 m hoch.
 
 const WHEEL_R := 0.10
 const HANDLE_Y := 0.985
 const HANDLE_Z := 0.60
-const GRIP_X := 0.21
-const STANCE_Z := 1.02  ## Fußmitte der Figur hinter dem Wagenmittelpunkt
+const FLAP_REST := -0.10  ## die Klappe lehnt leicht an der Rückwand
 
 ## Radmitten im Ruhezustand: vorn zwei Schwenkrollen, hinten zwei feste Rollen.
 const WHEEL_POS: Array[Vector3] = [
@@ -18,150 +13,121 @@ const WHEEL_POS: Array[Vector3] = [
 	Vector3(-0.25, 0.10, 0.42), Vector3(0.25, 0.10, 0.42),
 ]
 
-static var _body_mesh: ArrayMesh
-static var _wheel_mesh: ArrayMesh
-static var _fork_mesh: ArrayMesh
-static var _flag_mesh: ArrayMesh
-static var _flag_shader: Shader
+var flap: Node3D  ## Klappe am Kindersitz, schwingt lose
+var chain: Node3D  ## Pfandkette mit Schlüssel am Griff
 
-var color_mat: StandardMaterial3D
-var flag_mat: ShaderMaterial
-var wheel_roots: Array[Node3D] = []
-var wheel_swivels: Array[Node3D] = []
-var wheel_spins: Array[Node3D] = []
-var grip_l: Node3D
-var grip_r: Node3D
-var basket_anchor: Node3D
-var flag_root: Node3D
-var body_instance: MeshInstance3D
-var plate_labels: Array[Label3D] = []
-
-var _color: Color = Color(0.14, 0.4, 0.9)
+var _flap_a: float = 0.0
+var _flap_v: float = 0.0
+var _chain_a := Vector2.ZERO
+var _chain_v := Vector2.ZERO
 
 
-func _init() -> void:
-	color_mat = Mats.plastic_color(_color)
-	if _body_mesh == null:
-		_body_mesh = _build_body_mesh()
-		_wheel_mesh = _build_wheel_mesh()
-		_fork_mesh = _build_fork_mesh()
-		_flag_mesh = _build_flag_mesh()
-		_flag_shader = load("res://shaders/flag.gdshader")
-
-	body_instance = MeshInstance3D.new()
-	body_instance.name = "Body"
-	body_instance.mesh = _body_mesh
-	body_instance.set_surface_override_material(0, Mats.zinc())
-	body_instance.set_surface_override_material(1, Mats.steel_dark())
-	body_instance.set_surface_override_material(2, Mats.plastic_dark())
-	body_instance.set_surface_override_material(3, color_mat)
-	add_child(body_instance)
-
+func _build() -> void:
+	var body := add_part(shape("cart_body", _build_body_mesh), null)
+	body.name = "Body"
+	body.set_surface_override_material(0, Mats.zinc())
+	body.set_surface_override_material(1, Mats.steel_dark())
+	body.set_surface_override_material(2, Mats.plastic_dark())
+	body.set_surface_override_material(3, color_mat)
 	for i in 4:
-		var root := Node3D.new()
-		root.name = "Wheel%d" % i
-		root.position = WHEEL_POS[i]
-		add_child(root)
-		var swivel := Node3D.new()
-		swivel.name = "Swivel"
-		root.add_child(swivel)
-		var fork := MeshInstance3D.new()
-		fork.mesh = _fork_mesh
-		fork.set_surface_override_material(0, Mats.steel_dark())
-		swivel.add_child(fork)
-		var spin := Node3D.new()
-		spin.name = "Spin"
-		swivel.add_child(spin)
-		var wheel := MeshInstance3D.new()
-		wheel.mesh = _wheel_mesh
-		wheel.set_surface_override_material(0, Mats.rubber())
-		wheel.set_surface_override_material(1, Mats.hub_plastic())
-		wheel.set_surface_override_material(2, color_mat)
-		wheel.set_surface_override_material(3, Mats.plastic_dark())
-		spin.add_child(wheel)
-		wheel_roots.append(root)
-		wheel_swivels.append(swivel)
-		wheel_spins.append(spin)
-
-	grip_l = Node3D.new()
-	grip_l.name = "GripL"
-	grip_l.position = Vector3(-GRIP_X, HANDLE_Y, HANDLE_Z)
-	add_child(grip_l)
-	grip_r = Node3D.new()
-	grip_r.name = "GripR"
-	grip_r.position = Vector3(GRIP_X, HANDLE_Y, HANDLE_Z)
-	add_child(grip_r)
-	basket_anchor = Node3D.new()
-	basket_anchor.name = "BasketAnchor"
-	basket_anchor.position = Vector3(0.0, 0.42, -0.1)
-	add_child(basket_anchor)
-
-	_add_plate_labels()
-	_add_flag()
-	set_color(_color)
-
-
-func set_color(c: Color) -> void:
-	_color = c
-	color_mat.albedo_color = Color(c.r * 0.72, c.g * 0.72, c.b * 0.72)
-	flag_mat.set_shader_parameter("flag_color", c)
-
-
-func get_color() -> Color:
-	return _color
-
-
-func set_flag_visible(v: bool) -> void:
-	flag_root.visible = v
-
-
-## Die Beschriftung auf den Seitenplatten (Label3D) ein-/ausschalten (Leistung auf kleinen Stufen).
-func set_labels_visible(v: bool) -> void:
-	for l in plate_labels:
-		l.visible = v
+		var w := add_wheel(WHEEL_POS[i], WHEEL_R, i < 2, 0.35, [[shape("cart_wheel", _build_wheel_mesh), null]],
+			[[shape("cart_fork", _build_fork_mesh), Mats.steel_dark()]])
+		var tyre_mi: MeshInstance3D = (w["spin"] as Node3D).get_child(0)
+		tyre_mi.set_surface_override_material(0, Mats.rubber())
+		tyre_mi.set_surface_override_material(1, Mats.hub_plastic())
+		tyre_mi.set_surface_override_material(2, color_mat)
+		tyre_mi.set_surface_override_material(3, Mats.plastic_dark())
+	add_grips(Vector3(0.21, HANDLE_Y, HANDLE_Z))
+	_add_flap()
+	_add_chain()
+	for side: float in [-1.0, 1.0]:
+		add_sign(Vector3(0.3 * side, 0.64, -0.1) + Vector3(0.97 * side, -0.243, 0.0) * 0.0015, Vector3(0.97 * side, -0.243, 0.0), Vector3(0.243 * side, 0.97, 0.0))
 
 
 # --- Zubehör -------------------------------------------------------------------
 
-func _add_plate_labels() -> void:
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Bahnschrift SemiBold", "Bahnschrift", "Segoe UI Semibold", "Arial"])
-	for side in [-1.0, 1.0]:
-		var n := Vector3(0.97 * side, -0.243, 0.0)
-		var d := Vector3(0.243 * side, 0.97, 0.0)
-		var lab := Label3D.new()
-		lab.text = "DELIVERY CHAOS"
-		lab.font = font
-		lab.font_size = 96
-		lab.pixel_size = 0.00072
-		lab.outline_size = 0
-		lab.modulate = Color(1, 1, 1)
-		lab.shaded = true
-		lab.double_sided = false
-		lab.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
-		var xb := d.cross(n)
-		lab.transform = Transform3D(Basis(xb.normalized(), d, n), Vector3(0.3 * side, 0.64, -0.1) + n * 0.0045)
-		add_child(lab)
-		plate_labels.append(lab)
+## Lose Kunststoffklappe hinten im Korb: hängt an zwei Ösen und klappert bei jedem Stoß.
+func _add_flap() -> void:
+	var made := shape("cart_flap", func() -> Mesh:
+		var p := MeshBuilder.new()
+		p.add_box(Vector3(0.0, -0.125, 0.0), Vector3(0.50, 0.19, 0.007))
+		for x: float in [-0.16, 0.0, 0.16]:  # Rippen
+			p.add_box(Vector3(x, -0.125, -0.006), Vector3(0.012, 0.16, 0.006))
+		p.add_tube(Vector3(-0.25, -0.03, 0.0), Vector3(0.25, -0.03, 0.0), 0.0085, 0.0085, 8, true)
+		p.add_tube(Vector3(-0.25, -0.22, 0.0), Vector3(0.25, -0.22, 0.0), 0.0085, 0.0085, 8, true)
+		var z := MeshBuilder.new()
+		for x: float in [-0.2, 0.2]:
+			z.add_tube(Vector3(x, 0.0, 0.0), Vector3(x, -0.035, 0.0), 0.005, 0.005, 6)
+		var m := ArrayMesh.new()
+		p.commit(m)
+		z.commit(m)
+		return m)
+	flap = Node3D.new()
+	flap.name = "Flap"
+	flap.position = Vector3(0.0, 0.872, 0.435)
+	flap.rotation.x = FLAP_REST
+	add_child(flap)
+	var mi := MeshInstance3D.new()
+	mi.mesh = made
+	mi.set_surface_override_material(0, color_mat)
+	mi.set_surface_override_material(1, Mats.zinc())
+	flap.add_child(mi)
 
 
-func _add_flag() -> void:
-	flag_root = Node3D.new()
-	flag_root.name = "Flag"
-	add_child(flag_root)
-	var mast := MeshInstance3D.new()
-	var mb := MeshBuilder.new()
-	mb.add_tube(Vector3(-0.335, 0.985, 0.60), Vector3(-0.335, 2.24, 0.60), 0.0075, 0.005, 6, true)
-	mast.mesh = mb.build(Mats.steel_dark())
-	flag_root.add_child(mast)
-	var cloth := MeshInstance3D.new()
-	cloth.mesh = _flag_mesh
-	flag_mat = ShaderMaterial.new()
-	flag_mat.shader = _flag_shader
-	cloth.material_override = flag_mat
-	cloth.position = Vector3(-0.335, 2.08, 0.60)
-	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flag_root.add_child(cloth)
+## Pfandkette: vier Glieder und ein Schlüssel, pendelt unter dem Münzschloss.
+func _add_chain() -> void:
+	var made := shape("cart_chain", func() -> Mesh:
+		var m := MeshBuilder.new()
+		for i in 5:
+			var y := -0.014 - 0.026 * i
+			var pts := PackedVector3Array()
+			for k in 13:
+				var a := TAU * k / 12.0
+				var o := Vector3(cos(a) * 0.0065, y + sin(a) * 0.0165, 0.0)
+				pts.append(o if i % 2 == 0 else Vector3(0.0, o.y, o.x))
+			m.add_polyline_tube(pts, 0.0019, 5)
+		var out := ArrayMesh.new()
+		m.commit(out)
+		var key := MeshBuilder.new()
+		key.add_box(Vector3(0.0, -0.158, 0.0), Vector3(0.026, 0.03, 0.010))
+		key.add_box(Vector3(0.0, -0.186, 0.0), Vector3(0.011, 0.03, 0.003))
+		key.commit(out)
+		return out)
+	chain = Node3D.new()
+	chain.name = "Chain"
+	chain.position = Vector3(0.030, HANDLE_Y - 0.068, HANDLE_Z - 0.01)
+	add_child(chain)
+	var mi := MeshInstance3D.new()
+	mi.mesh = made
+	mi.set_surface_override_material(0, Mats.zinc())
+	mi.set_surface_override_material(1, color_mat)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chain.add_child(mi)
+
+
+func jolt(strength: float) -> void:
+	super(strength)
+	var k := clampf(strength / 8.0, 0.1, 1.4)
+	_flap_v += (3.0 + 5.0 * randf()) * k
+	_chain_v += Vector2(randf_range(-7, 7), randf_range(-7, 7)) * k
+
+
+func _animate(dt: float, acc: float, lat: float, _steer: float, on_ground: bool, bump: float) -> void:
+	var g := 9.8 if on_ground else 1.5  # im freien Fall hängt nichts mehr nach unten
+	# Klappe: Pendel mit Anschlag
+	_flap_a += _flap_v * dt
+	_flap_v += (-sin(_flap_a) * g * 7.0 - acc * 4.2 - _flap_v * 2.6 + bump * 9000.0 * randf_range(-1.0, 1.0)) * dt
+	if _flap_a < -0.10:
+		_flap_a = -0.10
+		_flap_v = absf(_flap_v) * 0.35
+	elif _flap_a > 1.1:
+		_flap_a = 1.1
+		_flap_v = -absf(_flap_v) * 0.3
+	flap.rotation.x = FLAP_REST - _flap_a
+	# Kette
+	_chain_v += (-Vector2(sin(_chain_a.x), sin(_chain_a.y)) * g * 8.0 + Vector2(-acc, -lat) * 5.5 - _chain_v * 1.6) * dt
+	_chain_a = (_chain_a + _chain_v * dt).clampf(-1.2, 1.2)
+	chain.rotation = Vector3(-_chain_a.x, 0.0, _chain_a.y)
 
 
 # --- Geometrie ----------------------------------------------------------------
@@ -345,38 +311,3 @@ static func _build_fork_mesh() -> ArrayMesh:
 	b.add_tube(Vector3(0.0, 0.147, 0.0), Vector3(0.0, 0.26, 0.0), 0.0105, 0.0105, 8, true)
 	b.add_tube(Vector3(-0.045, 0.0, 0.0), Vector3(0.045, 0.0, 0.0), 0.0065, 0.0065, 8, true)
 	return b.build()
-
-
-## Wimpel: Gitter in der YZ-Ebene (x = 0), UV.x = Länge, UV.y = Höhe.
-static func _build_flag_mesh() -> ArrayMesh:
-	var nz := 14
-	var ny := 4
-	var length := 0.62
-	var height := 0.26
-	var v := PackedVector3Array()
-	var n := PackedVector3Array()
-	var u := PackedVector2Array()
-	var ind := PackedInt32Array()
-	for iy in ny + 1:
-		for iz in nz + 1:
-			var fz := float(iz) / float(nz)
-			var fy := float(iy) / float(ny)
-			v.push_back(Vector3(0.0, (fy - 0.5) * height, fz * length))
-			n.push_back(Vector3.RIGHT)
-			u.push_back(Vector2(fz, fy))
-	for iy in ny:
-		for iz in nz:
-			var a := iy * (nz + 1) + iz
-			var b := a + 1
-			var c := a + nz + 1
-			var d := c + 1
-			ind.append_array(PackedInt32Array([a, b, c, b, d, c]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = v
-	arrays[Mesh.ARRAY_NORMAL] = n
-	arrays[Mesh.ARRAY_TEX_UV] = u
-	arrays[Mesh.ARRAY_INDEX] = ind
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh

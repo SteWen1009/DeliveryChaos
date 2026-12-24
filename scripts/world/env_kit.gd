@@ -23,11 +23,19 @@ const FOG_DEPTH: Array[int] = [0, 40, 64, 96, 128]
 ## Richtung zur Sonne (passt zum Himmelsfoto: Südwesten, knapp über den Wolken)
 const SUN_AZ := Vector2(-0.645, 0.764)
 const SUN_ELEV := 23.0
+## In der Lagerhalle steht die Sonne höher und fällt schräg durch Lichtbänder, Fenster und Tore
+const HALL_SUN_AZ := Vector2(-0.80, 0.60)
+const HALL_SUN_ELEV := 39.0
+
+
+static func hall() -> bool:
+	return Maps.current == Maps.HALL
 
 
 static func sun_dir() -> Vector3:
-	var e := deg_to_rad(SUN_ELEV)
-	return Vector3(SUN_AZ.x * cos(e), sin(e), SUN_AZ.y * cos(e)).normalized()
+	var az := HALL_SUN_AZ if hall() else SUN_AZ
+	var e := deg_to_rad(HALL_SUN_ELEV if hall() else SUN_ELEV)
+	return Vector3(az.x * cos(e), sin(e), az.y * cos(e)).normalized()
 
 
 static func make_environment() -> Environment:
@@ -121,7 +129,36 @@ static func make_environment() -> Environment:
 		env.sdfgi_energy = GI_ENERGY[gi]
 		env.sdfgi_normal_bias = 1.1
 		env.sdfgi_probe_bias = 1.1
+	if hall():
+		_indoor(env, gi, fog)
 	return env
+
+
+## Lagerhalle: kein Außendunst, dafür staubige Luft, in der die Sonnenstrahlen stehen; die Kamera ist heller eingestellt.
+static func _indoor(env: Environment, gi: int, fog: int) -> void:
+	env.tonemap_exposure = 1.08
+	env.tonemap_agx_contrast = 1.5
+	env.fog_enabled = false
+	env.adjustment_saturation = 1.10
+	env.glow_hdr_threshold = 2.2
+	env.glow_intensity = 0.36
+	env.ssao_radius = 1.5
+	env.ssao_intensity = 3.2
+	env.ssao_light_affect = 0.45  # viele Lampen von überall: sonst fehlt der Schatten unter Kisten und Regalen
+	if gi < 1:
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.80, 0.86, 0.95)
+		env.ambient_light_energy = 0.55
+	else:
+		env.sdfgi_use_occlusion = false  # gibt an den hohen Wänden sonst sichtbare Streifen
+		env.sdfgi_bounce_feedback = 0.55
+		env.sdfgi_energy = 1.25
+	if fog >= 1:
+		env.volumetric_fog_density = FOG_DENSITY[fog] * 1.9
+		env.volumetric_fog_albedo = Color(0.94, 0.93, 0.90)
+		env.volumetric_fog_anisotropy = 0.45
+		env.volumetric_fog_ambient_inject = 0.0
+		env.volumetric_fog_length = minf(FOG_LENGTH[fog], 90.0)
 
 
 ## Globale Qualitätsschalter der Engine für Nebel, SDFGI und SSAO (gelten für alle Umgebungen).
@@ -168,7 +205,7 @@ static func watch_dynamic(tree: SceneTree) -> void:
 		var p := n.get_parent()
 		var dynamic := false
 		while p != null:
-			if p is Cart or p is Rider or p is CartModel:
+			if p is Cart or p is Rider or p is Vehicle:
 				# Wagen und Figur liegen zusätzlich auf Ebene 2: nur sie bekommen das weiche Aufhelllicht
 				(n as GeometryInstance3D).layers |= 2
 				dynamic = true
@@ -241,6 +278,16 @@ static func make_sun() -> DirectionalLight3D:
 	sun.directional_shadow_blend_splits = sh >= 2
 	sun.directional_shadow_fade_start = 0.85
 	sun.light_volumetric_fog_energy = 0.75
+	if hall():
+		sun.light_color = Color(1.0, 0.89, 0.74)
+		sun.light_energy = 9.0
+		sun.light_volumetric_fog_energy = 1.6
+		# Hinter der Schattengrenze schiene die Sonne durchs Dach: Der Schatten muss auf jeder Stufe die ganze Halle abdecken
+		sun.directional_shadow_max_distance = 150.0
+		sun.directional_shadow_fade_start = 0.98
+		if sh <= 1:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun.directional_shadow_split_1 = 0.22
 	sun.basis = Basis.looking_at(-sun_dir(), Vector3.UP)
 	return sun
 

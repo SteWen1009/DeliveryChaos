@@ -385,7 +385,7 @@ static func gantry(parent: Node3D, x0: float, x1: float, z: float, half: float, 
 
 
 ## Hohlprofil-Regal mit Paletten; Länge entlang Z. Liefert Knoten; Fachböden werden von außen bestückt.
-static func rack_frame(parent: Node3D, x: float, z0: float, bays: int, bay: float, levels: PackedFloat32Array, top: float) -> void:
+static func rack_frame(parent: Node3D, x: float, z0: float, bays: int, bay: float, levels: PackedFloat32Array, top: float, tunnels: Array = []) -> void:
 	var p := Geo.new()
 	var b := Geo.new()
 	var gd := Geo.new()
@@ -413,6 +413,8 @@ static func rack_frame(parent: Node3D, x: float, z0: float, bays: int, bay: floa
 			gd.box(Vector3(x + s * 1.16, 0.2, z), Vector3(0.12, 0.4, 0.05))
 	for lv in levels:
 		for k in bays:
+			if tunnels.has(k) and lv < 4.0:
+				continue
 			var zc := z0 + (k + 0.5) * bay
 			for dx: float in [-1.1, -0.1, 0.1, 1.1]:
 				b.box(Vector3(x + dx, lv - 0.06, zc), Vector3(0.05, 0.12, bay - 0.1))
@@ -676,6 +678,8 @@ static func loose(parent: Node3D, pos: Vector3, yaw: float, mass: float, shape: 
 	rb.position = pos
 	rb.rotation.y = yaw
 	rb.sleeping = true
+	rb.add_to_group("loose")
+	rb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	rb.set_meta("dynamic_gi", true)
 	var cs := CollisionShape3D.new()
 	cs.shape = shape

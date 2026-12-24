@@ -191,3 +191,50 @@ func commit(into: ArrayMesh = null, mat: Material = null) -> ArrayMesh:
 	if mat != null:
 		into.surface_set_material(into.get_surface_count() - 1, mat)
 	return into
+
+
+## Eckige Kontur abrunden (r = Radius je Ecke, seg = Unterteilung).
+static func rounded(pts: PackedVector2Array, r: float, seg: int = 4) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := pts.size()
+	for i in n:
+		var p := pts[i]
+		var a := pts[(i + n - 1) % n] - p
+		var b := pts[(i + 1) % n] - p
+		var k := minf(r, minf(a.length(), b.length()) * 0.45)
+		var p0 := p + a.normalized() * k
+		var p1 := p + b.normalized() * k
+		for j in seg + 1:
+			var t := float(j) / seg
+			out.append(p0.lerp(p, t).lerp(p.lerp(p1, t), t))
+	return out
+
+
+## Seitenansicht (x = nach hinten (+Z), y = Höhe) quer zur Fahrtrichtung ausziehen: Breite w entlang X, Mitte bei x0.
+func prism(poly: PackedVector2Array, w: float, x0: float = 0.0, xf := Transform3D.IDENTITY) -> void:
+	var area := 0.0
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		area += a.x * b.y - b.x * a.y
+	var sg := 1.0 if area > 0.0 else -1.0
+	var d := 0.0
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		var e := b - a
+		var l := e.length()
+		if l < 0.0001:
+			continue
+		var nn := Vector3(0.0, -e.x, e.y).normalized() * sg
+		quad(xf * Vector3(x0 - w * 0.5, a.y, a.x), xf * Vector3(x0 + w * 0.5, a.y, a.x), xf * Vector3(x0 + w * 0.5, b.y, b.x), xf * Vector3(x0 - w * 0.5, b.y, b.x),
+			(xf.basis * nn).normalized(), Vector2(0.0, d), Vector2(w, d + l))
+		d += l
+	var ids := Geometry2D.triangulate_polygon(poly)
+	for s: float in [-1.0, 1.0]:
+		var n := (xf.basis * Vector3(s, 0, 0)).normalized()
+		var base := verts.size()
+		for p in poly:
+			_v(xf * Vector3(x0 + s * w * 0.5, p.y, p.x), n, p)
+		for i in range(0, ids.size(), 3):
+			_tri(base + ids[i], base + ids[i + 1], base + ids[i + 2], n)

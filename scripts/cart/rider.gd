@@ -13,6 +13,7 @@ const CLIPS := {"walk": [1.40, 0.1875], "run": [3.07, 0.25], "runf": [5.84, 0.70
 const PALM := Vector3(0.088, 0.036, 0.0)  ## Mitte der Griffstange in der Hand (Handknochen: x Finger, y Handfläche)
 const RIDE_IN := 14.0  ## ab diesem Tempo (m/s) springt er auf
 const RIDE_OUT := 12.0
+const FOOT_Y := 0.088  ## Knöchelhöhe beim Stehen
 
 static var _body_mesh: ArrayMesh
 static var _head_mesh: ArrayMesh
@@ -21,9 +22,13 @@ static var _scene: PackedScene
 static var _lib: AnimationLibrary
 static var _head_mat: Material
 
-var model: CartModel  ## liefert die Griffpunkte
+var model: Vehicle  ## liefert Griffpunkte und Standplatz zum Mitfahren
 var head: Node3D  ## Kopfposition und -richtung (Ego-Kamera)
 var phase: float = 0.0
+var side_speed: float = 0.0  ## seitliches Tempo am Standplatz (m/s, + = rechts)
+var climb: float = 0.0  ## senkrechtes Tempo (m/s)
+var gas: float = 0.0  ## Gas -1 .. 1
+var boosting: bool = false
 
 var _sk: Skeleton3D
 var _mat: ShaderMaterial
@@ -48,6 +53,14 @@ var _air: float = 0.0
 var _squat: float = 0.0
 var _squat_v: float = 0.0
 var _jolt: float = 0.0
+var _jolt_v: float = 0.0
+var _side: float = 0.0
+var _dir: float = 1.0
+var _warp: float = 0.0  ## Laufrichtung gegen die Blickrichtung (+ = nach links)
+var _skid: float = 0.0
+var _push: float = 0.0
+var _kick: float = 0.0  ## Roller-Tritt 0..1
+var _cheer: float = 0.0
 var _blink: float = 0.0
 var _blink_t: float = 2.0
 var _riding: bool = false
@@ -189,101 +202,233 @@ func _bend(bone: String, a: float) -> void:
 
 # --- Animation -------------------------------------------------------------
 
-## fwd_speed: Tempo in Fahrtrichtung (m/s, negativ = rückwärts), steer_in: Lenkeinschlag -1 .. 1
+## Wie weit die Figur gerade auf dem Wagen steht (0 = läuft, 1 = fährt mit).
+func ride_amount() -> float:
+	return smoothstep(0.0, 1.0, _ride)
+
+
+## Bremsen mit den Füßen (0..1).
+## Lage eines Schuhs in der Welt (0 = links, 1 = rechts): Mitte der Sohle, z zeigt zur Spitze.
+func foot_transform(i: int) -> Transform3D:
+	var s := "L" if i == 0 else "R"
+	var g := _sk.global_transform * _sk.get_bone_global_pose(_b[s + " Foot"])
+	var t := (_sk.global_transform * _sk.get_bone_global_pose(_b[s + " Toe0"])).origin
+	var d := (t - g.origin).normalized()
+	return Transform3D(Basis(Vector3.UP.cross(d).normalized(), Vector3.UP, d), g.origin.lerp(t, 0.55))
+
+
+func skid_amount() -> float:
+	return _skid
+
+
+## Jubel nach einer Lieferung: Faust hoch.
+func cheer(big: bool = false) -> void:
+	_cheer = 1.35 if big else 0.95
+
+
+## fwd_speed: Tempo in Fahrtrichtung (m/s, negativ = rückwärts), steer_in: Lenkeinschlag -1 .. 1.
+## Zusätzlich liest die Pose side_speed, climb, gas und boosting.
 func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float = 0.0, braking: bool = false) -> void:
 	_time += dt
-	_speed = lerpf(_speed, fwd_speed, 1.0 - exp(-14.0 * dt)) if dt > 0.001 else fwd_speed
-	var spd := absf(_speed)
+	var instant := dt <= 0.001
+	_speed = fwd_speed if instant else lerpf(_speed, fwd_speed, 1.0 - exp(-14.0 * dt))
+	_side = side_speed if instant else lerpf(_side, side_speed, 1.0 - exp(-10.0 * dt))
 	_steer = lerpf(_steer, steer_in, 1.0 - exp(-8.0 * dt))
-	_air = move_toward(_air, 0.0 if on_ground else 1.0, dt * (9.0 if not on_ground else 6.0))
+	_air = move_toward(_air, 0.0 if on_ground else 1.0, dt * (7.0 if not on_ground else 6.0))
 	var acc := (fwd_speed - _prev_speed) / maxf(dt, 0.0001)
 	_prev_speed = fwd_speed
 	_accel = lerpf(_accel, clampf(acc, -25.0, 25.0), 1.0 - exp(-6.0 * dt))
-	_squat_v += (-190.0 * _squat - 17.0 * _squat_v) * dt
-	_squat = clampf(_squat + _squat_v * dt, -0.05, 0.24)
-	_jolt = move_toward(_jolt, 0.0, dt * 3.0)
+	_squat_v += (-170.0 * _squat - 15.0 * _squat_v) * dt
+	_squat = clampf(_squat + _squat_v * dt, -0.05, 0.30)
+	_jolt_v += (-_jolt * 150.0 - _jolt_v * 13.0) * dt
+	_jolt = clampf(_jolt + _jolt_v * dt, -0.4, 1.0)
+	_cheer = maxf(_cheer - dt, 0.0)
 	if fwd_speed > RIDE_IN:
 		_riding = true
 	elif fwd_speed < RIDE_OUT:
 		_riding = false
-	_ride = move_toward(_ride, 1.0 if _riding or not on_ground else 0.0, dt * (6.5 if not on_ground else 4.2))
+	_ride = move_toward(_ride, 1.0 if _riding or not on_ground else 0.0, dt * (6.5 if not on_ground else 3.4))
 	var ride := smoothstep(0.0, 1.0, _ride)
+
+	# Laufrichtung: Beim Drehen auf der Stelle und Rangieren geht er seitlich mit, statt über den Boden zu gleiten
+	var back := -1.0 if _speed < -0.35 or (_speed < 0.0 and _dir < 0.0) else 1.0
+	_dir = back
+	var side := _side * (1.0 - ride)
+	var spd := Vector2(_speed, side).length() if absf(_speed) < 9.0 else absf(_speed)
+	var warp_goal := 0.0
+	if spd > 0.25:
+		warp_goal = clampf(atan2(-side * back, maxf(_speed * back, 0.0)), -1.35, 1.35)
+	_warp = warp_goal if instant else lerp_angle(_warp, warp_goal, 1.0 - exp(-9.0 * dt))
+
+	# Bremsen: Fersen in den Boden stemmen und rutschen
+	var skid_on := braking and fwd_speed > 2.2 and on_ground and _ride < 0.5
+	_skid = move_toward(_skid, 1.0 if skid_on else 0.0, dt * (7.0 if skid_on else 4.5))
+	var skid := smoothstep(0.0, 1.0, _skid)
+	# Kräftiges Anschieben aus dem Stand und beim Boost
+	var push_goal := clampf(_accel / 7.0, 0.0, 1.0) * (1.0 - smoothstep(4.0, 10.0, spd)) * (1.0 if gas > 0.1 and _dir > 0.0 else 0.0)
+	_push = lerpf(_push, maxf(push_goal, 0.6 if boosting else 0.0), 1.0 - exp(-7.0 * dt))
 
 	# Takt: Schritte pro Sekunde wie in der Aufnahme, bei hohem Tempo gedeckelt (sonst Zeichentrick)
 	var cyc: float
 	if spd < 1.4:
-		cyc = lerpf(0.55, 0.94, spd / 1.4)
+		cyc = lerpf(0.62, 0.94, spd / 1.4)
 	elif spd < 3.07:
 		cyc = lerpf(0.94, 1.30, (spd - 1.4) / 1.67)
 	elif spd < 5.84:
 		cyc = lerpf(1.30, 1.67, (spd - 3.07) / 2.77)
 	else:
 		cyc = lerpf(1.67, 2.45, clampf((spd - 5.84) / 7.0, 0.0, 1.0))
-	var move := smoothstep(0.12, 0.9, spd)
+	var move := smoothstep(0.12, 0.7, spd)
 	if on_ground and dt > 0.0:
 		var old := phase
-		phase = fposmod(phase + signf(_speed) * cyc * dt * move, 1.0)
-		if move > 0.4 and _ride < 0.5 and (absf(phase - old) > 0.5 or (old < 0.5) != (phase < 0.5)):
+		phase = fposmod(phase + back * cyc * dt * move * (1.0 - skid), 1.0)
+		if move > 0.4 and _ride < 0.5 and _skid < 0.5 and (absf(phase - old) > 0.5 or (old < 0.5) != (phase < 0.5)):
 			footstep.emit(clampf(spd / 10.0, 0.25, 1.0))
 
 	# Gewichte der Aufnahmen
 	var w := {"idle": 1.0 - move, "walk": 0.0, "run": 0.0, "runf": 0.0}
+	var stride := 1.4 * float(_len["walk"])  # Weg pro Doppelschritt in der Aufnahme
 	if spd < 2.0:
 		w["walk"] = move
 	elif spd < 3.6:
 		var k := smoothstep(2.0, 3.4, spd)
 		w["walk"] = 1.0 - k
 		w["run"] = k
+		stride = lerpf(stride, 3.07 * float(_len["run"]), k)
 	else:
 		var k2 := smoothstep(3.6, 6.4, spd)
 		w["run"] = 1.0 - k2
 		w["runf"] = k2
+		stride = lerpf(3.07 * float(_len["run"]), 5.84 * float(_len["runf"]), k2)
 	_blend(w)
+	# Schrittlänge ans echte Tempo anpassen: der Fuß bleibt am Boden stehen, solange er aufsetzt
+	var reach := lerpf(1.0, clampf(spd / maxf(cyc * stride, 0.1), 0.3, 1.28), move)
+
+	# Wo die Füße in der Aufnahme sind (Boden = 0)
+	var root_i: int = _b["Bip01"] if _b.has("Bip01") else 0
+	var rp := _sk.get_bone_pose_position(root_i)
+	var turn := Basis(Vector3.UP, _warp)
+	var foot_p: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var foot_q: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+	for i in 2:
+		var g := _sk.get_bone_global_pose(_b[("L" if i == 0 else "R") + " Foot"])
+		var p := g.origin - Vector3(0.0, 0.0, rp.z)
+		p.z *= reach
+		p.x *= 1.0 - 0.35 * absf(sin(_warp))
+		p.y = FOOT_Y + (p.y - FOOT_Y) * lerpf(0.55, 1.0, clampf(reach, 0.0, 1.0))
+		foot_p[i] = turn * p - Vector3(0.0, 0.0, 0.11 * smoothstep(1.5, 6.0, spd))  # nicht in die Hinterräder treten
+		foot_q[i] = Quaternion(Vector3.UP, _warp * 0.6) * g.basis.get_rotation_quaternion()
 
 	# Haltung: Neigung nach vorn beim Schieben, nach hinten beim Bremsen und Mitfahren
-	var push := lerpf(0.10, 0.42, smoothstep(0.5, 9.0, spd)) + clampf(_accel * 0.012, -0.12, 0.20)
-	if braking and fwd_speed > 3.0:
-		push = -0.10
-	push = lerpf(push, 0.02 + 0.10 * _squat * 4.0, ride)
-	_lean = lerpf(_lean, push, 1.0 - exp(-7.0 * dt)) if dt > 0.001 else push
+	var push := lerpf(0.10, 0.42, smoothstep(0.5, 9.0, spd)) * cos(_warp) + clampf(_accel * 0.012, -0.12, 0.16) + 0.26 * _push
+	push = lerpf(push, 0.10, skid)
+	var tuck := smoothstep(16.5, 20.5, spd) * ride * (1.0 - _air)
+	var rise := _air * smoothstep(-6.0, 0.5, climb)  # im Steigflug streckt er sich nach hinten, vor der Landung wieder auf den Wagen
+	push = lerpf(push, 0.04 + 0.36 * tuck + 0.62 * rise, ride)
+	_lean = push if instant else lerpf(_lean, push, 1.0 - exp(-7.5 * dt))
 	var breathe := sin(_time * 1.6 + _off)
 	var rattle := clampf(spd / 20.0, 0.0, 1.0) * 0.0022
 	var shake := Vector3(sin(_time * 53.0), sin(_time * 61.0 + 1.3), 0.0) * rattle
 
-	var root_i: int = _b["Bip01"] if _b.has("Bip01") else 0
-	var rp := _sk.get_bone_pose_position(root_i)
+	# Roller-Tritt: Beim Mitfahren stößt er sich mit dem rechten Bein ab, bis das Höchsttempo da ist
+	var kicking := ride > 0.95 and on_ground and gas > 0.3 and spd < 19.6 and absf(_steer) < 0.55
+	if _kick > 0.0 or kicking:
+		_kick += dt / 0.95
+		if _kick >= 1.0:
+			_kick = 0.0
+	var kick_w := _curve3(KICK_T, _kick) if _kick > 0.0 else Vector3.ZERO
+	var kick_dip := sin(clampf((_kick - 0.15) / 0.5, 0.0, 1.0) * PI) if _kick > 0.0 else 0.0
+
 	var hip := Vector3(rp.x, rp.y, 0.0)
 	# hinter dem Griff bleiben: bei starker Neigung wandert das Becken zurück
-	hip.z = -0.10 * smoothstep(0.1, 0.45, _lean)
-	hip.y -= _squat * 0.8 + 0.012 * _jolt * sin(_time * 38.0)
-	var ride_hip := Vector3(0.02 * sin(_time * 2.1) - 0.05 * _steer, 1.075 + 0.05 * _air - _squat * 0.9, 0.205)
+	hip.z = -0.10 * smoothstep(0.1, 0.45, _lean) - 0.07 * _push
+	hip.y -= _squat * 0.8 + 0.05 * _push
+	hip.x += 0.018 * breathe * (1.0 - move) + _steer * -0.05 * move
+	hip = hip.lerp(Vector3(0.03 * sin(_time * 31.0) * 0.12, 0.80, -0.20), skid)
+	var into := clampf(-_steer, -1.0, 1.0)  # + = nach links
+	var ride_hip := Vector3(0.02 * sin(_time * 2.1) + 0.15 * into * (1.0 - _air), 1.075 - 0.10 * absf(into) * (1.0 - _air) - 0.15 * tuck + 0.13 * rise
+		- _squat * 0.95 - 0.07 * kick_dip, 0.205 - 0.10 * tuck - 0.16 * rise)
+	var foot := model.ride_foot if model != null else Vector3(0.155, 0.335, 0.415)
+	if model != null:
+		ride_hip += (model.ride_shift + Vector3(0.0, (foot.y - 0.335) * 0.75, 0.0)) * (1.0 - rise)
 	hip = hip.lerp(ride_hip, ride) + shake
+	hip.y += 0.10 * sin(ride * PI) * (1.0 if on_ground else 0.4)  # kleiner Satz beim Aufspringen
+	hip.z += 0.05 * _jolt
 	_sk.set_bone_pose_position(root_i, hip)
 	var rr := _sk.get_bone_pose_rotation(root_i)
 	var idle_r: Quaternion = _sk.get_bone_rest(root_i).basis.get_rotation_quaternion()
-	rr = rr.slerp(idle_r, ride)
-	rr = Quaternion(Vector3.RIGHT, _lean * 0.30 * (1.0 - ride) + 0.10 * ride) * Quaternion(Vector3.BACK, _steer * 0.06 * ride) * rr
+	rr = rr.slerp(idle_r, maxf(ride, skid * 0.85))
+	var pelvis_yaw := _warp * 0.5 * (1.0 - ride)
+	rr = Quaternion(Vector3.UP, pelvis_yaw) * Quaternion(Vector3.RIGHT, _lean * 0.30 * (1.0 - ride) + (0.10 + 0.45 * rise + 0.12 * tuck) * ride) \
+		* Quaternion(Vector3.BACK, -into * 0.10 * ride) * rr
 	_sk.set_bone_pose_rotation(root_i, rr)
 
-	# Rumpf: Neigung auf die Wirbelsäule verteilt, Kurvenlage, Atmung
-	var bend := _lean * 0.80 + 0.10 * _jolt + _squat * 0.9
+	# Rumpf: Neigung auf die Wirbelsäule verteilt, Kurvenlage, Atmung; er dreht gegen das Becken zurück zum Griff
+	var bend := _lean * 0.80 + 0.55 * _jolt + _squat * 0.9
+	var peek := smoothstep(0.4, 1.6, -_speed)  # Schulterblick beim Rückwärtsfahren
 	for e: Array in [["Spine", 0.40], ["Spine1", 0.35], ["Spine2", 0.25]]:
 		var f: float = e[1]
 		if ride > 0.0:
 			_sk.set_bone_pose_rotation(_b[e[0]], _sk.get_bone_pose_rotation(_b[e[0]]).slerp(_rest[e[0]], ride * 0.8))
-		_tilt(e[0], (bend + 0.012 * breathe) * f, -_steer * 0.16 * f, _steer * 0.12 * f)
+		_tilt(e[0], (bend + 0.014 * breathe) * f, (-_steer * 0.20 - pelvis_yaw + 0.30 * peek) * f, (_steer * 0.12 - into * 0.16 * ride) * f)
 	# Kopf bleibt ruhig, schaut nach vorn und in die Kurve
-	var look := -_steer * 0.42 + sin(_time * 0.43 + _off) * 0.20 * (1.0 - move)
-	_tilt("Neck", -(bend + _lean * 0.30) * 0.42, look * 0.4, 0.0)
-	_tilt("Head", -(bend + _lean * 0.30) * 0.40 - 0.05 * _jolt, look * 0.6, -_steer * 0.05)
+	var look := -_steer * 0.50 + sin(_time * 0.43 + _off) * 0.24 * (1.0 - move) + 1.05 * peek
+	var up := (bend + _lean * 0.30 + (0.45 * rise + 0.1) * ride)
+	_tilt("Neck", -up * 0.42, look * 0.4, 0.0)
+	_tilt("Head", -up * 0.40 - 0.25 * _jolt, look * 0.6, -_steer * 0.05)
 	_do_blink(dt)
 
-	if ride > 0.001:
-		_legs_on_cart(ride)
+	# Beine: Zielpunkte der Füße mischen (Laufen -> Bremsen -> Mitfahren) und per IK treffen
+	for i in 2:
+		var sx := 1.0 if i == 0 else -1.0
+		var p := foot_p[i]
+		var q := foot_q[i]
+		var pole := Vector3(sin(_warp * 0.5) + 0.10 * sx, 0.12, cos(_warp * 0.5))
+		if skid > 0.0:
+			var jit := 0.006 * sin(_time * (71.0 + 13.0 * i))
+			p = p.lerp(Vector3(0.14 * sx, FOOT_Y + 0.02 + absf(jit), (0.42 if i == 0 else 0.12) + jit), skid)
+			q = q.slerp(_foot(sx, -0.34 if i == 0 else -0.10), skid)
+		if ride > 0.0:
+			var t := Vector3(foot.x * sx, foot.y, foot.z + 0.015 * sx)
+			var pitch := -0.02
+			if i == 1 and _kick > 0.0:
+				t += Vector3(kick_w.x, kick_w.y * ((foot.y - 0.09) / 0.245 if kick_w.y < 0.0 else 1.0), kick_w.z)
+				pitch = lerpf(-0.02, 0.75, smoothstep(0.35, 0.75, _kick) * (1.0 - smoothstep(0.8, 1.0, _kick)))
+			t = t.lerp(Vector3((0.13 if i == 0 else 0.17) * sx, 0.80 if i == 0 else 0.66, -0.52 if i == 0 else -0.40), rise)
+			pitch = lerpf(pitch, 1.15, rise)
+			p = p.lerp(t, ride)
+			p.y += 0.13 * sin(ride * PI) * (1.0 if i == 0 else 0.7) * (1.0 - _air)
+			q = q.slerp(_foot(sx, pitch), ride)
+			pole = pole.lerp(Vector3(sx * (0.35 + 0.5 * maxf(into * sx, 0.0)), 0.1 - 0.8 * rise, 1.0), ride)
+		_leg(i, p, q, pole)
 	_arms()
 	var hx := _sk.get_bone_global_pose(_b["Head"])
 	var m := Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 	head.position = m * (hx.origin + Vector3(0.0, 0.085, 0.06))
+
+
+## Weg des Trittbeins relativ zum Stand auf dem Wagen: runter, nach hinten durchziehen, wieder rauf.
+const KICK_T: Array = [[0.0, Vector3.ZERO], [0.16, Vector3(-0.09, 0.02, -0.12)], [0.30, Vector3(-0.10, -0.235, -0.10)],
+	[0.55, Vector3(-0.08, -0.225, -0.72)], [0.72, Vector3(-0.06, 0.02, -0.85)], [0.88, Vector3(-0.04, 0.10, -0.25)], [1.0, Vector3.ZERO]]
+
+
+static func _curve3(keys: Array, t: float) -> Vector3:
+	for i in keys.size() - 1:
+		var t0: float = keys[i][0]
+		var t1: float = keys[i + 1][0]
+		if t <= t1:
+			var a: Vector3 = keys[i][1]
+			var b: Vector3 = keys[i + 1][1]
+			var pre: Vector3 = keys[maxi(i - 1, 0)][1]
+			var post: Vector3 = keys[mini(i + 2, keys.size() - 1)][1]
+			return a.cubic_interpolate(b, pre, post, (t - t0) / (t1 - t0))
+	return Vector3.ZERO
+
+
+## Ausrichtung eines Fußes: pitch > 0 = Zehen nach unten (0 = flach aufgesetzt).
+static func _foot(sx: float, pitch: float) -> Quaternion:
+	var b := _frame(Vector3(0.0, -1.0, 0.02), Vector3(0.24 * sx, 0.02, 0.97))
+	return (Basis(Vector3.RIGHT, pitch) * b).get_rotation_quaternion()
 
 
 ## Mischt die Aufnahmen gewichtet auf das Skelett.
@@ -359,9 +504,16 @@ func _arms() -> void:
 		var grip := Vector3(sx * 0.21, 0.985, 0.42)
 		if model != null and model.is_inside_tree():
 			grip = inv * (model.grip_l if i == 0 else model.grip_r).global_position
+		var up_k := 0.0
+		if i == 1 and _cheer > 0.0:  # rechte Faust hoch und pumpen
+			up_k = smoothstep(0.0, 0.22, _cheer) * (1.0 - smoothstep(0.75, 0.95, minf(_cheer, 0.95)) * float(_cheer < 0.95))
+			up_k = clampf(up_k, 0.0, 1.0)
+			var fist := shoulder + Vector3(-0.10, 0.44 + 0.07 * sin(_time * 19.0), 0.13)
+			grip = grip.lerp(fist, up_k)
 		var l1 := _sk.get_bone_pose_position(lo).length()
 		var l2 := _sk.get_bone_pose_position(ha).length()
 		var pole := Vector3(sx * (0.85 + 0.35 * sx * _steer), -0.55, -0.55)
+		var side := model != null and model.grip_side
 		var hb := Basis(Vector3(0, -0.28, 0.96), Vector3(0, -0.96, -0.28), Vector3(1, 0, 0))
 		var res: Array = []
 		for it in 2:
@@ -370,6 +522,13 @@ func _arms() -> void:
 			var fd := ((res[1] as Vector3) - (res[0] as Vector3)).normalized()
 			var pitch := clampf(atan2(-fd.y, fd.z), 0.1, 1.15) * 0.62
 			hb = Basis(Vector3(0, -sin(pitch), cos(pitch)), Vector3(0, -cos(pitch), -sin(pitch)), Vector3(1, 0, 0))
+			if side:  # Schubkarre, Sackkarre: Faust um einen Griff in Fahrtrichtung, Handrücken nach außen
+				var a := clampf(0.30 + 0.5 * (fd.z - 0.3), 0.05, 0.75)
+				var xa := Vector3(0.0, -cos(a), sin(a))
+				var ya := Vector3(-sx, 0.0, 0.0)
+				hb = Basis(xa, ya, xa.cross(ya))
+			if up_k > 0.0:
+				hb = Basis(hb.get_rotation_quaternion().slerp(Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)).get_rotation_quaternion(), up_k))
 		var elbow: Vector3 = res[0]
 		var wrist: Vector3 = res[1]
 		var pv: Vector3 = res[2]
@@ -381,34 +540,24 @@ func _arms() -> void:
 		_set_global(ha, fb, hb)
 
 
-## Mitfahren: beide Füße stehen hinten auf dem Fahrgestell des Wagens.
-func _legs_on_cart(k: float) -> void:
-	for i in 2:
-		var s := "L" if i == 0 else "R"
-		var sx := 1.0 if i == 0 else -1.0
-		var th: int = _b[s + " Thigh"]
-		var ca: int = _b[s + " Calf"]
-		var fo: int = _b[s + " Foot"]
-		var pg := _sk.get_bone_global_pose(_sk.get_bone_parent(th))
-		var hipj := pg * _sk.get_bone_pose_position(th)
-		var l1 := _sk.get_bone_pose_position(ca).length()
-		var l2 := _sk.get_bone_pose_position(fo).length()
-		var foot := Vector3(sx * 0.155, 0.335, 0.43 if i == 0 else 0.40)
-		if i == 1:
-			foot = foot.lerp(Vector3(sx * 0.17, 0.42, 0.05), 0.55 * _air)  # ein Bein schwingt beim Sprung frei nach hinten
-		var res := _ik2(hipj, foot, l1, l2, Vector3(sx * 0.35, 0.1, 1.0))
-		var knee: Vector3 = res[0]
-		var pv: Vector3 = res[2]
-		var tb := _frame(knee - hipj, pv)
-		var cb := _frame((res[1] as Vector3) - knee, pv)
-		var tq := (pg.basis.orthonormalized().inverse() * tb).get_rotation_quaternion()
-		var cq := (tb.inverse() * cb).get_rotation_quaternion()
-		var fb := Basis(Vector3(0, -1, 0.02).normalized(), Vector3(0.24 * sx, 0.02, 0.97).normalized(), Vector3.ZERO)
-		fb = _frame(fb.x, fb.y)
-		var fq := (cb.inverse() * fb).get_rotation_quaternion()
-		_sk.set_bone_pose_rotation(th, _sk.get_bone_pose_rotation(th).slerp(tq, k))
-		_sk.set_bone_pose_rotation(ca, _sk.get_bone_pose_rotation(ca).slerp(cq, k))
-		_sk.set_bone_pose_rotation(fo, _sk.get_bone_pose_rotation(fo).slerp(fq, k))
+## Bein per IK: Knöchel nach p, Fuß nach q ausgerichtet, Knie zeigt nach pole.
+func _leg(i: int, p: Vector3, q: Quaternion, pole: Vector3) -> void:
+	var s := "L" if i == 0 else "R"
+	var th: int = _b[s + " Thigh"]
+	var ca: int = _b[s + " Calf"]
+	var fo: int = _b[s + " Foot"]
+	var pg := _sk.get_bone_global_pose(_sk.get_bone_parent(th))
+	var hipj := pg * _sk.get_bone_pose_position(th)
+	var l1 := _sk.get_bone_pose_position(ca).length()
+	var l2 := _sk.get_bone_pose_position(fo).length()
+	var res := _ik2(hipj, p, l1, l2, pole)
+	var knee: Vector3 = res[0]
+	var pv: Vector3 = res[2]
+	var tb := _frame(knee - hipj, pv)
+	var cb := _frame((res[1] as Vector3) - knee, pv)
+	_set_global(th, pg.basis.orthonormalized(), tb)
+	_set_global(ca, tb, cb)
+	_sk.set_bone_pose_rotation(fo, cb.get_rotation_quaternion().inverse() * q)
 
 
 func _do_blink(dt: float) -> void:
@@ -427,7 +576,7 @@ func _do_blink(dt: float) -> void:
 
 ## Landung: Beine federn ein (strength = Aufprallgeschwindigkeit in m/s).
 func on_landed(strength: float) -> void:
-	_squat_v += clampf(strength * 0.42, 0.35, 3.2)
+	_squat_v += clampf(strength * 0.46, 0.4, 3.9)
 
 
 ## Absprung: kurzes Strecken.
@@ -437,4 +586,4 @@ func on_jump() -> void:
 
 ## Aufprall (z. B. gegen einen Container): Oberkörper zuckt.
 func on_impact(strength: float) -> void:
-	_jolt = clampf(strength / 9.0, 0.25, 1.0)
+	_jolt_v += clampf(strength * 0.9, 2.0, 9.0)

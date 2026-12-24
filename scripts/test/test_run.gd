@@ -157,6 +157,14 @@ func _pad_menu() -> void:
 	await get_tree().create_timer(0.6).timeout
 	print("[PAD] B -> Kartenauswahl zu: ", not is_instance_valid(menu._maps), " | Fokus: ", _focus_name())
 	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	print("[PAD] unten -> Wagenauswahl hat den Fokus: ", menu._cart_pick.has_focus(), " | Wagen ", menu._cart_pick.kind)
+	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	print("[PAD] 2x rechts -> Wagen ", menu._cart_pick.kind, " im Bild: ", menu._cart_model is Wheelbarrow, " | Fokus bleibt: ", menu._cart_pick.has_focus())
+	await _pad_tap(JOY_BUTTON_DPAD_LEFT)
+	await _pad_tap(JOY_BUTTON_A)
+	print("[PAD] links, A -> Wagen ", menu._cart_pick.kind)
+	await _pad_tap(JOY_BUTTON_DPAD_DOWN)
 	await _pad_tap(JOY_BUTTON_A)
 	await get_tree().create_timer(0.8).timeout
 	print("[PAD] A auf Bestenliste -> offen: ", is_instance_valid(menu._board), " | Karte ", menu._board._map, " | Fokus: ", _focus_name())
@@ -179,12 +187,13 @@ func _pad_menu() -> void:
 	# Karte 2 starten
 	await _pad_tap(JOY_BUTTON_DPAD_UP)
 	await _pad_tap(JOY_BUTTON_DPAD_UP)
+	await _pad_tap(JOY_BUTTON_DPAD_UP)
 	await _pad_tap(JOY_BUTTON_A)
 	await get_tree().create_timer(0.8).timeout
 	await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
 	await _pad_tap(JOY_BUTTON_A)
 	await _arena_ready()
-	print("[PAD] Runde gestartet auf: ", Maps.map_name())
+	print("[PAD] Runde gestartet auf: ", Maps.map_name(), " mit ", Carts.LIST[(get_tree().current_scene.cart as Cart).kind]["name"])
 	get_tree().quit(0)
 
 
@@ -287,10 +296,23 @@ func _play() -> void:
 		for i in 3:
 			await get_tree().create_timer(0.5).timeout
 			await _shot("cool_%d" % (i + 1))
+	var side: Camera3D = null
+	if OS.get_environment("DC_SIDE") != "":  # Kamera schräg neben dem Wagen, um die Bewegungen zu prüfen
+		side = Camera3D.new()
+		side.fov = 42.0
+		side.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		arena.add_child(side)
+		arena.hud.visible = false
 	var next := every
 	var k := 0
 	while game.run_time < total and game.state == DeliveryGame.State.RUNNING:
 		await get_tree().process_frame
+		if side != null:
+			var xf := cart.get_global_transform_interpolated()
+			var sgn := 1.0 if (k / 3) % 2 == 0 else -1.0
+			side.global_position = xf * Vector3(3.3 * sgn, 0.75, [0.4, -2.4, 3.0][k % 3])
+			side.look_at(xf * Vector3(0.0, 0.35, 0.35))
+			side.make_current()
 		_fps_sum += Engine.get_frames_per_second()
 		_fps_n += 1
 		if game.run_time > next:
@@ -320,7 +342,71 @@ func _play() -> void:
 	get_tree().quit(0)
 
 
+## Bildzeiten einer Autopilot-Runde (DC_FT=Sekunden): Verteilung, Ausreißer mit Zeitpunkt und wie gleichmäßig
+## der Wagen auf dem Bildschirm vorankommt (Zittern = Streuung des Tempos von Bild zu Bild).
+func _frametimes() -> void:
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	App.goto_arena()
+	await _arena_ready()
+	var arena := get_tree().current_scene
+	var game: DeliveryGame = arena.game
+	var cart: Cart = arena.cart
+	var bot := BotDriver.new()
+	arena.add_child(bot)
+	bot.setup(cart, game, Maps.nav())
+	var ev: Array[String] = []
+	var t0 := Time.get_ticks_usec()
+	var now := func() -> float: return float(Time.get_ticks_usec() - t0) / 1e6
+	game.bomb_picked.connect(func(b: Bomb) -> void: ev.append("%.2f geladen %s" % [now.call(), Bomb.kind_name(b.kind)]))
+	game.bomb_delivered.connect(func(_a, _b, _c, _d) -> void: ev.append("%.2f geliefert" % now.call()))
+	game.bomb_exploding.connect(func(_b) -> void: ev.append("%.2f zuendet" % now.call()))
+	game.bomb_exploded.connect(func(_b) -> void: ev.append("%.2f explodiert" % now.call()))
+	cart.jumped.connect(func() -> void: ev.append("%.2f sprung" % now.call()))
+	cart.boosted.connect(func() -> void: ev.append("%.2f boost" % now.call()))
+	var total := float(OS.get_environment("DC_FT"))
+	var ft: Array[float] = []
+	var jit: Array[float] = []
+	var last := Time.get_ticks_usec()
+	var pp := cart.get_global_transform_interpolated().origin
+	var pv := 0.0
+	var fired := false
+	while float(now.call()) < total + 7.0:
+		await get_tree().process_frame
+		var n := Time.get_ticks_usec()
+		var d := float(n - last) / 1000.0
+		last = n
+		ft.append(d)
+		if d > 14.0:
+			ev.append("%.2f     BILD %.1f ms (skripte %.1f, physik %.1f, zeichnen-cpu %.1f, pipelines %d)" % [now.call(), d,
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(),
+				Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH)])
+		var p := cart.get_global_transform_interpolated().origin
+		var v := (p - pp).length() / maxf(get_process_delta_time(), 0.0001)
+		if pv > 5.0 and v > 5.0:
+			jit.append(absf(v - pv) / pv)
+		pp = p
+		pv = v
+		if not fired and float(now.call()) > total and game.state == DeliveryGame.State.RUNNING:
+			fired = true
+			game.most_urgent().left = 0.05
+	var srt := ft.duplicate()
+	srt.sort()
+	var sum := 0.0
+	for x in ft: sum += x
+	var js := 0.0
+	for x in jit: js += x
+	print("[FT] %s %s Bilder=%d mittel=%.2f p50=%.2f p95=%.2f p99=%.2f p99.9=%.2f max=%.1f zittern=%.2f%%" % [Maps.map_name(), Settings.preset_name(), ft.size(), sum / ft.size(),
+		srt[srt.size() / 2], srt[int(srt.size() * 0.95)], srt[int(srt.size() * 0.99)], srt[int(srt.size() * 0.999)], srt[-1], 100.0 * js / maxf(jit.size(), 1)])
+	for l in ev:
+		print("[FT]   ", l)
+	get_tree().quit(0)
+
+
 func _run() -> void:
+	if OS.get_environment("DC_FT") != "":
+		await _frametimes()
+		return
 	if OS.get_environment("DC_PAD") != "":
 		await _pad_menu()
 		return
@@ -482,10 +568,12 @@ func _run() -> void:
 		await get_tree().create_timer(5.0).timeout
 		await _shot("menu_hoch")
 		var m := get_tree().current_scene
-		for t in [14.0, 28.0, 42.0]:
-			m._menu_time = t
-			await get_tree().create_timer(0.6).timeout
-			await _shot("menu_orbit_%d" % int(t))
+		m._cart_pick.grab_focus()
+		for k in Carts.LIST.size():
+			m._cart_pick.step(1)
+			m._menu_time = [2.0, 12.0, 30.0, 46.0, 60.0][k]
+			await get_tree().create_timer(0.9).timeout
+			await _shot("menu_wagen_%d" % m._cart_pick.kind)
 		get_tree().quit(0)
 		return
 	if App.look_only:

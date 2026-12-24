@@ -20,7 +20,6 @@ signal round_over(result: Dictionary)
 
 enum State { INTRO, COUNTDOWN, RUNNING, BOOM, ENDED }
 
-const DROP_IMPACT := 9.0
 const PICKUP_R := 1.9
 const BOMBS := 3  ## so viele Bomben liegen gleichzeitig bereit
 const BOOM_DELAY := 0.5
@@ -271,9 +270,9 @@ func request_drop() -> void:
 		on_impact(DROP_BY_HAND)
 
 
-## Aufprall des Wagens: ab 9 m/s fällt die Bombe heraus.
+## Aufprall des Wagens: Ist er zu hart (je nach Wagen 7 bis 13 m/s), fällt die Bombe heraus.
 func on_impact(strength: float) -> void:
-	if state != State.RUNNING or strength < DROP_IMPACT or me.carrying == null:
+	if state != State.RUNNING or strength < me.cart.hold or me.carrying == null:
 		return
 	var b := me.carrying
 	me.carrying = null

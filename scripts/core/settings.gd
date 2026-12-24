@@ -84,6 +84,7 @@ var show_fps: bool = false
 var vol_music: float = 0.7
 var vol_sfx: float = 0.8
 var vol_cart: float = 0.8
+var cart: int = 0  ## gewählter Wagen (Carts.LIST)
 var map: int = 0  ## zuletzt gewählte Karte (Maps.LIST)
 var best_deliveries: int = 0
 var best_points: int = 0
@@ -102,6 +103,8 @@ func _ready() -> void:
 		name_set = true  # nur Test: Namensabfrage überspringen
 	if OS.get_environment("DC_MAP") != "":
 		map = clampi(int(OS.get_environment("DC_MAP")), 0, Maps.LIST.size() - 1)  # nur Test
+	if OS.get_environment("DC_CART") != "":
+		cart = clampi(int(OS.get_environment("DC_CART")), 0, Carts.LIST.size() - 1)  # nur Test
 	apply_window()
 
 
@@ -127,6 +130,7 @@ func load_settings() -> void:
 	vol_sfx = clampf(float(cf.get_value("audio", "sfx", vol_sfx)), 0.0, 1.0)
 	vol_cart = clampf(float(cf.get_value("audio", "cart", vol_cart)), 0.0, 1.0)
 	map = clampi(int(cf.get_value("game", "map", map)), 0, Maps.LIST.size() - 1)
+	cart = clampi(int(cf.get_value("game", "cart", cart)), 0, Carts.LIST.size() - 1)
 	best_deliveries = int(cf.get_value("record", "deliveries", 0))
 	best_points = int(cf.get_value("record", "points", 0))
 
@@ -153,6 +157,7 @@ func save_settings() -> void:
 	cf.set_value("audio", "sfx", vol_sfx)
 	cf.set_value("audio", "cart", vol_cart)
 	cf.set_value("game", "map", map)
+	cf.set_value("game", "cart", cart)
 	cf.set_value("record", "deliveries", best_deliveries)
 	cf.set_value("record", "points", best_points)
 	cf.save(FILE)

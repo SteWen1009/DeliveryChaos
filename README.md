@@ -1,13 +1,15 @@
 # Delivery Chaos (Godot 4.7)
 
-**Bombenkurier mit Einkaufswagen.** Auf einem alten Industriehof liegen immer drei scharfe Bomben. Lade sie in deinen
-Einkaufswagen und bring jede zur Station mit der passenden Zahl – die mit der kürzesten Zündzeit zuerst.
-Es gibt keine Rundenzeit: Gezählt wird, **wie viele Bomben du schaffst, bis eine hochgeht**. Allein oder online mit bis zu 5 Teilnehmern.
+**Bombenkurier.** Auf der Karte liegen immer drei scharfe Bomben. Lade sie auf deinen Wagen und bring jede zur Station mit
+der passenden Zahl – die mit der kürzesten Zündzeit zuerst. Es gibt keine Rundenzeit: Gezählt wird, **wie viele Bomben du
+schaffst, bis eine hochgeht**. Zwei Karten, fünf Wagen, eine Bestenliste je Karte.
 
 | | |
 |---|---|
-| ![Mit einer Bombe unterwegs](docs/spiel.jpg) | ![Explosion](docs/explosion.jpg) |
-| ![Ego-Ansicht](docs/ego.jpg) | ![Regalhalle](docs/regalhalle.jpg) |
+| ![Industriehof](docs/spiel.jpg) | ![Lagerhalle](docs/lagerhalle.jpg) |
+| ![Explosion](docs/explosion.jpg) | ![Ego-Ansicht](docs/ego.jpg) |
+
+![Die fünf Wagen](docs/wagen.jpg)
 
 ## Starten (Windows)
 **`start.bat` doppelklicken – mehr ist nicht nötig.**
@@ -44,37 +46,42 @@ SDFGI und Volumennebel gibt es in fünf Stufen (Aus bis Ultra) und sind auf *Nie
 Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoch* gezeichnet, Licht und Nebel bleiben wie eingestellt.
 
 ## Regeln
-- Es liegen immer **3 Bomben** auf dem Hof (Dynamit, C4, Kugelbombe, Seemine, Fliegerbombe, Gasflasche, Benzinkanister). Jede hat einen eigenen
+- Es liegen immer **3 Bomben** auf der Karte (Dynamit, C4, Kugelbombe, Seemine, Fliegerbombe, Gasflasche, Benzinkanister). Jede hat einen eigenen
   **Zünder** und eine **Zielstation (1–8)**. Oben im Bild laufen ihre Uhren, dazu gibt es Marker in der Welt und auf der Minikarte – welche als nächste platzt, musst du selbst im Blick behalten.
 - **Drüberfahren** lädt die Bombe ein, auf das Feld der Station fahren entschärft sie in der Sprengkammer. Danach erscheint sofort eine neue.
 - Läuft **ein** Zünder ab, ist die Runde vorbei. Der Zünder läuft auch im Wagen weiter.
-- Jede neue Bombe hat **weniger Zündzeit**. Im Mehrspieler wählt der Host die Stufe: Leicht, Normal, Schwer oder Wahnsinn.
+- Jede neue Bombe hat **weniger Zündzeit**: Am Anfang sind es rund 95 Sekunden, am Ende nur noch 26.
 - **Punkte:** 1 pro Bombe, +1 für jede dritte in richtiger Reihenfolge am Stück, +1 bei Lieferung in den letzten 5 Sekunden.
 - **Kühlspray** taucht ab und zu auf und friert deine Zünder 6 Sekunden ein. **Boost-Felder** und Rampen geben Schub.
-- Harter Aufprall (≥ 9 m/s) wirft die Bombe aus dem Wagen. Mit **E** stellst du sie selbst ab, wenn eine andere dringender ist.
+- Ein harter Aufprall wirft die Bombe vom Wagen (wie hart, hängt vom Wagen ab). Mit **E** stellst du sie selbst ab, wenn eine andere dringender ist.
 
-## Der Hof
-Regalhalle (die letzten Hochregale), Containerterminal mit Portalkran, Fabrikfassade, Silos, Röhrenlager, Verladerampe,
-Kreisverkehr und eine erhöhte Plattform mit Rampen in der Mitte. Gebaut in `scripts/world/yard.gd`.
+## Karten
+Hauptmenü → **Spielen** → Karte wählen.
+- **Industriehof:** draußen in der Abendsonne. Containerterminal mit Portalkran, Fabrikfassade, Silos, Röhrenlager, Baustelle,
+  Kreisverkehr mit Wasserturm und eine Plattform mit Rampen (`scripts/world/yard.gd`).
+- **Lagerhalle:** drinnen im Logistikzentrum. Hochregale, Förderbänder mit Wendelrutsche, Kühlhaus mit glattem Boden, Laderampen,
+  Leitstand und fahrende Transportroboter, die vor dir bremsen (`scripts/world/warehouse.gd`).
+
+## Wagen
+Im Hauptmenü mit ◀ ▶ (Klick, Pfeiltasten oder Steuerkreuz) aussuchen. Alle sind etwa gleich stark, fahren sich aber anders:
+
+| Wagen | Stärke | Schwäche |
+|---|---|---|
+| **Einkaufswagen** | kann alles gleich gut | – |
+| **Hubwagen** | beste Haftung und Bremse, die Bombe sitzt am festesten | langsamster Wagen, springt kaum |
+| **Schubkarre** | am wendigsten, legt sich tief in die Kurve | rutscht leichter |
+| **Sackkarre** | schnellster Antritt, höchster Sprung | verliert die Bombe am leichtesten |
+| **Bollerwagen** | höchstes Tempo | braucht Platz zum Lenken und Bremsen |
+
+Die Werte stehen in `scripts/cart/carts.gd`, die Modelle daneben (`cart_model.gd`, `pallet_jack.gd`, `wheelbarrow.gd`, `hand_truck.gd`, `wagon.gd`).
 
 ## Bestenliste
-Hauptmenü → **Bestenliste**. Sie zählt den Einzelspieler. **Jeder Fahrername ist eine eigene Person** und steht mit seinem besten
-Ergebnis drin (mehr Bomben, bei Gleichstand mehr Punkte). Wer sich verbessert, rückt nach oben; nach jeder Runde
+Hauptmenü → **Bestenliste**, für **jede Karte eine eigene** (LB/RB wechselt). **Jeder Fahrername ist eine eigene Person** und steht
+mit seinem besten Ergebnis drin (mehr Bomben, bei Gleichstand mehr Punkte). Wer sich verbessert, rückt nach oben; nach jeder Runde
 siehst du deinen Platz. Groß-/Kleinschreibung macht keinen neuen Namen. Gespeichert wird nur lokal auf diesem Rechner.
 
-## Mehrspieler (online, ohne Router-Einstellungen)
-Hauptmenü → **Mehrspieler** → *Spiel erstellen* oder *Spiel beitreten*.
-- **Miteinander:** alle räumen denselben Vorrat an Bomben. Geht irgendeine hoch, ist für das ganze Team Schluss.
-- **Gegeneinander:** jeder hat seine eigenen drei Bomben. Wem eine hochgeht, der ist raus – der Letzte gewinnt.
-- Bis zu **5 Teilnehmer** (Menschen + Computergegner). Der Host stellt im Warteraum Modus, Computergegner (jeder Name nur einmal),
-  Schwierigkeit ein; jede Farbe gibt es nur einmal.
-- Beitreten mit **Spielcode** (z. B. `HK7Q2D`) oder aus der **Liste offener Spiele**.
-- Verbindung über kostenlose öffentliche MQTT-Server (HiveMQ, EMQX, Mosquitto, Port 1883). In Netzen, die Port 1883 sperren
-  (Schule, Firma), geht das nicht. Spielcodes nicht öffentlich posten.
-- Der Host rechnet alle Regeln (Bomben, Zünder, Punkte, Computergegner), jeder fährt seinen Wagen selbst.
-
 ## Controller (Xbox)
-Alle Menüs (auch Lobby, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück. Den Spielcode kann man mit der Bildschirmtastatur eintippen. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
+Alle Menüs (auch Karten- und Wagenauswahl, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück. Den Namen kann man mit der Bildschirmtastatur eintippen. Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
 **A** springen, **Y** Kamera, rechter Stick umsehen, **X** zurücksetzen, **Menü-Taste** (die mit den drei Strichen) öffnet das Pause-Menü, **Back** (Ansicht-Taste) schaltet die Minikarte um. Der Controller **vibriert** bei Aufprall, Landung, Sprung, Boost, Bombe aufnehmen/abliefern/verlieren, Explosion
 und Countdown, dazu ein leises Rattern beim schnellen Fahren und Driften. Einstellungen → **Steuerung**: Vibration an/aus und Stärke.
 
@@ -85,15 +92,13 @@ Herkunft aller Modelle, Texturen und Klänge: `CREDITS.md`.
 
 ## Tests
 ```
-python tools/mini_broker.py 18830                                           # lokaler Test-Broker
-Godot_console.exe --headless --path . -- --broker 127.0.0.1:18830 --mp-host 1 1 2 <Ordner>   # Host (Modus 0/1, Bots, Menschen)
-Godot_console.exe --headless --path . -- --broker 127.0.0.1:18830 --mp-join <Ordner>        # Mitspieler
 Godot_console.exe --path . --resolution 1600x900 -- --test-shots <Ordner>   # Screenshots + [WH]-Log
 Godot_console.exe --path . -- --test-shots <Ordner> --perf --quality 1       # Bildrate (Voreinstellung 0-3)
 DC_GFX="gi=2,fog=1" Godot_console.exe --path . -- --test-shots <Ordner> --look   # einzelne Grafikwerte (tex, detail, shadow, gi, fog, ao, ssr, bloom, aa, res)
 ```
-`DC_PLAY=<Sekunden>` lässt dabei einen Autopiloten eine Runde spielen, `DC_SIM=<Stufe 0-3>` misst ohne Bilder, wie weit er kommt
-(mit `--headless --fixed-fps 60` in Sekunden). **Nach neuen oder geänderten Assets die Nummer in `version.txt` erhöhen** – dann
+`DC_PLAY=<Sekunden>` lässt dabei einen Autopiloten eine Runde spielen, `DC_MAP=0|1` wählt die Karte, `DC_CART=0…4` den Wagen, `DC_SIDE=1` filmt
+von der Seite. `DC_SIM=1` misst mit `--headless --fixed-fps 60` ohne Bilder, wie weit der Autopilot kommt. Tests ändern nie deine Einstellungen.
+**Nach neuen oder geänderten Assets die Nummer in `version.txt` erhöhen** – dann
 richtet `start.bat` das Projekt beim nächsten Start neu ein.
 
 Details zum Gesamtprojekt: `ANGABE.md`.

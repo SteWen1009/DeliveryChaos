@@ -6,6 +6,7 @@ var game: DeliveryGame
 var hud: GameHud
 var rig: CameraRig
 var info: Dictionary = {}
+var ready_to_show := false  ## App blendet erst auf, wenn alles vorgewärmt ist
 
 
 func _ready() -> void:
@@ -19,6 +20,7 @@ func _ready() -> void:
 	info = Maps.build(self)
 
 	cart = Cart.new()
+	cart.kind = Settings.cart
 	cart.name = "Cart"
 	add_child(cart)
 	cart.set_color_index(Settings.color_index)
@@ -51,6 +53,12 @@ func _ready() -> void:
 	_hook_rumble()
 	game.bomb_exploding.connect(func(b: Bomb) -> void: rig.cinematic(b.global_position))
 	game.bomb_exploded.connect(_on_exploded)
+	game.bomb_delivered.connect(func(_st, _p, close: bool, _o) -> void: cart.rider.cheer(close))
+	if not App.headless():
+		await Warmup.run(self, rig.camera, game.stations)
+		if not is_inside_tree():
+			return
+	ready_to_show = true
 	game.start_round()
 
 

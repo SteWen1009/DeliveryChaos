@@ -57,7 +57,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("toggle_music"):
 		_music_muted = not _music_muted
 		refresh_volumes()
-	_wind.volume_db = linear_to_db(maxf(Settings.vol_sfx, 0.0001)) - 19.0
+	_wind.volume_db = linear_to_db(maxf(Settings.vol_sfx, 0.0001)) - (27.0 if Maps.current == Maps.HALL else 19.0)  # in der Halle zieht es kaum
 	if _in_arena and is_instance_valid(_cart):
 		_update_cart_loops(delta)
 		_update_heart(delta)
@@ -159,6 +159,12 @@ func _file(sfx_name: String) -> AudioStream:
 				_cache[sfx_name] = load(SFX_DIR + sfx_name + ext)
 				break
 	return _cache[sfx_name]
+
+
+## Beim Laden schon einmal in den Speicher holen (sonst stockt das Bild beim ersten Abspielen).
+func preload_file(sfx_name: String) -> void:
+	if _file(sfx_name) == null:
+		Synth.get_sound(sfx_name)
 
 
 ## Datei als Schleife (eigene Kopie).

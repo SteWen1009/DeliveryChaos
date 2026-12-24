@@ -264,8 +264,13 @@ func _thump() -> void:
 	sh.tween_property(_body, "position", Vector3(0, 0, -CHAMBER_Z), 0.05)
 
 
-func pulse(_player_color: Color) -> void:
-	pass
+## Effekte einmal unsichtbar anwerfen, damit die Grafikkarte sie schon kennt (Ladebild).
+func warm() -> void:
+	for p: GPUParticles3D in [_dust, _sparks]:
+		p.restart()
+		p.emitting = true
+	_flash.visible = true
+	_flash.light_energy = 0.0
 
 
 ## Rundumleuchte blinkt, solange diese Station das Ziel des Spielers ist.

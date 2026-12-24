@@ -39,6 +39,21 @@ static func height_at(x: float, z: float) -> float:
 	return Warehouse.height_at(x, z) if current == HALL else Yard.height_at(x, z)
 
 
+## Haftung des Bodens (1 = normal, weniger = rutschig).
+static func grip_at(x: float, z: float) -> float:
+	return Warehouse.grip_at(x, z) if current == HALL else 1.0
+
+
+## Wie stark der Boden rüttelt (m): rauer Asphalt draußen, geschliffener Beton in der Halle.
+static func roughness() -> float:
+	return 0.0014 if current == HALL else 0.0038
+
+
+## Nummer der Betonplatte an einer Stelle (die Fugen liegen wie in hall_ground.gdshader alle 6 m).
+static func slab(p: Vector3) -> Vector2i:
+	return Vector2i(floori((p.x + 2.0) / 6.0), floori((p.z + 1.0) / 6.0)) if current == HALL else Vector2i.ZERO
+
+
 ## Hindernis für Wegfindung und Minikarte. kind: "" | "cont" | "tank" | "rack" | "wall" | "low" | "edge"
 static func solid(x: float, z: float, hx: float, hz: float, yaw: float = 0.0, kind: String = "", col := Color(0.45, 0.47, 0.5)) -> void:
 	solids.append({"c": Vector2(x, z), "h": Vector2(hx, hz), "yaw": yaw, "kind": kind, "col": col})
