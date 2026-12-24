@@ -286,13 +286,12 @@ func _mark(c: Control, on: bool) -> void:
 		tw.tween_property(c, "scale", Vector2.ONE * (1.035 if on else 1.0), 0.16 if on else 0.1)
 
 
-## Leises Klicken (und ein winziger Stups im Controller), wenn die Markierung weiterwandert.
+## Winziger Stups im Controller, wenn die Markierung weiterwandert. Bewusst ohne Ton.
 func _tick() -> void:
 	var f := _owner()
 	var now := Time.get_ticks_msec()
 	if _quiet or f == null or not f.has_focus(true) or f is LineEdit or now - _tick_at < 35:
 		return
 	_tick_at = now
-	Audio.ui_hover()
 	if pad:
 		Rumble.pulse(0.22, 0.0, 0.03)

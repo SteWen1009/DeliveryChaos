@@ -3,7 +3,7 @@ extends Node3D
 ## Baut beim Laden (hinter dem Ladebild) einmal alles auf, was später mitten im Spiel zum ersten Mal erscheint:
 ## alle Bombenarten, Explosion, Kühlspray, Funken, Klänge. So bleibt das Bild beim ersten Abliefern oder beim Knall nicht hängen.
 
-const SOUNDS: PackedStringArray = ["deliver", "express", "pickup", "tick", "go", "boost", "fanfare", "step", "ui_hover", "ui_click"]
+const SOUNDS: PackedStringArray = ["deliver", "express", "pickup", "tick", "go", "boost", "fanfare", "step", "ui_click"]
 const FILES: PackedStringArray = ["jump", "bump", "can", "canFall", "canBounce", "freeze", "beep", "heart", "breath", "boom", "boom_low", "clang", "thump"]
 
 

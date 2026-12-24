@@ -339,7 +339,7 @@ func _slider(v: VBoxContainer, title: String, value: float, cb: Callable, hint_t
 	s.value_changed.connect(func(x: float) -> void:
 		pct.text = "%d %%" % roundi(x * 100.0)
 		cb.call(x)
-		Audio.ui_hover())
+		Audio.ui_click())
 	_lists[-1].append(s)
 	UiNav.on_mark(s, func(on: bool) -> void:
 		panel.add_theme_stylebox_override("panel", lit if on else plain)

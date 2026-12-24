@@ -94,6 +94,7 @@ func _show_cart() -> void:
 		_cargo.queue_free()
 		_bombs.erase(_cargo)
 	_cargo = Bomb.new()
+	_cargo.silent = true
 	cart.basket_anchor.add_child(_cargo)
 	_cargo.setup(7, Bomb.C4, 99.0, false)
 	_cargo.set_carried(true)
@@ -106,6 +107,7 @@ func _show_cart() -> void:
 func _place_bombs() -> void:
 	for e: Array in [[Bomb.DYNAMITE, Vector3(1.35, 0.0, -0.5), 0.5, 1], [Bomb.MINE, Vector3(-1.5, 0.0, -1.2), -0.4, 4], [Bomb.ROUND, Vector3(-1.7, 0.0, 1.5), 0.0, 3]]:
 		var b := Bomb.new()
+		b.silent = true
 		_showcase.add_child(b)
 		b.position = e[1]
 		b.setup(int(e[3]), int(e[0]), 99.0, e[0] == Bomb.MINE or e[0] == Bomb.DYNAMITE)

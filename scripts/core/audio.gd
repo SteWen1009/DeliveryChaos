@@ -230,10 +230,6 @@ func play_at(sfx_name: String, pos: Vector3, db: float = 0.0, pitch: float = 1.0
 	p.play()
 
 
-func ui_hover() -> void:
-	sfx_synth("ui_hover", -10.0, 1.0, Settings.vol_sfx)
-
-
 func ui_click() -> void:
 	sfx_synth("ui_click", -6.0, 1.0, Settings.vol_sfx)
 

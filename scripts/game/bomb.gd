@@ -36,6 +36,7 @@ var _fuse_pts := PackedVector3Array()
 var _spark: Node3D
 var _hiss: AudioStreamPlayer3D
 var _beep_t: float = 0.5
+var silent: bool = false  ## im Hauptmenü blinkt der Zünder nur, gepiepst wird erst in der Runde
 var _blink: float = 0.0
 var _t: float = 0.0
 
@@ -441,7 +442,8 @@ func _process(dt: float) -> void:
 			_beep_t = 1.2 if left > 25.0 else (0.8 if left > URGENT else (0.4 if left > 5.0 else 0.16))
 			_blink = 1.0
 			if carried or left < 25.0:
-				Audio.play_at("beep", global_position + Vector3(0, 0.4, 0), -7.0 if left > URGENT else -1.0, 1.0 if left > 5.0 else 1.25, 7.0)
+				if not silent:
+					Audio.play_at("beep", global_position + Vector3(0, 0.4, 0), -7.0 if left > URGENT else -1.0, 1.0 if left > 5.0 else 1.25, 7.0)
 	_led_mat.emission_energy_multiplier = 0.4 + 16.0 * _blink
 	_led_light.light_energy = _blink * (0.9 if left > URGENT else 2.2)
 	if _flare != null and _flare.visible:

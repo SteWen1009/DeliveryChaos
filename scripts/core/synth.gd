@@ -18,7 +18,6 @@ static func get_sound(sound_name: String) -> AudioStreamWAV:
 			"wrong": w = _make_wrong()
 			"tick": w = _make_tick()
 			"go": w = _make_go()
-			"ui_hover": w = _make_ui_hover()
 			"ui_click": w = _make_ui_click()
 			"boost": w = _make_boost()
 			"fanfare": w = _make_fanfare()
@@ -114,14 +113,6 @@ static func _make_go() -> AudioStreamWAV:
 		var t := float(i) / RATE
 		var v := sin(TAU * 990.0 * t) + 0.4 * sin(TAU * 1980.0 * t)
 		s[i] = v * exp(-t * 6.0) * 0.4 * minf(t * 500.0, 1.0)
-	return _wav(s)
-
-
-static func _make_ui_hover() -> AudioStreamWAV:
-	var s := _buf(0.05)
-	for i in s.size():
-		var t := float(i) / RATE
-		s[i] = sin(TAU * 1500.0 * t) * exp(-t * 90.0) * 0.18
 	return _wav(s)
 
 
