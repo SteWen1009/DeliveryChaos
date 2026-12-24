@@ -1,15 +1,20 @@
 class_name Leaderboard
 extends RefCounted
 ## Bestenlisten, eine je Karte: Wie viele Bomben bis zur ersten Explosion? Jeder Fahrername ist eine eigene Person mit
-## ihrem besten Ergebnis. Wird lokal in user:// gespeichert (Dateiname in Maps.LIST), nie im Repo.
+## ihrem besten Ergebnis. Die eigenen Ergebnisse liegen lokal in user:// (Dateiname in Maps.LIST), nie im Repo;
+## angezeigt werden sie zusammen mit der gemeinsamen Liste aus dem Netz (Autoload Online).
 ## Groß-/Kleinschreibung zählt nicht als anderer Name.
 
 ## Karte -> Name (klein) -> {name, deliveries, points, time, rounds, when}  (when = Zeitpunkt des besten Ergebnisses)
 static var _boards: Dictionary = {}
 
 
-static func _key(player_name: String) -> String:
-	return player_name.strip_edges().to_lower()
+## Schlüssel eines Namens: klein geschrieben, ohne die Zeichen, die in der Datenbank nicht erlaubt sind.
+static func key_of(player_name: String) -> String:
+	var k := player_name.strip_edges().to_lower()
+	for c in [".", "$", "#", "[", "]", "/"]:
+		k = k.replace(c, "_")
+	return k
 
 
 static func _load(map: int) -> Dictionary:
@@ -28,7 +33,7 @@ static func _load(map: int) -> Dictionary:
 				"rounds": int(cf.get_value(section, "rounds", 1)),
 				"when": float(cf.get_value(section, "when", 0.0)),
 			}
-			entries[_key(e["name"])] = e
+			entries[key_of(e["name"])] = e
 	return entries
 
 
@@ -38,7 +43,7 @@ static func _save(map: int) -> void:
 		return
 	var cf := ConfigFile.new()
 	var i := 0
-	for e in sorted(map):
+	for e: Dictionary in _load(map).values():
 		var section := "fahrer%d" % i
 		for key in ["name", "deliveries", "points", "time", "rounds", "when"]:
 			cf.set_value(section, key, e[key])
@@ -55,9 +60,46 @@ static func _better(a: Dictionary, b: Dictionary) -> bool:
 	return a["when"] < b["when"]
 
 
+## Nur die Ergebnisse von diesem Rechner: Name (klein) -> Eintrag
+static func local(map: int) -> Dictionary:
+	return _load(map)
+
+
+## Mehr Bomben, oder gleich viele Bomben und mehr Punkte.
+static func beats(a: Dictionary, b: Dictionary) -> bool:
+	if a["deliveries"] != b["deliveries"]:
+		return a["deliveries"] > b["deliveries"]
+	return a["points"] > b["points"]
+
+
+## Liste aus dem Netz, ergänzt um eigene Ergebnisse, die dort noch fehlen oder besser sind.
+static func _all(map: int) -> Dictionary:
+	var all: Dictionary = Online.list(map).duplicate()
+	var mine := _load(map)
+	for key: String in mine:
+		if not Online.is_taken(key) and (not all.has(key) or beats(mine[key], all[key])):
+			all[key] = mine[key]
+	return all
+
+
+## Name war im Netz schon vergeben: eigene Ergebnisse auf den neuen Namen umschreiben.
+static func rename(old_name: String, new_name: String) -> void:
+	for map in Maps.LIST.size():
+		var entries := _load(map)
+		var e: Dictionary = entries.get(key_of(old_name), {})
+		if e.is_empty():
+			continue
+		entries.erase(key_of(old_name))
+		e["name"] = new_name.strip_edges()
+		var there: Dictionary = entries.get(key_of(new_name), {})
+		if there.is_empty() or beats(e, there):
+			entries[key_of(new_name)] = e
+		_save(map)
+
+
 ## Alle Einträge, bester zuerst.
 static func sorted(map: int) -> Array:
-	var list: Array = _load(map).values()
+	var list: Array = _all(map).values()
 	list.sort_custom(_better)
 	return list
 
@@ -66,19 +108,19 @@ static func sorted(map: int) -> Array:
 static func rank_of(map: int, player_name: String) -> int:
 	var list := sorted(map)
 	for i in list.size():
-		if _key(list[i]["name"]) == _key(player_name):
+		if key_of(list[i]["name"]) == key_of(player_name):
 			return i + 1
 	return 0
 
 
 static func entry_of(map: int, player_name: String) -> Dictionary:
-	return _load(map).get(_key(player_name), {})
+	return _all(map).get(key_of(player_name), {})
 
 
 ## Ergebnis einer Runde eintragen. Rückgabe: {improved, first, best, previous, rank}
 static func submit(map: int, player_name: String, deliveries: int, points: int, time: float = 0.0) -> Dictionary:
 	var entries := _load(map)
-	var key := _key(player_name)
+	var key := key_of(player_name)
 	var now := Time.get_unix_time_from_system()
 	var old: Dictionary = entries.get(key, {})
 	var improved := false
@@ -98,6 +140,7 @@ static func submit(map: int, player_name: String, deliveries: int, points: int, 
 			old["when"] = now
 			improved = true
 	_save(map)
+	Online.refresh()
 	var e: Dictionary = entries.get(key, {})
 	return {"improved": improved, "first": first, "previous": previous, "best": int(e.get("deliveries", 0)),
 		"best_points": int(e.get("points", 0)), "rank": rank_of(map, player_name)}
@@ -122,7 +165,7 @@ static func build_table(map: int, max_rows: int, highlight: String, font_size: i
 		if i == shown - 1 and my_rank > shown:
 			rank = my_rank
 			e = list[my_rank - 1]
-		var mine := _key(e["name"]) == _key(highlight)
+		var mine := key_of(e["name"]) == key_of(highlight)
 		var color := UiKit.PAPER
 		if rank == 1:
 			color = Color(1.0, 0.82, 0.25)

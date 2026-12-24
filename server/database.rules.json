@@ -1,0 +1,32 @@
+{
+  "rules": {
+    // Namen: Wer einen Namen zuerst benutzt, dem gehört er. k ist das Geheimnis dieser Installation, niemand kann es lesen.
+    "owners": {
+      "$name": {
+        ".write": "newData.exists() && (!data.exists() || data.child('k').val() === newData.child('k').val())",
+        ".validate": "$name.length <= 14 && newData.hasChildren(['k', 't'])",
+        "k": { ".validate": "newData.isString() && newData.val().length === 32" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    // Bestenlisten: jeder darf lesen, schreiben nur der Besitzer des Namens (owners im selben Schreibvorgang) und nur, wenn es besser wird.
+    "scores": {
+      "$map": {
+        ".read": "$map === 'yard' || $map === 'hall'",
+        ".indexOn": ["d"],
+        "$name": {
+          ".write": "($map === 'yard' || $map === 'hall') && newData.exists() && newData.parent().parent().parent().child('owners').child($name).child('t').val() === now && (!data.exists() || newData.child('d').val() > data.child('d').val() || (newData.child('d').val() === data.child('d').val() && newData.child('p').val() >= data.child('p').val()))",
+          ".validate": "newData.hasChildren(['n', 'd', 'p', 'z', 'r', 'w'])",
+          "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 14 && newData.val().toLowerCase().replace('.', '_').replace('$', '_').replace('#', '_').replace('[', '_').replace(']', '_').replace('/', '_') === $name" },
+          "d": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 300" },
+          "p": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= newData.parent().child('d').val() && newData.val() <= newData.parent().child('d').val() * 3" },
+          "z": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('d').val() * 2 && newData.val() <= 20000" },
+          "r": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000000" },
+          "w": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

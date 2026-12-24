@@ -340,11 +340,17 @@ func _open_name_dialog(mandatory: bool) -> void:
 	_name_dialog = dialog
 	_open(dialog)
 	dialog.setup(mandatory, Settings.player_name)
+	var taken := Settings.name_set and Online.is_taken(Leaderboard.key_of(Settings.player_name))
+	if taken:
+		dialog.explain_taken(Settings.player_name)
 	dialog.confirmed.connect(func(n: String) -> void:
+		if taken:
+			Leaderboard.rename(Settings.player_name, n)
 		Settings.player_name = n
 		Settings.name_set = true
 		Settings.save_settings()
 		_update_name()
+		Online.refresh()
 		_name_dialog = null
 		_close(dialog, _first_button if mandatory else _name_button))
 	dialog.cancelled.connect(func() -> void:
@@ -412,5 +418,13 @@ func _update_swatches() -> void:
 func _after_ready() -> void:
 	if not Settings.name_set:
 		_open_name_dialog(true)  # erster Start: Name ist Pflicht
-	else:
-		UiNav.focus(_first_button)
+		return
+	UiNav.focus(_first_button)
+	Online.updated.connect(_check_name)
+	Online.refresh()
+
+
+## Der Name wurde ohne Internet gewählt und gehört inzwischen jemand anderem: einmal neu fragen.
+func _check_name() -> void:
+	if _ui.visible and Online.is_taken(Leaderboard.key_of(Settings.player_name)):
+		_open_name_dialog(true)

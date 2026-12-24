@@ -1,3 +1,12 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
 *.bat text eol=crlf
+
+# gehört nicht in das ZIP zum Weitergeben
+/ANGABE.md export-ignore
+/docs export-ignore
+/server export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.editorconfig export-ignore
+/tools/zip_bauen.sh export-ignore

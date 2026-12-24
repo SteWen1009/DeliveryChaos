@@ -447,21 +447,13 @@ func _show_result(result: Dictionary) -> void:
 		22, UiKit.PAPER, false, HORIZONTAL_ALIGNMENT_CENTER))
 	var driver := str(result.get("player_name", Settings.player_name))
 	var board: Dictionary = result.get("board", {})
-	var headline := ""
-	var hcol := Color(1.0, 0.8, 0.15)
-	if not board.is_empty() and int(board["rank"]) > 0:
-		if bool(board["first"]):
-			headline = "%s steht neu in der Bestenliste %s: Platz %d" % [driver, Maps.map_name(), int(board["rank"])]
-		elif bool(board["improved"]):
-			headline = "%s hat sich verbessert (vorher %d)! Platz %d" % [driver, int(board["previous"]), int(board["rank"])]
-		else:
-			headline = "%s: Bestwert bleibt %d Bomben, Platz %d" % [driver, int(board["best"]), int(board["rank"])]
-			hcol = UiKit.MUTED
-	else:
-		headline = "Keine Bombe entschärft – kein Eintrag in der Bestenliste"
-		hcol = UiKit.MUTED
-	v.add_child(UiKit.label(headline, 24, hcol, true, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(Leaderboard.build_table(Maps.current, 5, driver, 20))
+	var headline := UiKit.label("", 24, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(headline)
+	var table := VBoxContainer.new()
+	v.add_child(table)
+	_fill_board(headline, table, driver, board)
+	# gleich danach kommt die frische Liste aus dem Netz
+	Online.updated.connect(_fill_board.bind(headline, table, driver, board))
 	var sep2 := Control.new()
 	sep2.custom_minimum_size = Vector2(0.0, 6.0)
 	v.add_child(sep2)
@@ -473,6 +465,26 @@ func _show_result(result: Dictionary) -> void:
 	v.add_child(menu)
 	UiNav.ring([again, menu])
 	UiNav.focus(again)
+
+
+## Platz und Tabelle unter dem Ergebnis.
+func _fill_board(headline: Label, table: VBoxContainer, driver: String, board: Dictionary) -> void:
+	var rank := Leaderboard.rank_of(Maps.current, driver)
+	var col := Color(1.0, 0.8, 0.15)
+	if board.is_empty() or rank <= 0:
+		headline.text = "Keine Bombe entschärft – kein Eintrag in der Bestenliste"
+		col = UiKit.MUTED
+	elif bool(board["first"]):
+		headline.text = "%s steht neu in der Bestenliste %s: Platz %d" % [driver, Maps.map_name(), rank]
+	elif bool(board["improved"]):
+		headline.text = "%s hat sich verbessert (vorher %d)! Platz %d" % [driver, int(board["previous"]), rank]
+	else:
+		headline.text = "%s: Bestwert bleibt %d Bomben, Platz %d" % [driver, int(board["best"]), rank]
+		col = UiKit.MUTED
+	headline.add_theme_color_override("font_color", col)
+	for c in table.get_children():
+		c.queue_free()
+	table.add_child(Leaderboard.build_table(Maps.current, 5, driver, 20))
 
 
 func _overlay() -> Control:

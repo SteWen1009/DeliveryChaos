@@ -155,6 +155,30 @@ func _focus_name() -> String:
 	return t if f.has_focus(true) else t + " (unsichtbar)"
 
 
+## Online-Bestenliste (DC_NET=1 mit DC_ONLINE=1|offline und eigenem APPDATA): Name vergeben, Ergebnis hochladen, Liste ansehen.
+func _net() -> void:
+	await _wait(4.0)
+	var menu := get_tree().current_scene
+	print("[NET] erster Start, Name Pflicht: ", is_instance_valid(menu._name_dialog), " | Vorschlag: '", menu._name_dialog._edit.text, "'")
+	await _shot("net_name")
+	for n: String in ["zzTest", "zzFreund"]:
+		if not is_instance_valid(menu._name_dialog):
+			break
+		menu._name_dialog._edit.text = n
+		menu._name_dialog._confirm()
+		await _wait(3.0)
+		print("[NET] Name ", n, " -> ", menu._name_dialog._hint.text if is_instance_valid(menu._name_dialog) else "angenommen: " + Settings.player_name)
+	await _shot("net_name2")
+	print("[NET] Ergebnis: ", Leaderboard.submit(0, Settings.player_name, 6, 8, 70.0))
+	await _wait(4.0)
+	print("[NET] ", Online.status_text(), " | online: ", Online.list(0).keys(), " | Platz ", Leaderboard.rank_of(0, Settings.player_name))
+	menu._open_leaderboard()
+	menu._board.show_map(0)
+	await _wait(2.5)
+	await _shot("net_liste")
+	get_tree().quit(0)
+
+
 func _pad_stick(axis: int, value: float) -> void:
 	var ev := InputEventJoypadMotion.new()
 	ev.device = 0
@@ -697,6 +721,9 @@ func _run() -> void:
 		return
 	if OS.get_environment("DC_PLAY") != "":
 		await _play()
+		return
+	if OS.get_environment("DC_NET") != "":
+		await _net()
 		return
 	if OS.get_environment("DC_MOUSE") != "":
 		await _mouse_menu()

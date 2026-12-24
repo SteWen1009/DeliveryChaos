@@ -10,6 +10,8 @@ const MAX_LEN := 14
 const ROWS: Array[String] = ["1234567890", "QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "YXCVBNMß"]
 
 var mandatory: bool = true
+var _before: String = ""
+var _checking: bool = false
 var _edit: LineEdit
 var _ok: Button
 var _hint: Label
@@ -17,6 +19,7 @@ var _hint: Label
 
 func setup(is_mandatory: bool, current: String) -> void:
 	mandatory = is_mandatory
+	_before = current
 	_build(current)
 
 
@@ -38,7 +41,7 @@ func _build(current: String) -> void:
 	frame.add_child(page)
 
 	page.add_child(UiKit.label("WILLKOMMEN BEI DELIVERY CHAOS!" if mandatory else "NAME ÄNDERN", 36, UiKit.PAPER, true))
-	_hint = UiKit.label("Wie heißt du? Der Name steht in der Bestenliste (höchstens %d Zeichen)." % MAX_LEN, 18, UiKit.MUTED, false)
+	_hint = UiKit.label("Wie heißt du? Mit diesem Namen stehst du für alle sichtbar in der Online-Bestenliste (höchstens %d Zeichen)." % MAX_LEN, 18, UiKit.MUTED, false)
 	page.add_child(_hint)
 
 	_edit = LineEdit.new()
@@ -85,7 +88,10 @@ func _build(current: String) -> void:
 	page.add_child(_ok)
 	if not mandatory:
 		var cancel := UiKit.button("ABBRECHEN", UiKit.AUTO, 22, Vector2(0.0, 52.0))
-		cancel.pressed.connect(func(): Audio.ui_click(); cancelled.emit())
+		cancel.pressed.connect(func() -> void:
+			if not _checking:
+				Audio.ui_click()
+				cancelled.emit())
 		UiNav.badge(cancel, "B")
 		page.add_child(cancel)
 	_update_ok()
@@ -107,6 +113,8 @@ func _corner(kind: String) -> Glyph:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		if _checking:
+			return
 		if not mandatory:
 			Audio.ui_click()
 			cancelled.emit()
@@ -141,10 +149,28 @@ func _update_ok() -> void:
 	_ok.disabled = _edit.text.strip_edges().is_empty()
 
 
+## Dein bisheriger Name ist online schon vergeben: gleich dazuschreiben, warum gefragt wird.
+func explain_taken(old_name: String) -> void:
+	_hint.text = "„%s“ gehört online schon jemand anderem. Such dir einen anderen Namen aus, deine Ergebnisse bleiben." % old_name
+
+
 func _confirm() -> void:
-	var n := _edit.text.strip_edges()
+	var n := _edit.text.strip_edges().substr(0, MAX_LEN).strip_edges()
+	if _checking:
+		return
 	if n.is_empty():
 		_hint.text = "Bitte gib einen Namen ein."
 		return
 	Audio.ui_click()
-	confirmed.emit(n.substr(0, MAX_LEN))
+	if mandatory or Leaderboard.key_of(n) != Leaderboard.key_of(_before):
+		_checking = true
+		_hint.text = "Einen Moment, der Name wird geprüft …"
+		var c := await Online.claim(n)
+		_checking = false
+		if is_queued_for_deletion():
+			return
+		if c == Online.Claim.TAKEN:
+			_hint.text = "„%s“ ist schon vergeben. Bitte nimm einen anderen Namen." % n
+			_hint.add_theme_color_override("font_color", Color(1.0, 0.6, 0.35))
+			return
+	confirmed.emit(n)

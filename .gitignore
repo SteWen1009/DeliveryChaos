@@ -9,3 +9,6 @@
 
 /_mp/
 /godot/
+
+# ZIP zum Weitergeben
+/build/

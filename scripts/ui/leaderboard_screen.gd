@@ -34,18 +34,23 @@ func _ready() -> void:
 	scroll.custom_minimum_size = Vector2(0.0, 480.0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
+	_status = UiKit.label("", 16, UiKit.MUTED, false)
+	page.add_child(_status)
 	var back := UiKit.button("ZURÜCK", UiKit.AUTO, 26, Vector2(0.0, 58.0))
 	back.pressed.connect(close)
 	page.add_child(back)
 	UiNav.badge(back, "B")
 	_scroll = scroll
 	show_map(Settings.map)
+	Online.updated.connect(_fill)
+	Online.refresh()
 	UiNav.focus.call_deferred(back)
 
 
 var _scroll: ScrollContainer
 var _tabs: Array[Button] = []
 var _map: int = 0
+var _status: Label
 var _to: float = 0.0  ## Ziel beim Blättern
 
 
@@ -53,13 +58,20 @@ func show_map(i: int) -> void:
 	_map = posmod(i, Maps.LIST.size())
 	for k in _tabs.size():
 		UiKit.style_tab(_tabs[k], k == _map)
+	_fill()
+	_scroll.scroll_vertical = 0
+	_to = 0.0
+
+
+## Tabelle zeichnen; auch, sobald neue Daten aus dem Netz da sind.
+func _fill() -> void:
+	_status.text = Online.status_text()
+	_status.visible = Online.enabled()
 	for c in _scroll.get_children():
 		c.queue_free()
 	var table := Leaderboard.build_table(_map, 100, Settings.player_name)
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(table)
-	_scroll.scroll_vertical = 0
-	_to = 0.0
 
 
 func _process(delta: float) -> void:

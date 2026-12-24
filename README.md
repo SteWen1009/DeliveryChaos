@@ -17,8 +17,8 @@ schaffst, bis eine hochgeht**. Zwei Karten, fünf Wagen, eine Bestenliste je Kar
   github.com/godotengine, ca. 86 MB, mit SHA-512-Prüfung) und legt es in den Ordner `godot\` neben der Datei. Dafür braucht man Internet.
 - Beim allerersten Start und nach jedem Update richtet das Spiel sich selbst ein (1–3 Minuten, Modelle und Texturen werden umgewandelt),
   danach startet es sofort.
-- Beim **ersten Start** fragt das Spiel nach deinem **Fahrernamen** (Pflicht, mit Bildschirmtastatur für den Controller). Der Name wird nur lokal bei dir
-  gespeichert, nie im Repo; später im Hauptmenü über deinen Namen unten links änderbar.
+- Beim **ersten Start** fragt das Spiel nach deinem **Fahrernamen** (Pflicht, mit Bildschirmtastatur für den Controller). Damit stehst du in der Online-Bestenliste, jeder Name
+  ist nur einmal vergeben. Er steht nie im Repo und ist später im Hauptmenü über deinen Namen unten links änderbar.
 - Das Spiel startet im **Vollbild**. Auf Fenster umstellen: **Einstellungen → Anzeige → Anzeigemodus**.
 - Ohne Internet: `Godot_v4.7.2-stable_win64.exe` von godotengine.org selbst in den Ordner `godot\` legen.
 
@@ -86,7 +86,18 @@ Die Werte stehen in `scripts/cart/carts.gd`, die Modelle daneben (`cart_model.gd
 ## Bestenliste
 Hauptmenü → **Bestenliste**, für **jede Karte eine eigene** (LB/RB wechselt). **Jeder Fahrername ist eine eigene Person** und steht
 mit seinem besten Ergebnis drin (mehr Bomben, bei Gleichstand mehr Punkte). Wer sich verbessert, rückt nach oben; nach jeder Runde
-siehst du deinen Platz. Groß-/Kleinschreibung macht keinen neuen Namen. Gespeichert wird nur lokal auf diesem Rechner.
+siehst du deinen Platz. Groß-/Kleinschreibung macht keinen neuen Namen. 
+
+Die Liste ist **online und für alle gleich**. Abgeglichen wird beim Start, nach jeder Runde und beim Öffnen der Bestenliste. Ohne Internet
+läuft das Spiel normal weiter, dein Ergebnis geht beim nächsten Mal hinaus. Hochgeladen werden nur Name, Bomben, Punkte, Zeit, Rundenzahl und Datum.
+Ein Name gehört dem Rechner, der ihn zuerst benutzt; auf einem zweiten Rechner brauchst du einen anderen.
+
+Technik: Firebase Realtime Database, Projekt `delivery-chaos-bomben`, Abgleich in `scripts/core/online.gd`, Regeln in `server/database.rules.json`
+(hochladen mit `firebase deploy --only database` im Ordner `server`). Einträge löschen: Firebase-Konsole → Realtime Database → `scores`.
+Die Regeln verhindern fremde Namen, schlechtere und unmögliche Ergebnisse; ein erfundenes, aber plausibles Ergebnis können sie nicht erkennen.
+
+## Weitergeben
+`tools/zip_bauen.sh` baut aus dem letzten Commit `build/DeliveryChaos.zip`. Entpacken, `DeliveryChaos.bat` doppelklicken, fertig (Windows 64 Bit).
 
 ## Controller (Xbox)
 Alle Menüs (auch Karten- und Wagenauswahl, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück, **LB/RB** Reiter wechseln. Gedrückt halten läuft weiter. Die passenden Knöpfe stehen direkt auf den Feldern, sobald du den Controller benutzt; mit der Maus ist nur markiert, worüber der Zeiger steht. Den Namen kann man mit der Bildschirmtastatur eintippen (**X** löscht, **Y** Leerzeichen). Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
