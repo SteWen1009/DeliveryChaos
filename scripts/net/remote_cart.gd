@@ -103,6 +103,7 @@ func _physics_process(dt: float) -> void:
 	grounded_count = 4 if ground else 0
 	air_time = 0.0 if ground else air_time + dt
 	is_braking = (_flags & BRAKING) != 0
+	slick = 1.0 - smoothstep(0.06, 0.30, Maps.grip_at(global_position.x, global_position.z)) if ground else 0.0
 	sliding = (_flags & SLIDING) != 0
 	boost_left = 0.5 if (_flags & BOOSTING) != 0 else 0.0
 	var l := RIDE_H - WHEEL_R if ground else SPRING_LEN

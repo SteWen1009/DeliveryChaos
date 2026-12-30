@@ -75,7 +75,7 @@ static func _ice(p: Vector2) -> float:
 static func grip_at(x: float, z: float) -> float:
 	if x > BRIDGE_X.x and x < BRIDGE_X.y and absf(z - BRIDGE_Z) < BRIDGE_W * 0.5:
 		return 0.9
-	return lerpf(0.76, 0.27, _ice(Vector2(x, z)))
+	return lerpf(0.76, 0.045, _ice(Vector2(x, z)))
 
 
 static func draw_map(rect: Callable, disc: Callable, poly: Callable) -> void:

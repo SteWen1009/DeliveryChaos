@@ -25,7 +25,7 @@ signal round_result(res: Dictionary)
 enum Msg { START, LOADED, GO, CART, STAT, RESULT }
 enum Life { RUN, OUT, DONE, LEFT }  ## fährt, geplatzt, Zeit um, hat aufgegeben oder die Verbindung verloren
 
-const PROTOCOL := "3"  ## bei Änderungen an den Nachrichten erhöhen: Verschiedene Versionen können nicht zusammen spielen
+const PROTOCOL := "4"  ## bei Änderungen an den Nachrichten erhöhen: Verschiedene Versionen können nicht zusammen spielen
 const MAX_PLAYERS := 5
 const MIN_PLAYERS := 2
 const COUNTDOWN := 3.0

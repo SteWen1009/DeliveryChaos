@@ -2,7 +2,8 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 // Wüstenboden und Felswände aus Fotoscans. Flaches ist Sand und Schotter, Steiles wird Fels (von drei Seiten projiziert).
-// Eckfarben: R = festgefahrene Spur, G = Wasser (Bach), B = Geröll. Alles in Weltkoordinaten.
+// Eckfarben: R = festgefahrene Spur, G = Wasser (Bach), B = Geröll, 1 - A = Goldgehalt im Fels. Alles in Weltkoordinaten.
+#include "res://shaders/gold.gdshaderinc"
 
 uniform sampler2D s_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D s_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -16,6 +17,7 @@ uniform sampler2D f_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_en
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ripple : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform bool simple = false;
+uniform float cave = 1.0;
 
 varying vec3 wp;
 varying vec3 wn;
@@ -67,6 +69,7 @@ void fragment() {
 	vec3 col = vec3(0.0);
 	vec3 g = wn;
 	float rough = 0.9;
+	float metal = 0.0;
 	if (rk < 0.997) {  // unter blankem Fels muss kein Sand gerechnet werden
 	// --- Sand und Schotter
 	vec2 ua = p * 0.27;
@@ -105,6 +108,15 @@ void fragment() {
 	rough = mix(rough, 0.05, water);
 	nrm = normalize(mix(nrm, vec3((w1.xy + w2.xy) * 0.10, 1.0), water));
 	}
+	if (wet > 0.05) {  // Goldstaub im Bachbett
+		vec2 c = floor(p * 21.0);
+		float h = gh(vec3(c, 3.0));
+		float dust = step(0.90, h) * (1.0 - smoothstep(0.18, 0.34, length(fract(p * 21.0) - 0.5))) * smoothstep(0.45, 0.65, n2.b * 0.6 + n3.g * 0.4) * wet;
+		col = mix(col, vec3(1.0, 0.64, 0.18), dust);
+		metal = dust * 0.9;
+		rough = mix(rough, 0.28, dust);
+		nrm.xy += (vec2(fract(h * 71.0), fract(h * 37.0)) - 0.5) * 1.2 * dust;
+	}
 	g = normalize(vec3(nrm.x, 0.0, -nrm.y) + wn * nrm.z);
 	}
 
@@ -130,13 +142,27 @@ void fragment() {
 		float band = texture(noise, vec2(0.37, wp.y / 21.0 + bandn * 0.12)).g;
 		c1 *= mix(vec3(0.78, 0.66, 0.60), vec3(1.42, 1.16, 0.92), smoothstep(0.36, 0.64, band));
 		c1 = pow(c1, vec3(0.92)) * 1.12;
+		// im Berg ist der Fels unverwittert: dunkler und grauer
+		float deep = smoothstep(-25.5, -31.0, wp.x) * smoothstep(-15.0, -11.5, wp.z) * smoothstep(19.0, 13.5, wp.y) * cave;
+		c1 = mix(c1, mix(vec3(dot(c1, vec3(0.35, 0.45, 0.20))), c1, 0.42) * vec3(0.62, 0.58, 0.56), deep);
 		col = mix(col, c1, rk);
 		rough = mix(rough, 0.9, rk);
 		g = normalize(mix(g, normalize(m1), rk));
+		float amount = 1.0 - COLOR.a;
+		if (amount > 0.02) {
+			vec3 v = gold_vein(wp, amount) * vec3(rk, rk, 1.0);
+			col = mix(col, vec3(0.46, 0.40, 0.33) * (0.50 + 0.35 * v.z + 0.9 * dot(col, vec3(0.4))), v.y * 0.8);
+			rough = mix(rough, 0.55, v.y);
+			col = mix(col, vec3(1.0, 0.60, 0.15) * mix(0.42 + 0.33 * v.z, 0.72 + 0.4 * v.z, deep), v.x);
+			rough = mix(rough, mix(0.44, 0.30, deep) + 0.26 * v.z, v.x);
+			metal = v.x * mix(0.80, 0.92, deep);
+			vec3 b = vec3(gn(wp * 13.0), gn(wp * 13.0 + 9.0), gn(wp * 13.0 + 17.0)) - 0.5;
+			g = normalize(g + b * 0.9 * v.x);
+		}
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(g, 0.0)).xyz);
 	ALBEDO = clamp(col, vec3(0.0), vec3(0.85));
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(0.28, 0.5, water);
-	METALLIC = 0.0;
+	METALLIC = metal;
 }

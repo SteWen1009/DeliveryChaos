@@ -89,10 +89,11 @@ Hauptmenü → **Spielen** → Karte wählen.
   Kreisverkehr mit Wasserturm und eine Plattform mit Rampen (`scripts/world/yard.gd`).
 - **Lagerhalle:** drinnen im Logistikzentrum. Hochregale, Förderbänder mit Wendelrutsche, Kühlhaus mit glattem Boden, Laderampen,
   Leitstand und fahrende Transportroboter, die vor dir bremsen (`scripts/world/warehouse.gd`).
-- **Goldmine:** Mittagssonne in einer Wüstenschlucht. Bach mit Wasserfall und Holzbrücke, Stollen durch den Fels, Förderturm, Saloon,
-  Goldamt und eine Grubenbahn, die von Stollen zu Stollen fährt (`scripts/world/mine.gd`, `ore_train.gd`).
+- **Goldmine:** ein ausgehöhlter Berg in der Wüste. Zwei riesige Hallen mit Goldadern in Wänden und Decke, Goldhaufen, volle Loren,
+  Schatztruhe, Gerüste und Flutlicht. Davor Bach mit Goldwäsche, Förderturm, Saloon, Goldamt und eine Grubenbahn quer durch den Berg
+  (`scripts/world/mine.gd`, `gold_kit.gd`, `ore_train.gd`; den Berg formt `tools/goldberg.py`).
 - **Bergdorf:** Winterabend in den Alpen, es schneit. Chalets, Kirche, Dorfplatz mit leuchtender Tanne, überdachte Brücke, Seilbahn, Rodelhügel
-  und ein zugefrorener Teich, auf dem alles rutscht (`scripts/world/village.gd`, `gondolas.gd`).
+  und spiegelglattes Eis auf Teich und Bach: kaum Halt, fast keine Bremse, dafür Pirouetten. Der Schnee bleibt griffig (`scripts/world/village.gd`, `gondolas.gd`).
 
 Boden und Umland der beiden kommen aus `terrain.gd` (Höhenfeld), Häuser und Kleinteile aus `land_kit.gd`.
 

@@ -956,6 +956,38 @@ func _run() -> void:
 		await _shot("carry_b")
 		get_tree().quit(0)
 		return
+	if OS.get_environment("DC_ICE") != "":  # Rutschprobe auf dem Teich im Bergdorf, daneben dieselbe Fahrt auf Schnee
+		App.goto_arena()
+		await get_tree().create_timer(7.0).timeout
+		var ic: Cart = get_tree().current_scene.cart
+		ic.use_player_input = false
+		for job: Array in [["eis", Vector3(19.0, 0, 16.0), -PI * 0.5], ["schnee", Vector3(-9.0, 0, -7.0), -PI * 0.5]]:
+			ic.teleport(job[1] + Vector3(0, Maps.height_at(job[1].x, job[1].z), 0), job[2])
+			ic.linear_velocity = Vector3(7.0, 0, 0)
+			var p0 := ic.global_position
+			var turned := 0.0
+			for i in 60 * 5:
+				ic.throttle = 1.0 if i < 60 else -1.0 if i > 110 else 0.0
+				ic.steer = 1.0 if i > 50 and i < 110 else 0.0
+				await get_tree().physics_frame
+				await get_tree().physics_frame
+				turned += absf(ic.yaw_rate) / 60.0
+				if i % 30 == 0:
+					print("[EIS] %s t=%.1f weg=%.1f tempo=%.1f quer=%.1f gedreht=%.0f grad glatt=%.2f" % [job[0], i / 60.0, p0.distance_to(ic.global_position), ic.linear_velocity.length(), ic.side_speed, rad_to_deg(turned), ic.slick])
+				if job[0] == "eis" and i in [70, 110, 160, 220]:
+					await _shot("eis_%d" % i)
+		for i in 10:  # aus dem Stand vom Teich herunter, in alle Richtungen
+			var at := Vector3(30.0, 0, 17.0) if i < 8 else Vector3(27.0, 0, -20.0)
+			ic.teleport(at + Vector3(0, Maps.height_at(at.x, at.z), 0), TAU * i / 8.0 if i < 8 else PI * (0.5 + i - 8))
+			ic.throttle = 1.0
+			ic.steer = 0.0
+			var n := 0
+			while n < 120 * 12 and (Maps.grip_at(ic.global_position.x, ic.global_position.z) < 0.6 or n < 60):
+				await get_tree().physics_frame
+				n += 1
+			print("[EIS] Richtung %d: herunter nach %.1f s, %.1f m" % [i, n / 120.0, at.distance_to(ic.global_position)])
+		get_tree().quit(0)
+		return
 	if OS.get_environment("DC_MAPTEST") != "":
 		App.goto_arena()
 		await get_tree().create_timer(9.0).timeout

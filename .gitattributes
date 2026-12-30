@@ -11,3 +11,6 @@
 /.editorconfig export-ignore
 /tools/zip_bauen.sh export-ignore
 /tools/lobby_test.py export-ignore
+/tools/goldberg.py export-ignore
+/tools/goldberg.gd export-ignore
+/tools/goldberg.gd.uid export-ignore

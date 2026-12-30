@@ -92,6 +92,8 @@ Fotogescannte Assets von [polyhaven.com](https://polyhaven.com), Lizenz [CC0 1.0
 | `assets/m/wine` | [Wine Barrel 01](https://polyhaven.com/a/wine_barrel_01) | James Ray Cock |
 | `assets/m/gnome` | [Garden Gnome](https://polyhaven.com/a/garden_gnome) | Bhargav Kubal |
 | `assets/m/axe` | [Wooden Axe](https://polyhaven.com/a/wooden_axe) | Ulan Cabanilla |
+| `assets/m/tchest` | [Treasure Chest](https://polyhaven.com/a/treasure_chest) | Rico Cilliers |
+| `assets/m/pan` | [Brass Pan 01](https://polyhaven.com/a/brass_pan_01) | Rico Cilliers |
 | `assets/t/snow` | [Snow 02](https://polyhaven.com/a/snow_02) | Rob Tuytel |
 | `assets/t/snowf` | [Snow Floor](https://polyhaven.com/a/snow_floor) | eye-candy.xyz |
 | `assets/t/cob` | [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) | Rob Tuytel |

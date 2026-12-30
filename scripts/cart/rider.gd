@@ -25,6 +25,7 @@ static var _head_mat: Material
 var model: Vehicle  ## liefert Griffpunkte und Standplatz zum Mitfahren
 var head: Node3D  ## Kopfposition und -richtung (Ego-Kamera)
 var phase: float = 0.0
+var slip: float = 0.0  ## 1 = blankes Eis: Beim Anschieben laufen die Beine auf der Stelle
 var side_speed: float = 0.0  ## seitliches Tempo am Standplatz (m/s, + = rechts)
 var climb: float = 0.0  ## senkrechtes Tempo (m/s)
 var gas: float = 0.0  ## Gas -1 .. 1
@@ -44,6 +45,7 @@ var _hand_k: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  ## Ellbogenrichtung 
 var _time: float = 0.0
 var _off: float = 0.0
 var _speed: float = 0.0
+var _spin: float = 0.0
 var _prev_speed: float = 0.0
 var _accel: float = 0.0
 var _steer: float = 0.0
@@ -255,9 +257,12 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	_dir = back
 	var side := _side * (1.0 - ride)
 	var spd := Vector2(_speed, side).length() if absf(_speed) < 9.0 else absf(_speed)
+	_spin = lerpf(_spin, slip * maxf(gas, 0.0) * (1.0 - ride) if on_ground else 0.0, 1.0 - exp(-7.0 * dt))
+	spd = maxf(spd, 7.5 * _spin)
 	var warp_goal := 0.0
 	if spd > 0.25:
 		warp_goal = clampf(atan2(-side * back, maxf(_speed * back, 0.0)), -1.35, 1.35)
+	warp_goal *= 1.0 - _spin
 	_warp = warp_goal if instant else lerp_angle(_warp, warp_goal, 1.0 - exp(-9.0 * dt))
 
 	# Bremsen: Fersen in den Boden stemmen und rutschen

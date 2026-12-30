@@ -1,7 +1,9 @@
 class_name Mine
 extends RefCounted
-## Die Goldmine (Schlucht, rund 116 x 80 m, Norden = -Z): Bach vom Wasserfall (N) in den Waschteich (S), zwei Felsplateaus mit
-## Auffahrten und hoher Holzbrücke darüber, Förderturm (NW), Stollen durch den Felsriegel (W), Grubenbahn (S), Barackensiedlung (SO).
+## Die Goldmine (Schlucht, rund 116 x 80 m, Norden = -Z): Im Westen der Goldberg mit zwei großen Hallen, Goldadern in den Wänden und
+## einem Lichtschacht, dazwischen ein ausgezimmerter Stollen. Bach vom Wasserfall (N) in den Waschteich (S), zwei Felsplateaus mit
+## Auffahrten und hoher Holzbrücke darüber, Förderturm (NW), Grubenbahn (S), Goldgräberstadt (O).
+## Der Berg selbst ist ein fertiges Netz (assets/maps/goldberg.res, gebaut mit tools/goldberg.py).
 
 const HALF_X := 60.0
 const HALF_Z := 42.0
@@ -23,15 +25,23 @@ const BRIDGE_B := Vector2(16.2, -10.0)
 const BRIDGE_W := 4.0
 const SPUR: PackedVector2Array = [Vector2(-62, 9.5), Vector2(-46, 10.5), Vector2(-33, 11.5), Vector2(-29, 15), Vector2(-33, 19), Vector2(-46, 20), Vector2(-62, 21)]
 ## Einschnitte mit Stollen: [vorne, hinten, halbe Breite, Höhe]
-const SLOTS: Array = [[Vector2(-42.0, 8.6), Vector2(-42.0, 21.2), 2.7, 3.7], [Vector2(-52.6, 24.6), Vector2(-66.0, 24.2), 1.7, 2.9], [Vector2(55.2, 19.4), Vector2(69.0, 18.6), 1.7, 2.9]]
+const SLOTS: Array = [[Vector2(-42.0, 8.6), Vector2(-42.0, 21.2), 2.7, 3.7], [Vector2(-52.6, 24.6), Vector2(-66.0, 24.2), 1.7, 2.9], [Vector2(55.2, 19.4), Vector2(69.0, 18.6), 1.7, 2.9],
+	[Vector2(-18.6, -36.0), Vector2(-19.2, -49.0), 1.7, 2.9], [Vector2(56.6, -4.6), Vector2(69.0, -4.2), 1.7, 2.9], [Vector2(21.0, 36.4), Vector2(21.4, 49.0), 1.7, 2.9]]
+## Felsfüße des Goldbergs, um die man herumfährt: [x, z, halbe Breite, halbe Tiefe]
+const FEET: Array = [[-49.6, 15.4, 5.0, 4.6], [-34.4, 15.2, 4.6, 3.8], [-28.6, 15.2, 2.6, 4.0], [-27.2, -15.7, 3.4, 3.0], [-52.5, -16.5, 4.0, 4.0], [-22.5, 40.0, 3.4, 3.0]]
+const CAVE := Rect2(-60.0, -15.5, 37.0, 54.0)     ## Grundfläche unter dem Berg
 const TRACK: PackedVector2Array = [Vector2(-66, 24.2), Vector2(-50, 24.8), Vector2(-32, 26.4), Vector2(-14, 26.6), Vector2(6, 26.2), Vector2(24, 23.2), Vector2(40, 20.4), Vector2(56, 19.4), Vector2(69, 18.6)]
 const STATIONS: Array = [
 	[-44.0, -26.0, 0.0], [-6.0, -28.0, 0.0], [25.0, -13.0, 0.0], [46.8, -22.0, -PI * 0.5],
 	[46.5, 2.0, -PI * 0.5], [38.0, 30.0, PI], [-16.0, 32.4, PI], [-44.0, -2.0, PI * 0.5]]
-const HOUSES: Array = [[33.0, 11.6, -0.25, 8.0, 5.6, 3.4, "SALOON"], [-24.0, 13.6, 0.35, 6.4, 5.0, 3.0, "SCHMIEDE"], [20.5, -32.6, 0.12, 7.0, 5.0, 3.0, "GOLDAMT"], [49.4, 11.4, -1.45, 6.0, 4.6, 2.9, "LADEN"]]
+const HOUSES: Array = [[33.0, 11.6, -0.25, 8.0, 5.6, 3.4, "SALOON"], [20.5, -32.6, 0.12, 7.0, 5.0, 3.0, "GOLDAMT"], [49.4, 11.4, -1.45, 6.0, 4.6, 2.9, "LADEN"]]
 const TOWER := Vector2(-28.5, -28.0)
 const WATER_TOWER := Vector2(36.5, -30.5)
 const SPAWN := Vector3(13.5, 0.0, 16.0)
+const SPAWN_YAW := 1.42                 ## Blick zum Goldberg
+## Goldreiche Stellen in den Felswänden: [x, z, Umkreis, Gehalt]
+const GOLD: Array = [[-57.0, -4.0, 14.0, 1.0], [-28.0, 14.8, 10.0, 0.9], [-42.0, 8.0, 7.0, 0.7], [-40.0, 38.0, 12.0, 0.85], [-19.0, -39.0, 9.0, 0.9], [23.0, -39.0, 9.0, 0.7],
+	[58.0, -5.0, 9.0, 0.9], [21.0, 39.0, 9.0, 0.85], [-5.0, -11.0, 5.0, 0.55], [15.0, -8.0, 5.0, 0.55]]
 const PATHS: Array[PackedVector2Array] = [
 	[Vector2(-50, 0), Vector2(-36, -10), Vector2(-23, -10), Vector2(16, -10), Vector2(45, -11), Vector2(47, -22)],
 	[Vector2(-44, -26), Vector2(-36, -20), Vector2(-40, -10), Vector2(-42, 5), Vector2(-42, 24), Vector2(-28, 32), Vector2(-14, 32), Vector2(4, 32), Vector2(38, 30), Vector2(47, 14), Vector2(46, 0)],
@@ -76,8 +86,10 @@ static func draw_map(rect: Callable, disc: Callable, poly: Callable) -> void:
 		poly.call(PackedVector2Array([a + s, b + s, b - s, a - s]), Color(0.22, 0.19, 0.15))
 	for m in MESAS:
 		poly.call(m, Color(0.30, 0.25, 0.19))
-	poly.call(PackedVector2Array([Vector2(-52, 10), Vector2(-45, 10.5), Vector2(-45, 20), Vector2(-53, 21)]), Color(0.42, 0.35, 0.27))
-	poly.call(PackedVector2Array([Vector2(-39, 11), Vector2(-33, 11.5), Vector2(-29, 15), Vector2(-33, 19), Vector2(-39, 19.6)]), Color(0.42, 0.35, 0.27))
+	var cave := PackedVector2Array([Vector2(-54.5, -14.5), Vector2(-23.5, -14.5), Vector2(-23.5, 38.5), Vector2(-36, 38), Vector2(-54, 30), Vector2(-52, 10), Vector2(-56, -4)])
+	poly.call(cave, Color(0.115, 0.082, 0.05))
+	for q: Array in FEET:
+		rect.call(maxf(q[0] - q[2], -54.0), q[1] - q[3], q[0] + q[2], q[1] + q[3], Color(0.46, 0.34, 0.15))
 	rect.call(BRIDGE_A.x, BRIDGE_A.y - 2.0, BRIDGE_B.x, BRIDGE_A.y + 2.0, Color(0.46, 0.34, 0.22))
 	var tr := Terrain.smooth_line(TRACK, 3.0)
 	for i in tr.size() - 1:
@@ -175,7 +187,7 @@ static func _height(x: float, z: float, slots: bool) -> float:
 
 static func _paint(x: float, z: float) -> Color:
 	if absf(x) > 66.0 or absf(z) > 50.0:
-		return Color(0, 0, 0)
+		return Color(0, 0, 0, 1)
 	var p := Vector2(x, z)
 	var tr := 0.0
 	for l in _paths:
@@ -184,7 +196,10 @@ static func _paint(x: float, z: float) -> Color:
 	if x > -12.0 and x < 18.0 and z < 24.0:
 		var rd := minf(Terrain.line_dist(p, _river), p.distance_to(POOL) - 3.2)
 		w = 1.0 - smoothstep(0.5, 3.4, rd)
-	return Color(tr * (1.0 - w), w, smoothstep(-9.0, -1.0, Terrain.poly_dist(p, _out)) * (1.0 - tr))
+	var gold := 0.30
+	for g: Array in GOLD:
+		gold = maxf(gold, float(g[3]) * clampf(1.35 - p.distance_to(Vector2(g[0], g[1])) / float(g[2]), 0.0, 1.0))
+	return Color(tr * (1.0 - w), w, smoothstep(-9.0, -1.0, Terrain.poly_dist(p, _out)) * (1.0 - tr), 1.0 - gold)
 
 
 static func ground_material() -> ShaderMaterial:
@@ -195,6 +210,7 @@ static func ground_material() -> ShaderMaterial:
 		m.set_shader_parameter(a[0], YardKit.tex(a[1], a[2]))
 	m.set_shader_parameter("noise", load("res://assets/t/yard/noise.png"))
 	m.set_shader_parameter("ripple", load("res://assets/t/yard/ripple.png"))
+	m.set_shader_parameter("gold_noise", LandKit.gold_noise())
 	m.set_shader_parameter("simple", Settings.lvl("tex") == 0)
 	return m
 
@@ -211,7 +227,7 @@ static func build(parent: Node3D, opts: Dictionary = {}) -> Dictionary:
 		_t = Terrain.new(_raw, HALF_X + 10.0, HALF_Z + 8.0, 0.5)
 		_near = _t.mesh(_paint)
 		_far = Terrain.far_mesh(_solid_rock, _paint, HALF_X + 10.0, HALF_Z + 8.0, 520.0, 44, 320)
-	LandKit.lighten({"nrk": 700, "bush": 5000, "nb2": 14000, "nb3": 14000, "nb4": 14000, "nb5": 12000, "nb6": 12000, "ncl1": 26000, "ncl2": 36000, "quiv": 14000, "lant": 5000, "dtt": 12000, "fpit": 12000})
+	LandKit.lighten({"nrk": 700, "bush": 5000, "nb2": 14000, "nb3": 14000, "nb4": 14000, "nb5": 12000, "nb6": 12000, "tchest": 9000, "ncl1": 26000, "ncl2": 36000, "quiv": 14000, "lant": 5000, "dtt": 12000, "fpit": 12000})
 	var gm := ground_material()
 	var g := YardKit.inst(root, _near, Transform3D.IDENTITY, gm)
 	g.name = "Ground"
@@ -220,6 +236,7 @@ static func build(parent: Node3D, opts: Dictionary = {}) -> Dictionary:
 	fm.name = "Umland"
 	_t.collider(root)
 	_borders(root)
+	_mountain(root, gm)
 	_tunnels(root, gm)
 	_cliffs(root, rng)
 	_waterfall(root)
@@ -227,6 +244,7 @@ static func build(parent: Node3D, opts: Dictionary = {}) -> Dictionary:
 	_headframe(root, rng)
 	_town(root, rng)
 	_track(root)
+	_gold(root, rng)
 	_plants(root, rng)
 	_details(root, rng)
 	var stations := _stations(root)
@@ -238,7 +256,7 @@ static func build(parent: Node3D, opts: Dictionary = {}) -> Dictionary:
 	var spawn := SPAWN + Vector3(0, height_at(SPAWN.x, SPAWN.z), 0)
 	if full:
 		spots = Maps.nav().reachable_only(spawn, spots)
-	return {"stations": stations, "spots": spots, "pads": pads, "spawn": spawn, "spawn_yaw": 0.0, "root": root}
+	return {"stations": stations, "spots": spots, "pads": pads, "spawn": spawn, "spawn_yaw": SPAWN_YAW, "root": root}
 
 
 ## Unsichtbare Wand am Fuß der Felsen (und Grenzen für die Wegfindung).
@@ -283,8 +301,60 @@ static func _borders(root: Node3D) -> void:
 			Maps.solid(up.x + s.x * sg, up.y + s.y * sg, a.distance_to(b) * 0.36, 0.3, -atan2(b.y - a.y, b.x - a.x), "edge")
 	for sg: float in [-1.0, 1.0]:  # Brückengeländer; darunter durch fährt nur der Mensch
 		Maps.solid((BRIDGE_A.x + BRIDGE_B.x) * 0.5, BRIDGE_A.y + sg * 2.1, (BRIDGE_B.x - BRIDGE_A.x) * 0.5, 0.15, 0.0, "edge")
-	for q: Array in [[-49.6, 15.4, 5.0, 4.6], [-34.4, 15.2, 4.6, 3.8]]:
+	for q: Array in FEET:
 		Maps.solid(q[0], q[1], q[2], q[3], 0.0, "wall")
+
+
+static var _tri: TriangleMesh
+
+
+## Wo ein Strahl den Goldberg trifft (oder miss, wenn er vorbeigeht).
+static func _hit(from: Vector3, dir: Vector3, miss: Vector3) -> Vector3:
+	var h := _tri.intersect_ray(from, dir) if _tri != null else {}
+	return h.get("position", miss) as Vector3 if not h.is_empty() else miss
+
+
+static func _roof(x: float, z: float) -> float:
+	return _hit(Vector3(x, height_at(x, z) + 1.5, z), Vector3.UP, Vector3(x, 12.0, z)).y
+
+
+## Der Goldberg mit seinen Hallen: Netz, Kollision, staubige Luft und warme Spiegelungen darin.
+static func _mountain(root: Node3D, gm: Material) -> void:
+	var m := load("res://assets/maps/goldberg.res") as ArrayMesh
+	if _tri == null:
+		_tri = m.generate_triangle_mesh()
+	var mi := YardKit.inst(root, m, Transform3D.IDENTITY, gm)
+	mi.name = "Berg"
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	cs.shape = m.create_trimesh_shape()
+	body.add_child(cs)
+	root.add_child(body)
+	var low := Settings.lvl("gi") < 1
+	for q: Array in [[Vector3(-40.5, 5.0, -2.5), Vector3(34, 16, 25)], [Vector3(-40.0, 4.5, 29.0), Vector3(33, 13, 19)]]:
+		var p := ReflectionProbe.new()
+		p.position = q[0]
+		p.size = q[1]
+		p.interior = true
+		p.box_projection = true
+		p.blend_distance = 3.0
+		p.max_distance = 90.0
+		p.ambient_mode = ReflectionProbe.AMBIENT_COLOR if low else ReflectionProbe.AMBIENT_DISABLED
+		p.ambient_color = Color(0.50, 0.36, 0.22)
+		p.ambient_color_energy = 0.55
+		root.add_child(p)
+		if Settings.lvl("fog") >= 1:
+			var f := FogVolume.new()
+			f.position = q[0]
+			f.size = q[1]
+			var fm := FogMaterial.new()
+			fm.density = 0.010
+			fm.albedo = Color(0.95, 0.88, 0.78)
+			fm.edge_fade = 0.25
+			f.material = fm
+			root.add_child(f)
 
 
 ## Ausgezimmerte Stollen: Türstöcke, Bretterverzug, Fels darüber.
@@ -364,15 +434,15 @@ static func _tunnels(root: Node3D, gm: Material) -> void:
 		LandKit.rock(root, q[0], q[1], q[2], q[3], q[4], 0.12, true, Vector3(0, 0, 0.1))
 
 
-static func _lantern(root: Node3D, at: Vector3, e: float, r: float) -> void:
+static func _lantern(root: Node3D, at: Vector3, e: float, r: float, rope: float = 0.28) -> void:
 	Props.add(root, "lant", Transform3D(Basis.from_scale(Vector3.ONE * 1.25), at), "", true, false, 60.0)
 	var d := Fx.glow_dot(0.16, Color(1.0, 0.62, 0.25), 9.0)
 	d.position = at + Vector3(0, 0.13, 0)
 	root.add_child(d)
 	var g := Geo.new()
-	g.tube(at + Vector3(0, 0.34, 0), at + Vector3(0, 0.62, 0), 0.006, 0.006, 4)
+	g.tube(at + Vector3(0, 0.34, 0), at + Vector3(0, 0.34 + rope, 0), 0.006, 0.006, 4)
 	YardKit.inst(root, g.commit(null, Mats.steel_dark()), Transform3D.IDENTITY, null, false)
-	LandKit.omni(root, at + Vector3(0, 0.1, 0), Color(1.0, 0.62, 0.30), e, r)
+	LandKit.omni(root, at + Vector3(0, 0.1, 0), Color(1.0, 0.74, 0.46), e, r)
 
 
 ## Gescannte Felswände am Fuß der Schlucht.
@@ -412,14 +482,21 @@ static func _cliffs(root: Node3D, rng: RandomNumberGenerator) -> void:
 		var yaw := atan2(-out.x, -out.y) + rng.randf_range(-0.15, 0.15)
 		Props.add(n, key, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.95, 1.25), sc)), Vector3(p.x, y, p.y)))
 		LandKit.tint(n.get_child(n.get_child_count() - 1), Color(1.0, 0.70, 0.48))
+		var rich := 0.0
+		for q: Array in GOLD:
+			rich = maxf(rich, float(q[3]) * clampf(1.35 - a.distance_to(Vector2(q[0], q[1])) / float(q[2]), 0.0, 1.0))
+		if rich > 0.25:
+			LandKit.vein(n.get_child(n.get_child_count() - 1), snappedf(rich, 0.1), 1.0)
 	# Blöcke: Gruppen am Rand und als Hindernisse
-	for q: Array in [["nb3", -33.0, -35.0, 0.4, 1.8], ["nb4", -50.5, -17.0, 1.2, 1.9], ["nb2", -51.6, -13.2, 2.1, 1.7], ["nb4", -30.0, 1.0, 0.3, 1.5], ["nb6", -27.6, 2.2, 1.9, 1.7], ["nb3", 27.5, 5.2, 2.4, 1.35],
-			["nb4", 40.0, -3.4, 0.9, 1.6], ["nb5", 41.6, -1.2, 0.2, 1.6], ["nb3", 53.0, -13.8, 1.3, 1.7], ["nb2", 29.0, 34.4, 0.2, 1.9], ["nb4", 24.0, 35.2, 2.2, 1.5], ["nb3", -49.4, 28.6, 0.7, 1.4],
-			["nb4", -30.0, 35.0, 1.8, 1.8], ["nb6", -27.0, 34.0, 0.6, 1.9], ["nb3", 51.4, 31.0, 2.6, 1.7], ["nb4", -1.0, 36.8, 0.1, 1.5], ["nb2", -34.6, -16.4, 0.5, 1.4], ["nb4", 13.6, -28.6, 1.1, 1.15],
-			["nb3", 0.0, -21.6, 0.2, 1.05], ["nb6", 11.6, 3.0, 0.8, 1.6], ["nb5", -9.6, 13.0, 1.4, 1.7], ["nb5", 6.6, 20.0, 2.6, 1.5], ["nb4", -27.0, 6.6, 2.0, 1.0]]:
+	for q: Array in [["nb3", -33.0, -35.0, 0.4, 1.8], ["nb3", 27.5, 5.2, 2.4, 1.35],
+			["nb4", 40.0, -3.4, 0.9, 1.6], ["nb5", 41.6, -1.2, 0.2, 1.6], ["nb3", 53.0, -13.8, 1.3, 1.7], ["nb2", 29.0, 34.4, 0.2, 1.9],
+			["nb3", 51.4, 31.0, 2.6, 1.7], ["nb4", -1.0, 36.8, 0.1, 1.5], ["nb2", -34.6, -16.4, 0.5, 1.4], ["nb4", 13.6, -28.6, 1.1, 1.15],
+			["nb3", 0.0, -21.6, 0.2, 1.05], ["nb6", 11.6, 3.0, 0.8, 1.6], ["nb5", -9.6, 13.0, 1.4, 1.7], ["nb5", 6.6, 20.0, 2.6, 1.5]]:
+		var had := n.get_child_count()
 		LandKit.rock(n, q[0], q[1], q[2], q[3], q[4], 0.2, true, Vector3(0.06 * sin(q[1]), 0, 0.08 * cos(q[2])))
+		LandKit.vein(n.get_child(had), 0.8)
 	# auf dem Felsriegel und den Plateaus
-	for q: Array in [["nb4", -49.0, 14.0, 0.4, 1.7], ["nb3", -35.4, 15.4, 1.4, 1.5], ["nb6", -46.6, 17.6, 0.2, 2.0], ["nb2", -37.8, 13.4, 2.0, 1.3], ["nb5", -21.0, -15.6, 0.3, 1.5], ["nb6", 17.2, -20.6, 0.9, 1.5],
+	for q: Array in [["nb5", -21.0, -15.6, 0.3, 1.5], ["nb6", 17.2, -20.6, 0.9, 1.5],
 			["nb5", 30.8, -20.4, 1.7, 1.7]]:
 		LandKit.rock(n, q[0], q[1], q[2], q[3], q[4], 0.25)
 
@@ -465,6 +542,142 @@ static func _bridge(root: Node3D) -> void:
 	LandKit.bridge(root, Vector3(BRIDGE_A.x, TOP, BRIDGE_A.y), Vector3(BRIDGE_B.x, TOP, BRIDGE_B.y), BRIDGE_W, [0.10, 0.33, 0.66, 0.90])
 	for q: Array in [[BRIDGE_A.x, BRIDGE_A.y - 1.94], [BRIDGE_B.x, BRIDGE_B.y + 1.94]]:
 		_lantern(root, Vector3(q[0], TOP + 1.2, q[1]), 0.8, 5.0)
+
+
+# --- Gold und Bergbau -----------------------------------------------------------------------------
+
+## Kurzes Gleisstück von a nach b, darauf volle Loren (Abstände vom Anfang).
+static func _siding(n: Node3D, a: Vector2, b: Vector2, at: Array, seed_v: int) -> void:
+	var pts := PackedVector3Array()
+	var k := maxi(int(a.distance_to(b) / 0.25), 2)
+	for i in k + 1:
+		var p := a.lerp(b, float(i) / k)
+		pts.append(Vector3(p.x, maxf(height_at(p.x, p.y), 0.0), p.y))
+	LandKit.rails(n, pts)
+	var d := (b - a).normalized()
+	var yaw := atan2(d.x, d.y)
+	for i in at.size():
+		var p := a + d * float(at[i])
+		var y := maxf(height_at(p.x, p.y), 0.0)
+		var l := Node3D.new()
+		l.transform = YardKit.at(p.x, y + 0.09, p.y, yaw)
+		n.add_child(l)
+		OreTrain.lore(l, seed_v + i)
+		YardKit.box_body(n, Vector3(p.x, y + 0.72, p.y), Vector3(1.05, 1.35, 1.95), yaw)
+		Maps.solid(p.x, p.y, 0.55, 1.0, yaw, "low", Color(0.95, 0.66, 0.16))
+
+
+static func _flood(n: Node3D, x: float, z: float, to: Vector3, e: float) -> void:
+	var y := height_at(x, z)
+	var yaw := atan2(to.x - x, to.z - z)
+	Props.add(n, "flood", YardKit.at(x, y, z, yaw, 1.15), "flood_lights_standing_double_a")
+	YardKit.cyl_body(n, Vector3(x, y, z), 0.35, 1.8)
+	Maps.solid(x, z, 0.35, 0.35, 0.0, "low")
+	var l := SpotLight3D.new()
+	l.light_color = Color(1.0, 0.92, 0.78)
+	l.light_energy = e
+	l.spot_range = 24.0
+	l.spot_angle = 46.0
+	l.spot_attenuation = 0.8
+	l.light_specular = 0.6
+	l.light_volumetric_fog_energy = 0.6
+	l.position = Vector3(x, y + Props.aabb("flood", "flood_lights_standing_double_a").size.y * 1.05, z) + Vector3(sin(yaw), 0, cos(yaw)) * 0.35
+	n.add_child(l)
+	l.look_at_from_position(l.position, to, Vector3.UP)
+	var g := Fx.glow_dot(0.42, Color(1.0, 0.92, 0.78), 3.0)
+	g.position = l.position
+	n.add_child(g)
+
+
+static func _gold(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var n := Node3D.new()
+	n.name = "Gold"
+	root.add_child(n)
+	# --- vor dem Berg: Halde unter der Schütte, darüber das große Schild
+	var face := _hit(Vector3(-10.0, 5.2, 14.8), Vector3.LEFT, Vector3(-26, 5.2, 14.8)).x
+	GoldKit.heap(n, -23.7, 14.8, 3.0, 2.3)
+	GoldKit.hopper(n, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(face + 0.9, 5.0, 14.8)), 2.6)
+	GoldKit.glints(n, Vector3(-23.7, 1.3, 14.8), Vector3(2.4, 1.2, 2.4), 26)
+	_sign(n)
+	# --- Nordhalle: Mutterader mit Gerüst, Halde im Sonnenstrahl, Loren vor dem Stollen
+	GoldKit.heap(n, -52.0, -8.4, 2.8, 2.2)
+	GoldKit.glints(n, Vector3(-52.0, 1.3, -8.4), Vector3(2.4, 1.2, 2.4), 26)
+	GoldKit.gallery(n, -53.3, 0.2, PI * 0.5, 7.2, 3)
+	GoldKit.glints(n, Vector3(-55.0, 5.5, -3.0), Vector3(1.6, 4.5, 9.0), 40)
+	GoldKit.tower(n, -34.2, -2.4, 0.3, _roof(-34.2, -2.4))
+	_siding(n, Vector2(-54.0, 7.1), Vector2(-45.8, 7.6), [2.0, 4.15, 6.3], 11)
+	_flood(n, -48.4, 4.2, Vector3(-57.0, 7.0, -5.0), 13.0)
+	_flood(n, -31.6, 7.6, Vector3(-44.0, 9.0, -2.0), 11.0)
+	# --- Südhalle
+	GoldKit.heap(n, -49.6, 29.4, 2.2, 1.7)
+	GoldKit.glints(n, Vector3(-49.6, 1.0, 29.4), Vector3(1.9, 1.0, 1.9), 18)
+	GoldKit.tower(n, -44.2, 30.9, 0.45, _roof(-44.2, 30.9))
+	_siding(n, Vector2(-39.6, 33.6), Vector2(-30.6, 35.8), [1.8, 3.95, 6.1], 21)
+	_flood(n, -29.2, 33.6, Vector3(-42.0, 6.0, 37.0), 12.0)
+	# --- Laternen an langen Seilen
+	for q: Array in [[-42.5, 5.4, -7.5], [-29.5, 6.0, 1.5], [-47.5, 5.6, 4.6], [-37.0, 5.0, 5.8], [-36.0, 5.4, 23.0], [-28.5, 5.6, 28.6], [-47.0, 5.0, 24.6], [-38.5, 5.4, 31.2], [-30.5, 6.2, -9.0]]:
+		_lantern(n, Vector3(q[0], q[1], q[2]), 3.4, 13.0, _roof(q[0], q[2]) - float(q[1]))
+	for q: Array in [[-53.0, 3.7, -2.2], [-53.0, 6.2, 2.4], [-34.2, 3.6, -1.0], [-44.2, 3.5, 29.6]]:
+		_lantern(n, Vector3(q[0], q[1], q[2]), 1.8, 7.0)
+	# --- weitere Stollen in den Wänden: Gleis, volle Lore und eine Halde davor
+	for i in range(3, SLOTS.size()):
+		var a: Vector2 = SLOTS[i][0]
+		var d := ((SLOTS[i][1] as Vector2) - a).normalized()
+		_siding(n, a + d * 5.0, a - d * 3.4, [6.4], 30 + i)
+	for q: Array in [[-22.6, -31.6, 1.9, 1.4], [-36.0, -31.4, 2.5, 1.9], [53.2, -8.6, 1.8, 1.4], [25.2, 34.4, 1.8, 1.4], [-3.0, 22.6, 1.1, 0.7]]:
+		GoldKit.heap(n, q[0], q[1], q[2], q[3])
+		GoldKit.glints(n, Vector3(q[0], height_at(q[0], q[1]) + 0.8, q[1]), Vector3(q[2], q[3] * 0.6, q[2]), 14)
+	# --- Goldamt: Barren und offene Truhe
+	GoldKit.bars(n, 25.6, -30.4, 0.2, 5, 7)
+	GoldKit.bars(n, 27.6, -31.2, -0.1, 4, 5)
+	GoldKit.bars(n, 15.4, -32.0, 0.4, 4, 6)
+	GoldKit.chest(n, 26.9, -29.2, 0.15)
+	GoldKit.glints(n, Vector3(26.4, 1.0, -30.4), Vector3(1.5, 0.6, 1.2), 16)
+	GoldKit.bars(n, 38.9, 13.4, 1.2, 3, 4)
+	GoldKit.chest(n, -26.4, 9.6, 2.3)
+	# --- Dynamit
+	for q: Array in [[-38.0, 7.7, 0.2, true], [-36.7, 7.9, -0.1, false], [-25.6, 20.6, 1.2, true], [-23.4, -20.8, 0.5, true], [-22.2, -21.0, 0.2, false], [52.6, -1.6, 1.8, true]]:
+		GoldKit.tnt(n, q[0], q[1], q[2], q[3])
+	# --- Werkzeug
+	for q: Array in [["pick", -49.4, -9.6, 0.6], ["pick", -21.0, 12.8, 2.0], ["pick", -47.4, 28.4, 1.1], ["pick", -24.4, -33.0, 0.3]]:
+		Props.add(n, q[0], Transform3D(Basis(Vector3.UP, q[3]) * Basis(Vector3.BACK, 0.32), Vector3(q[1], height_at(q[1], q[2]), q[2])))
+	for q: Array in [["buck", -20.6, 13.9, 0.2], ["buck", -48.8, -7.6, 1.2], ["pan", -5.0, 20.4, 0.4], ["pan", -4.0, 19.8, 1.9], ["pan", -20.4, 14.8, 0.8], ["pan", 7.6, 10.4, 2.8]]:
+		LandKit.place(n, q[0], q[1], q[2], q[3], "", 1.7 if q[0] == "pan" else 1.0, false)
+		if q[0] == "pan":
+			for k in 9:
+				var p := Vector3(q[1] + rng.randf_range(-0.10, 0.10), height_at(q[1], q[2]) + 0.03, q[2] + rng.randf_range(-0.10, 0.10))
+				YardKit.inst(n, GoldKit.nugget(k), Transform3D(Basis(Vector3.UP, k).scaled(Vector3.ONE * rng.randf_range(0.03, 0.07)), p))
+	if Settings.lvl("detail") >= 0:
+		for q: Array in [[-19.6, 12.2, 0.42], [-20.2, 17.6, 0.34], [-22.4, 10.9, 0.5], [-48.2, -11.0, 0.45], [-49.6, -5.2, 0.36], [-46.6, 27.2, 0.42], [-33.2, -29.4, 0.4], [-20.2, -29.2, 0.36], [51.0, -8.0, 0.4], [23.0, 32.9, 0.4],
+				[29.2, -29.0, 0.32], [-30.6, 4.0, 0.4], [-1.4, 22.0, 0.3]]:
+			GoldKit.loose(n, q[0], q[1], q[2])
+
+
+## Schild über den Eingängen: schwere Bohlen an Ketten, goldene Buchstaben, von Laternen beleuchtet.
+static func _sign(n: Node3D) -> void:
+	var y := 11.4
+	var x := -99.0
+	for z: float in [9.8, 12.3, 14.8, 17.3, 19.8]:
+		for dy: float in [-1.0, 0.0, 1.0]:
+			x = maxf(x, _hit(Vector3(-10.0, y + dy, z), Vector3.LEFT, Vector3(-26, 0, 0)).x)
+	var at := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x + 0.45, y, 14.8))
+	var s := LandKit.Stack.new()
+	for i in 5:
+		s.g("deck").box(Vector3(0.05 * sin(i * 4.0), -0.92 + i * 0.46, 0), Vector3(10.4 + 0.2 * sin(i * 2.3), 0.44, 0.10), Basis.IDENTITY, Vector2(i * 1.7, i * 0.45))
+	for px: float in [-4.7, -1.6, 1.6, 4.7]:
+		LandKit.beam(s.g("post"), Vector3(px, -1.5, -0.14), Vector3(px, 1.9, -0.14), 0.20)
+		LandKit.beam(s.g("post"), Vector3(px, 1.35, -0.14), Vector3(px, 1.0, -2.6), 0.20)
+		LandKit.beam(s.g("post"), Vector3(px, -1.1, -0.14), Vector3(px, -1.6, -2.6), 0.20)
+	LandKit.beam(s.g("beam"), Vector3(-5.5, 1.32, 0.0), Vector3(5.5, 1.32, 0.0), 0.20, 0.16)
+	LandKit.beam(s.g("beam"), Vector3(-5.5, -1.28, 0.0), Vector3(5.5, -1.28, 0.0), 0.20, 0.16)
+	s.flush(n, at)
+	# Buchstaben aus Blech, mit Kante
+	for k in 2:
+		var lb := HallKit.label(n, "GOLDMINE", at * Transform3D(Basis.IDENTITY, Vector3(0.03 * (1 - k), -0.03 * (1 - k), 0.07 + 0.03 * k)), 1.75, Color(0.10, 0.06, 0.02) if k == 0 else Color(1.0, 0.70, 0.20))
+		lb.outline_size = 0
+	for px: float in [-3.6, 0.0, 3.6]:
+		LandKit.beam_to(n, at * Vector3(px, 1.45, 0.0), at * Vector3(px, 1.75, 1.0), 0.06)
+		_lantern(n, at * Vector3(px, 1.2, 0.95), 1.6, 5.0, 0.12)
 
 
 # --- Förderturm -----------------------------------------------------------------------------------
@@ -659,7 +872,7 @@ static func _plants(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var n := Node3D.new()
 	n.name = "Plants"
 	root.add_child(n)
-	for q: Array in [[-38.6, -33.4, 2.7], [-51.0, -24.0, 2.3], [-20.6, -34.0, 2.5], [28.6, -35.0, 2.6], [51.6, -26.6, 2.4], [54.0, 5.4, 2.2], [52.0, 25.6, 2.6], [16.4, 34.0, 2.8], [-23.6, 35.4, 2.4], [-34.0, 8.6, 2.3],
+	for q: Array in [[-38.6, -33.4, 2.7], [-51.0, -24.0, 2.3], [28.6, -35.0, 2.6], [51.6, -26.6, 2.4], [54.0, 5.4, 2.2], [52.0, 25.6, 2.6], [16.4, 34.0, 2.8],
 			[25.4, 12.4, 2.0], [-20.4, 5.2, 2.5], [38.8, -16.4, 2.4], [-30.0, -21.4, 2.1], [-6.6, 22.0, 1.9]]:
 		var y := height_at(q[0], q[1])
 		Props.add(n, "quiv", Transform3D(Basis(Vector3.UP, q[0]).scaled(Vector3(q[2], q[2] * 1.12, q[2])), Vector3(q[0], y - 0.08, q[1])))
@@ -682,6 +895,8 @@ static func _plants(root: Node3D, rng: RandomNumberGenerator) -> void:
 			var c := _paint(x, z)
 			var edge := smoothstep(-13.0, -1.0, d)
 			if d > 3.0 or c.r > 0.25 or c.g > (0.1 if key == "bush" else 0.95) or rng.randf() > edge * 0.9 + 0.10 + c.g * 0.5 or not Maps.is_free(x, z, 0.3) and d < -2.0:
+				continue
+			if key == "bush" and CAVE.has_point(Vector2(x, z)):
 				continue
 			if absf(Terrain.line_dist(Vector2(x, z), TRACK)) < 1.6 or _t.normal_at(x, z).y < 0.75:
 				continue
@@ -708,14 +923,13 @@ static func _details(root: Node3D, rng: RandomNumberGenerator) -> void:
 	n.name = "Details"
 	root.add_child(n)
 	# Fässer, Kisten, Leitern
-	for q: Array in [["wine", 38.6, 13.6, 0.4], ["wine", 39.2, 12.8, 1.4], ["wine", -29.0, 12.4, 0.2], ["wine", 25.0, -29.8, 0.3], ["wine", -24.0, -22.6, 1.0],
-			["wcr2", -20.0, 17.2, 0.3], ["wcr2", 26.4, -31.4, 1.2], ["wcr2", -33.4, -25.0, 0.1], ["wcr2", -33.5, -23.2, 0.2], ["wcr2", 50.6, 15.6, 0.9], ["mcr2", -32.8, -20.6, 0.5],
+	for q: Array in [["wine", 38.6, 13.6, 0.4], ["wine", 39.2, 12.8, 1.4], ["wine", -24.0, -22.6, 1.0],
+			["wcr2", -33.4, -25.0, 0.1], ["wcr2", -33.5, -23.2, 0.2], ["wcr2", 50.6, 15.6, 0.9], ["mcr2", -32.8, -20.6, 0.5],
 			["dtt", -18.4, 35.2, 0.5], ["dtt", 13.4, -21.6, 1.3]]:
 		LandKit.place(n, q[0], q[1], q[2], q[3])
 	for q: Array in [["wbar", 17.0, 25.8, 0.3, "wooden_barrels_01_piece01"], ["wbar", 16.2, 26.4, 1.3, "wooden_barrels_01_piece02"], ["wbar", 15.8, 25.5, 2.1, "wooden_barrels_01_piece08"], ["buck", -5.4, 21.4, 0.4, ""],
-			["buck", 30.4, 16.0, 0.4, ""], ["fpit", 26.6, 15.6, 0.0, ""], ["lad", -20.0, 11.0, 0.8, ""]]:
+			["buck", 30.4, 16.0, 0.4, ""], ["fpit", 26.6, 15.6, 0.0, ""]]:
 		LandKit.place(n, q[0], q[1], q[2], q[3], q[4], 1.0, q[0] == "fpit")
-	Props.add(n, "pick", Transform3D(Basis(Vector3.UP, 0.6) * Basis(Vector3.BACK, 0.32), Vector3(-26.9, height_at(-26.9, 16.6), 16.6)))
 	var fire := Fx.plume(18, 2.6, 0.25, 1.1, [[0.0, Color(0.5, 0.48, 0.45, 0.0)], [0.2, Color(0.5, 0.48, 0.46, 0.22)], [1.0, Color(0.6, 0.58, 0.55, 0.0)]], 1.0)
 	fire.position = Vector3(26.6, height_at(26.6, 15.6) + 0.3, 15.6)
 	n.add_child(fire)
@@ -732,19 +946,22 @@ static func _details(root: Node3D, rng: RandomNumberGenerator) -> void:
 		LandKit.beam(s.g("beam"), Vector3(0.5 + k * 0.7, 1.45 - 0.1 * k, -0.32), Vector3(0.5 + k * 0.7, 1.45 - 0.1 * k, 0.32), 0.05)
 	var sx := Transform3D(Basis(Vector3.UP, -0.5), Vector3(-10.6, 0.0, 18.2))
 	s.flush(n, sx)
+	var wash: Array[Transform3D] = []
+	for i in 260:  # an den Querleisten bleibt das Gold liegen
+		var k := i % 9
+		var px := 0.44 + k * 0.7 - absf(rng.randfn(0.0, 0.10))
+		wash.append(sx * Transform3D(Basis.from_euler(Vector3(i, i * 2.0, 0)).scaled(Vector3.ONE * rng.randf_range(0.03, 0.10)), Vector3(px, 1.52 - px / 7.0, rng.randf_range(-0.27, 0.27))))
+	YardKit.multi(n, "Wash", GoldKit.nugget(0), null, wash, PackedColorArray(), false, 60.0)
 	var c := sx * Vector3(3.5, 0.5, 0)
 	YardKit.box_body(n, c, Vector3(7.0, 2.4, 0.8), -0.5)
 	Maps.solid(c.x, c.z, 3.5, 0.45, -0.5, "low", Color(0.50, 0.36, 0.22))
-	# Abraumhalden mit goldenem Glanz
-	for q: Array in [[-35.6, -31.2, 2.6, 1.5], [-20.6, -30.6, 2.2, 1.3], [53.0, 14.8, 1.7, 1.0]]:
-		_heap(n, q[0], q[1], q[2], q[3])
 	# Zaun am Pferdeplatz, Wegweiser
-	for q: Array in [[Vector2(-34.0, -4.6), Vector2(-28.6, -2.2)], [Vector2(8.0, 33.0), Vector2(15.0, 32.0)]]:
+	for q: Array in [[Vector2(8.0, 33.0), Vector2(15.0, 32.0)]]:
 		_fence(n, q[0], q[1])
 	var p := LandKit.Stack.new()
 	LandKit.beam(p.g("post"), Vector3(0, -0.2, 0), Vector3(0, 2.7, 0), 0.14)
 	var names := ["GOLDAMT", "STOLLEN", "SALOON"]
-	var at := Vector3(8.6, height_at(8.6, 13.0), 14.2)
+	var at := Vector3(18.2, height_at(18.2, 12.4), 12.4)
 	for k in 3:
 		var a: float = [-0.4, 2.6, 0.5][k]
 		var b := Basis(Vector3.UP, a)
@@ -776,23 +993,6 @@ static func _fence(n: Node3D, a: Vector2, b: Vector2) -> void:
 	Maps.solid(m.x, m.y, l * 0.5, 0.15, yaw, "low", Color(0.50, 0.36, 0.22))
 
 
-## Schüttkegel aus Gestein.
-static func _heap(n: Node3D, x: float, z: float, r: float, h: float) -> void:
-	var g := Geo.new()
-	var y0 := height_at(x, z)
-	var f := func(u: float, v: float) -> Vector3:
-		var a := u * TAU
-		var q := v * r * (1.0 + 0.12 * sin(a * 3.0 + x) + 0.06 * sin(a * 7.0))
-		return Vector3(x + cos(a) * q, y0 - 0.15 + (h + 0.15) * pow(1.0 - v, 1.05) + 0.05 * sin(a * 9.0 + v * 14.0) * v, z + sin(a) * q)
-	LandKit.patch(g, 32, 12, f)
-	for i in g.cols.size():
-		g.cols[i] = Color(0, 0, 1)
-	YardKit.inst(n, g.commit(null, YardKit.pbr("dry", 0.45, Color(1.12, 1.0, 0.84), 2, 1.0, 0.0)), Transform3D.IDENTITY)
-	YardKit.wedge_collider(PackedVector3Array([Vector3(x, y0 + h, z), Vector3(x - r, y0, z), Vector3(x + r, y0, z), Vector3(x, y0, z - r), Vector3(x, y0, z + r),
-		Vector3(x - r * 0.7, y0, z - r * 0.7), Vector3(x + r * 0.7, y0, z - r * 0.7), Vector3(x - r * 0.7, y0, z + r * 0.7), Vector3(x + r * 0.7, y0, z + r * 0.7)]), n)
-	Maps.solid(x, z, r * 0.8, r * 0.8, 0.0, "tank", Color(0.55, 0.43, 0.28))
-
-
 static func _stations(root: Node3D) -> Array[Station]:
 	var out: Array[Station] = []
 	for i in STATIONS.size():
@@ -812,7 +1012,7 @@ static func _stations(root: Node3D) -> Array[Station]:
 
 static func _jumps(root: Node3D, pads: Array[Node3D]) -> void:
 	# [x, z, Drehung, mit Schanze]: über den Bach und über die Gleise
-	for k: Array in [[13.6, 5.0, PI * 0.5, true], [-24.6, 21.8, PI, true], [44.0, 24.6, 0.0, false], [-47.6, -12.6, 0.0, false], [16.0, -28.4, -PI * 0.5, false], [-30.0, 29.6, PI * 0.5, false]]:
+	for k: Array in [[13.6, 5.0, PI * 0.5, true], [-18.8, 21.8, PI, true], [44.0, 24.6, 0.0, false], [-47.6, -12.6, 0.0, false], [16.0, -28.4, -PI * 0.5, false], [-30.0, 29.6, PI * 0.5, false]]:
 		var d := Vector3(-sin(k[2]), 0, -cos(k[2]))
 		var at := Vector3(k[0], height_at(k[0], k[1]), k[1])
 		if k[3]:
@@ -832,12 +1032,12 @@ static func _loose_props(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var cy := CylinderShape3D.new()
 	cy.radius = 0.36
 	cy.height = 0.88
-	for q: Array in [[31.0, 18.0], [31.9, 18.3], [31.3, 17.1], [-19.0, 22.0], [-18.2, 22.4], [-38.0, 4.4], [-37.2, 4.8], [43.4, -6.4], [44.1, -5.9], [2.0, 29.4], [2.8, 29.9], [-10.0, -21.6], [-9.2, -22.0]]:
+	for q: Array in [[31.0, 18.0], [31.9, 18.3], [31.3, 17.1], [-38.0, 4.4], [-37.2, 4.8], [43.4, -6.4], [44.1, -5.9], [2.0, 29.4], [2.8, 29.9], [-10.0, -21.6], [-9.2, -22.0]]:
 		var rb := YardKit.loose(n, Vector3(q[0], height_at(q[0], q[1]), q[1]), rng.randf() * TAU, 9.0, cy, 0.44)
 		Props.add(rb, "wine")
 	var bx := BoxShape3D.new()
 	bx.size = Vector3(0.50, 0.44, 1.10)
-	for q: Array in [[-17.6, 14.6, 0.4], [18.0, 29.0, 1.3], [36.0, -6.0, 0.7], [-38.4, -14.0, 1.0]]:
+	for q: Array in [[18.0, 29.0, 1.3], [36.0, -6.0, 0.7], [-38.4, -14.0, 1.0]]:
 		var b := Basis(Vector3.UP, q[2])
 		for k: Array in [[-0.29, 0.0], [0.29, 0.0], [0.0, 0.46]]:
 			var p := Vector3(q[0], 0.01 + k[1], q[1]) + b * Vector3(k[0], 0, 0)

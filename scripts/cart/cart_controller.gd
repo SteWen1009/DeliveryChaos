@@ -63,6 +63,7 @@ var boost_left: float = 0.0
 var knocked: float = 0.0  ## Restzeit, in der der Wagen nach einer Explosion hilflos durch die Luft wirbelt
 var lean: float = 0.0
 var is_braking: bool = false
+var slick: float = 0.0  ## 1 = blankes Eis unter den Rädern
 
 var kind: int = 0  ## Art des Wagens (Carts.LIST), vor dem Einfügen in den Baum setzen
 var model: Vehicle
@@ -397,10 +398,17 @@ func _physics_process(dt: float) -> void:
 	elif v_f < -max_reverse:
 		f_long += mass * 8.0
 	f_long *= drive_auth
+	# Blankes Eis: Die Schuhe finden kaum Halt, Bremsen und Ausrollen wirken fast nicht mehr
+	var grip := Maps.grip_at(global_position.x, global_position.z)
+	if grip < 0.3 and grounded > 0:  # am schrägen Ufer liegt Schnee auf dem Eis: Dort kommt man wieder heraus
+		grip = lerpf(0.65, grip, smoothstep(0.972, 0.992, ground_n.y))
+	slick = (1.0 - smoothstep(0.06, 0.30, grip)) if grounded > 0 else move_toward(slick, 0.0, dt * 2.0)
+	if slick > 0.0:
+		var push := absf(thr) > 0.05 and not is_braking
+		f_long *= lerpf(1.0, 0.30 if push else 0.05, slick)
 	total_force += fwd_g * f_long
 
 	# --- Seitenführung: Haftgrenze, darüber rutscht der Wagen ---
-	var grip := Maps.grip_at(global_position.x, global_position.z)
 	var a_need := -v_r * lat_grip * grip
 	var cap := lat_max_accel * grip * (0.8 if _slide_t > 0.0 else 1.0)
 	if absf(a_need) > cap:
@@ -419,7 +427,8 @@ func _physics_process(dt: float) -> void:
 	var yaw_target := -steer_smooth * _yaw_rate_for(absf(v_f)) * turn * rev
 	var w := angv.dot(up)
 	if grounded > 0:
-		var new_w := move_toward(w, yaw_target, yaw_accel * dt * drive_auth)
+		# auf Eis kommt der Wagen träge ins Drehen und hört dann nicht mehr auf: Pirouette
+		var new_w := move_toward(w, yaw_target * lerpf(1.0, 1.45, slick), yaw_accel * lerpf(1.0, 0.16 if absf(steer) > 0.1 else 0.05, slick) * dt * drive_auth)
 		angv += up * (new_w - w)
 	else:
 		var new_w := move_toward(w, yaw_target * 0.45, 4.0 * dt)
@@ -587,5 +596,6 @@ func _update_visuals(dt: float) -> void:
 	rider.climb = linear_velocity.y
 	rider.gas = throttle
 	rider.boosting = boost_left > 0.0
+	rider.slip = slick
 	rider.update_pose(dt, v_f, on_ground or air_time < 0.08, steer_smooth, is_braking)
 	fx.update(dt, self)

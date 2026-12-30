@@ -142,7 +142,7 @@ func _update_cart_loops(delta: float) -> void:
 	var g := linear_to_db(maxf(Settings.vol_cart, 0.0001))
 	_roll.volume_db = (g - 30.0 + 22.0 * r) if r > 0.01 else -80.0
 	_roll.pitch_scale = 0.7 + 0.9 * smoothstep(0.0, 21.0, speed)
-	var rr := smoothstep(5.0, 19.0, speed) if on_ground else 0.0
+	var rr := smoothstep(5.0, 19.0, speed) * (1.0 - 0.8 * _cart.slick) if on_ground else 0.0  # auf Eis gleitet er fast lautlos
 	_rattle.volume_db = (g - 38.0 + 20.0 * rr) if rr > 0.01 else -80.0
 	_rattle.pitch_scale = 0.9 + 0.25 * rr
 	_breath_cd = maxf(_breath_cd - delta, 0.0)

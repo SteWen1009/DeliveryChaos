@@ -39,18 +39,17 @@ func setup(pts: PackedVector3Array) -> void:
 		add_child(b)
 		_cars.append(b)
 		if i == 0:
-			_loco(b)
+			_wheels.append_array(_loco(b))
 		else:
-			_lore(b, i)
+			_wheels.append_array(lore(b, i))
 	_s = _len * 0.30
 	_place(true)
 
 
-func _wheel(n: Node3D, z: float) -> void:
+static func _wheel(n: Node3D, z: float) -> Node3D:
 	var ax := Node3D.new()
 	ax.position = Vector3(0, 0.27, z)
 	n.add_child(ax)
-	_wheels.append(ax)
 	var g := Geo.new()
 	g.tube(Vector3(-0.44, 0, 0), Vector3(0.44, 0, 0), 0.03, 0.03, 8)
 	for sg: float in [-1.0, 1.0]:
@@ -60,10 +59,11 @@ func _wheel(n: Node3D, z: float) -> void:
 			var a := TAU * i / 5.0
 			g.tube(Vector3(sg * 0.41, sin(a) * 0.10, cos(a) * 0.10), Vector3(sg * 0.42, sin(a) * 0.10, cos(a) * 0.10), 0.03, 0.03, 6, true)
 	YardKit.inst(ax, g.commit(null, Mats.steel_dark()), Transform3D.IDENTITY)
+	return ax
 
 
-## Muldenkipper mit Erz.
-func _lore(n: Node3D, k: int) -> void:
+## Muldenkipper voller Goldklumpen. Liefert die Radsätze.
+static func lore(n: Node3D, k: int) -> Array[Node3D]:
 	var g := Geo.new()
 	g.rust = 0.7
 	for sg: float in [-1.0, 1.0]:
@@ -87,27 +87,15 @@ func _lore(n: Node3D, k: int) -> void:
 		for z: float in [-0.4, 0.0, 0.4]:
 			g.box(Vector3(sg * 0.445, 0.86, z), Vector3(0.04, 0.74, 0.05), Basis(Vector3.BACK, -sg * 0.35))
 	YardKit.paint(YardKit.inst(n, g.commit(null, YardKit.painted()), Transform3D.IDENTITY), Color(0.20, 0.15, 0.11), 0.85, -1, Color.WHITE, k * 3.1)
-	_wheel(n, -0.52)
-	_wheel(n, 0.52)
-	var heap := Geo.new()
 	var f := func(u: float, v: float) -> Vector3:
 		var x := (u - 0.5) * 2.0
 		var z := (v - 0.5) * 2.0
-		return Vector3(x * 0.52, 1.10 + 0.22 * (1.0 - x * x) * (1.0 - z * z) + 0.04 * sin(x * 9.0 + k) * sin(z * 11.0), z * 0.82)
-	LandKit.patch(heap, 12, 14, f)
-	YardKit.inst(n, heap.commit(null, YardKit.pbr("dry", 0.8, Color(1.0, 0.85, 0.62), 1, 1.0, 0.0)), Transform3D.IDENTITY)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = k
-	for i in 9:
-		var p := Vector3(rng.randf_range(-0.36, 0.36), 0, rng.randf_range(-0.62, 0.62))
-		p.y = 1.10 + 0.20 * (1.0 - pow(p.x / 0.52, 2.0)) * (1.0 - pow(p.z / 0.82, 2.0))
-		var part: Dictionary = Props.parts("nrk")[i % Props.parts("nrk").size()]
-		var mi := YardKit.inst(n, part["mesh"], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.5)), p))
-		if i % 3 == 0:
-			mi.material_override = LandKit.mat("gold")
+		return Vector3(x * 0.52, 1.10 + 0.24 * (1.0 - x * x) * (1.0 - z * z) + 0.04 * sin(x * 9.0 + k) * sin(z * 11.0), z * 0.82)
+	GoldKit.cover(n, f, 90, 0.10, 0.24, k)
+	return [_wheel(n, -0.52), _wheel(n, 0.52)]
 
 
-func _loco(n: Node3D) -> void:
+static func _loco(n: Node3D) -> Array[Node3D]:
 	var g := Geo.new()
 	g.rust = 0.35
 	g.box(Vector3(0, 0.46, 0), Vector3(0.80, 0.16, 1.95))
@@ -133,8 +121,7 @@ func _loco(n: Node3D) -> void:
 		var l := Geo.new()
 		l.disc(Vector3(0, 1.18 if z < 0.0 else 0.92, z * 0.965), Vector3(0, 0, z), 0.095, 18)
 		YardKit.inst(n, l.commit(null, YardKit.glow(Color(1.0, 0.86, 0.60), 9.0)), Transform3D.IDENTITY, null, false)
-	_wheel(n, -0.55)
-	_wheel(n, 0.55)
+	return [_wheel(n, -0.55), _wheel(n, 0.55)]
 
 
 func _at(s: float) -> Transform3D:

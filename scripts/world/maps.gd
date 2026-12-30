@@ -14,9 +14,9 @@ const LIST: Array[Dictionary] = [
 		"picture": "res://assets/maps/yard.jpg", "board": "user://bombenliste.cfg"},
 	{"id": "hall", "name": "LAGERHALLE", "text": "Drinnen im Logistikzentrum: Hochregale, Förderbänder, Kühlhaus, Laderampen und fahrende Roboter.",
 		"picture": "res://assets/maps/hall.jpg", "board": "user://bombenliste_halle.cfg"},
-	{"id": "mine", "name": "GOLDMINE", "text": "Pralle Sonne in der Wüstenschlucht: Bach mit Holzbrücke, Stollen im Fels, Förderturm, Grubenbahn und Goldgräberstadt.",
+	{"id": "mine", "name": "GOLDMINE", "text": "Ein ausgehöhlter Berg voller Goldadern: zwei riesige Hallen, Goldhaufen, Grubenbahn, Förderturm und Goldgräberstadt.",
 		"picture": "res://assets/maps/mine.jpg", "board": "user://bombenliste_mine.cfg"},
-	{"id": "dorf", "name": "BERGDORF", "text": "Winterabend in den Alpen: verwinkelte Gassen, Kirche, Seilbahn, Rodelhügel und ein zugefrorener Teich zum Rutschen.",
+	{"id": "dorf", "name": "BERGDORF", "text": "Winterabend in den Alpen: verwinkelte Gassen, Kirche, Seilbahn, Rodelhügel – und spiegelglattes Eis auf Teich und Bach.",
 		"picture": "res://assets/maps/dorf.jpg", "board": "user://bombenliste_dorf.cfg"},
 ]
 

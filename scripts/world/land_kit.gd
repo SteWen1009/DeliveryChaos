@@ -52,9 +52,25 @@ static func mat(k: String) -> Material:
 		"blue": return _paint("blue", Color(0.05, 0.12, 0.22))
 		"orange": return _paint("orange", Color(0.72, 0.22, 0.03))
 		"white": return _paint("white", Color(0.72, 0.71, 0.67))
-		"gold":
+		"gold":  # gegossen: glatt mit kleinen Dellen
 			if not _mat.has(k):
-				_mat[k] = Mats.std(Color(0.95, 0.62, 0.18), 0.24, 1.0)
+				var m := Mats.std(Color(0.97, 0.76, 0.38), 0.32, 1.0)
+				m.normal_enabled = true
+				m.normal_texture = YardKit.tex("plas", "n")
+				m.normal_scale = 0.35
+				m.uv1_triplanar = true
+				m.uv1_scale = Vector3.ONE * 1.6
+				_mat[k] = m
+		"nugget":  # gewachsen: rau und löchrig
+			if not _mat.has(k):
+				var m := Mats.std(Color(0.88, 0.67, 0.31), 0.50, 1.0)
+				m.vertex_color_use_as_albedo = true
+				m.normal_enabled = true
+				m.normal_texture = YardKit.tex("rface", "n")
+				m.normal_scale = 1.3
+				m.uv1_triplanar = true
+				m.uv1_scale = Vector3.ONE * 1.9
+				_mat[k] = m
 		"black": return _paint("black", Color(0.02, 0.02, 0.022))
 		"ice":
 			if not _mat.has(k):
@@ -132,6 +148,13 @@ static func beam(g: Geo, a: Vector3, b: Vector3, w: float, h: float = -1.0, up :
 	for e: Array in [[a, -d], [b, d]]:
 		var c: Vector3 = e[0]
 		g.quad(c - x - y, c + x - y, c + x + y, c - x + y, e[1], o, o + Vector2(w, h))
+
+
+## Einzelner Balken als eigenes Teil.
+static func beam_to(n: Node3D, a: Vector3, b: Vector3, w: float, k: String = "beam") -> void:
+	var g := Geo.new()
+	beam(g, a, b, w)
+	YardKit.inst(n, g.commit(null, mat(k)), Transform3D.IDENTITY)
 
 
 ## Gebogene Fläche aus einer Funktion f(u, v) -> Vector3 (u, v = 0..1), weiche Normalen, zeigt Richtung out.
@@ -330,6 +353,39 @@ static func tint(o: Node, c: Color) -> void:
 			mi.material_override = _mat[k]
 	for q in o.get_children():
 		tint(q, c)
+
+
+## Zufallswerte für gold.gdshaderinc: G ist R, um (37, 17) versetzt = die nächste Schicht.
+static func gold_noise() -> ImageTexture:
+	if not _mat.has("goldnoise"):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 79
+		var v := PackedByteArray()
+		for i in 4096:
+			v.append(rng.randi() % 256)
+		var d := PackedByteArray()
+		for y in 64:
+			for x in 64:
+				d.append(v[y * 64 + x])
+				d.append(v[((y + 17) % 64) * 64 + (x + 37) % 64])
+		_mat["goldnoise"] = ImageTexture.create_from_image(Image.create_from_data(64, 64, false, Image.FORMAT_RG8, d))
+	return _mat["goldnoise"]
+
+
+## Goldadern über einem Felsen (als zweite Schicht auf dem vorhandenen Material).
+static func vein(n: Node, amount: float, scale: float = 1.9) -> void:
+	var k := "vein%.2f/%.1f" % [amount, scale]
+	if not _mat.has(k):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/gold_vein.gdshader")
+		m.set_shader_parameter("amount", amount)
+		m.set_shader_parameter("scale", scale)
+		m.set_shader_parameter("gold_noise", gold_noise())
+		_mat[k] = m
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).material_overlay = _mat[k]
+	for c in n.get_children():
+		vein(c, amount, scale)
 
 
 ## Schneehaube über allem unter n (als zweite Schicht auf den vorhandenen Materialien).

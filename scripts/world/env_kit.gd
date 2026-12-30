@@ -22,11 +22,11 @@ const FOG_DEPTH: Array[int] = [0, 40, 64, 96, 128]
 
 ## Himmel und Sonne je Karte: Himmelsfoto, Richtung zur Sonne (passt zum Foto) und Höhe in Grad, Farbe, Stärke, Anteil im Dunst.
 ## Industriehof: tief im Südwesten. Lagerhalle: höher, fällt schräg durch Lichtbänder, Fenster und Tore.
-## Goldmine: Mittagssonne. Bergdorf: Die Sonne ist weg, nur der letzte rosa Schein liegt noch auf den Bergen.
+## Goldmine: Vormittagssonne von vorn auf den Goldberg (photo = wo sie im Himmelsfoto steht, der Himmel wird passend gedreht). Bergdorf: Die Sonne ist weg, nur der letzte rosa Schein liegt noch auf den Bergen.
 const LOOK: Array[Dictionary] = [
 	{"sky": "sky", "az": Vector2(-0.645, 0.764), "elev": 23.0, "color": Color(1.0, 0.83, 0.64), "sun": 4.3, "vol": 0.75},
 	{"sky": "sky", "az": Vector2(-0.80, 0.60), "elev": 39.0, "color": Color(1.0, 0.89, 0.74), "sun": 9.0, "vol": 1.6},
-	{"sky": "sky_day", "az": Vector2(-0.560, 0.828), "elev": 47.9, "color": Color(1.0, 0.93, 0.82), "sun": 4.6, "vol": 0.35},
+	{"sky": "sky_day", "az": Vector2(0.722, 0.692), "photo": Vector2(-0.560, 0.828), "elev": 47.9, "color": Color(1.0, 0.93, 0.82), "sun": 4.6, "vol": 0.8},
 	{"sky": "sky_dusk", "az": Vector2(-0.628, 0.778), "elev": 15.0, "color": Color(1.0, 0.56, 0.44), "sun": 1.0, "vol": 0.3},
 ]
 
@@ -60,6 +60,10 @@ static func make_environment() -> Environment:
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256 if Settings.lvl("tex") < 2 else Sky.RADIANCE_SIZE_512
 	env.sky = sky
+	if look().has("photo"):
+		var from: Vector2 = look()["photo"]
+		var to: Vector2 = look()["az"]
+		env.sky_rotation = Vector3(0, atan2(to.x, to.y) - atan2(from.x, from.y), 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.95
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
