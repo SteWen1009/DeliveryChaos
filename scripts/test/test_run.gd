@@ -104,6 +104,118 @@ func _touches(w: Wreck, bb: AABB) -> bool:
 	return false
 
 
+## Zappelt nach dem Knall etwas auf der Stelle? Verfolgt 3 s lang jedes sichtbare Teil in Reichweite.
+func _find_jitter(arena: Node, w: Wreck) -> void:
+	var list: Array = []  # [Netz, Nummer, letzte Lage, Weg, Drehweg, tiefster, höchster Punkt, Anfang, Umkehrungen, letzte Bewegung]
+	for g in arena.find_children("*", "GeometryInstance3D", true, false):
+		if g is Label3D or g is GPUParticles3D or not (g as Node3D).is_visible_in_tree():
+			continue
+		var n := 1
+		if g is MultiMeshInstance3D:
+			n = (g as MultiMeshInstance3D).multimesh.instance_count
+			if (g as GeometryInstance3D).material_override is ShaderMaterial and w._litter.has((g as GeometryInstance3D).material_override) or n > 4000:
+				continue
+		elif not g is MeshInstance3D or (g as MeshInstance3D).get_aabb().size.length() > 40.0:
+			continue
+		for i in n:
+			var xf := _where(g, i)
+			if Vector2(xf.origin.x - w._pos.x, xf.origin.z - w._pos.z).length() < 45.0:
+				list.append([g, i, xf, 0.0, 0.0, xf.origin, xf.origin, xf, 0, Vector3.ZERO])
+	var t0 := w._t
+	while w._t < t0 + 1.6:
+		await get_tree().process_frame
+		for e: Array in list:
+			if not is_instance_valid(e[0]):
+				continue
+			var xf := _where(e[0], e[1])
+			var old: Transform3D = e[2]
+			if xf == old:
+				continue
+			var d := xf.origin - old.origin
+			e[3] += d.length()
+			e[4] += old.basis.orthonormalized().get_rotation_quaternion().angle_to(xf.basis.orthonormalized().get_rotation_quaternion()) if absf(xf.basis.determinant()) > 1e-9 and absf(old.basis.determinant()) > 1e-9 else 0.0
+			e[5] = (e[5] as Vector3).min(xf.origin)
+			e[6] = (e[6] as Vector3).max(xf.origin)
+			if d.dot(e[9]) < 0.0:
+				e[8] += 1
+			e[9] = d
+			e[2] = xf
+	var out: Dictionary = {}
+	var high: Array = []
+	for e: Array in list:
+		if not is_instance_valid(e[0]) or e[3] < 0.12 and e[4] < 0.5:
+			continue
+		var g: GeometryInstance3D = e[0]
+		var span: float = ((e[6] as Vector3) - (e[5] as Vector3)).length()
+		var c: Vector3 = (e[2] as Transform3D).origin
+		if e[3] < span * 1.8 and e[8] < 4 or c.y < -20.0:
+			continue
+		var k := "%s/%s/%s" % [g.get_parent().get_parent().name, g.get_parent().name, g.name]
+		k = RegEx.create_from_string("@[0-9]+").sub(k, "", true)
+		if not out.has(k):
+			out[k] = [0, "Weg %.2f m in %.2f m, gedreht %.1f, %d Umkehrungen, bei %s, %.1f m über Grund" % [e[3], span, e[4], e[8], c.snapped(Vector3.ONE * 0.1), c.y - Maps.floor_at(c.x, c.y, c.z)], g, c]
+		out[k][0] += 1
+		var up := c.y - Maps.floor_at(c.x, c.y, c.z)
+		if up > 0.8 and high.size() < 400:
+			high.append([up, e])
+	high.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var cam := Camera3D.new()
+	arena.add_child(cam)
+	cam.current = true
+	cam.fov = 50.0
+	var seen: Array = []
+	for h: Array in high:
+		var c: Vector3 = (h[1][2] as Transform3D).origin
+		if seen.size() >= 6:
+			break
+		if seen.any(func(o: Vector3) -> bool: return o.distance_to(c) < 4.0):
+			continue
+		seen.append(c)
+		var to := (w._pos - c) * Vector3(1, 0, 1)
+		cam.global_position = c + to.normalized().rotated(Vector3.UP, 0.5) * 6.5 + Vector3(0, 1.6, 0)
+		cam.look_at(c + Vector3(0, -0.6, 0))
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("j_%d" % seen.size())
+		var rb := (h[1][0] as Node).get_parent() as RigidBody3D
+		if rb != null:
+			for o in (arena as Node3D).get_world_3d().direct_space_state.intersect_shape(_grown(rb), 6):
+				var cb := o["collider"] as Node3D
+				if cb is RigidBody3D and cb.get_child_count() > 1:
+					var vm := cb.get_child(1) as MeshInstance3D
+					var hw: AABB = cb.global_transform * (cb.get_child(0) as CollisionShape3D).shape.get_debug_mesh().get_aabb()
+					var mw: AABB = vm.global_transform * vm.get_aabb()
+					print("[ZAPPEL]        sichtbar %s, eingefroren %s, Form %s bis %s, Netz %s bis %s, Balken %s bis %s, Maske %d" % [vm.is_visible_in_tree(), cb.freeze, hw.position.snapped(Vector3.ONE * 0.1), hw.end.snapped(Vector3.ONE * 0.1), mw.position.snapped(Vector3.ONE * 0.1), mw.end.snapped(Vector3.ONE * 0.1), (rb.global_transform * (h[1][0] as GeometryInstance3D).transform * (h[1][0] as GeometryInstance3D).get_aabb()).position.snapped(Vector3.ONE * 0.1), (rb.global_transform * (h[1][0] as GeometryInstance3D).transform * (h[1][0] as GeometryInstance3D).get_aabb()).end.snapped(Vector3.ONE * 0.1), cb.collision_mask])
+				print("[ZAPPEL]      liegt an %s (%s), Kasten %s, schläft %s" % [cb.name, cb.get_parent().name, w._body_box(cb).size.snapped(Vector3.ONE * 0.1) if cb is StaticBody3D else ((cb.get_child(0) as CollisionShape3D).shape.get_debug_mesh().get_aabb().size).snapped(Vector3.ONE * 0.1), (cb as RigidBody3D).sleeping if cb is RigidBody3D else true])
+		print("[ZAPPEL] Bild %d: %s bei %s, %.1f m hoch, Weg %.2f, %d Umkehrungen" % [seen.size(), (h[1][0] as Node).get_path().get_concatenated_names().right(60), c.snapped(Vector3.ONE * 0.1), h[0], h[1][3], h[1][8]])
+	cam.queue_free()
+	print("[ZAPPEL] %d Arten zappeln, %d Teile verfolgt" % [out.size(), list.size()])
+	for k: String in out:
+		var body := (out[k][2] as Node).get_parent() as RigidBody3D
+		var hits: Array = []
+		if body != null:
+			for h in (arena as Node3D).get_world_3d().direct_space_state.intersect_shape(_grown(body), 6):
+				hits.append("%s %s" % [h["collider"].get_parent().name, w._body_box(h["collider"]).size.snapped(Vector3.ONE * 0.1) if h["collider"] is StaticBody3D else h["collider"].name])
+		print("[ZAPPEL]   %d x %s: %s %s" % [out[k][0], k, out[k][1], hits])
+
+
+func _grown(b: RigidBody3D) -> PhysicsShapeQueryParameters3D:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var cs := b.find_children("*", "CollisionShape3D", true, false)[0] as CollisionShape3D
+	q.shape = cs.shape
+	q.margin = 0.05
+	q.transform = cs.global_transform
+	q.collision_mask = b.collision_mask
+	q.exclude = [b.get_rid()]
+	return q
+
+
+func _where(g: GeometryInstance3D, i: int) -> Transform3D:
+	if g is MultiMeshInstance3D:
+		return g.global_transform * (g as MultiMeshInstance3D).multimesh.get_instance_transform(i)
+	return g.global_transform * Transform3D(Basis.IDENTITY, g.get_aabb().get_center())
+
+
 ## Hängt nach dem Knall noch etwas in der Luft? Alles Sichtbare im zerstörten Bereich, unter dem nichts Festes mehr ist.
 func _find_floating(arena: Node, w: Wreck) -> void:
 	var space := (arena as Node3D).get_world_3d().direct_space_state
@@ -151,7 +263,7 @@ func _find_floating(arena: Node, w: Wreck) -> void:
 		var c := bb.get_center()
 		if maxf(bb.size.x, maxf(bb.size.y, bb.size.z)) > 6.0 or not Shatter.hit(c, w._spot, 1.12) or bb.size.length() < 0.01:
 			return
-		var q := PhysicsRayQueryParameters3D.create(c + Vector3(0, 0.05, 0), c - Vector3(0, 40, 0), 1 | Wreck.LAYER)
+		var q := PhysicsRayQueryParameters3D.create(c + Vector3(0, 0.05, 0), c - Vector3(0, 40, 0), 1 | Wreck.GROUND | Wreck.LAYER)
 		q.hit_from_inside = true
 		var key := "%d/%d" % [n.get_instance_id(), i]
 		if fly.has(key):
@@ -203,7 +315,7 @@ func _find_floating(arena: Node, w: Wreck) -> void:
 	var stuck := 0
 	for b in w.get_children():
 		if b is RigidBody3D and (b as RigidBody3D).visible and ((b as RigidBody3D).sleeping or (b as RigidBody3D).freeze):
-			var q := PhysicsRayQueryParameters3D.create(b.global_position, b.global_position - Vector3(0, 40, 0), 1 | Wreck.LAYER)
+			var q := PhysicsRayQueryParameters3D.create(b.global_position, b.global_position - Vector3(0, 40, 0), Wreck.GROUND | Wreck.LAYER)
 			q.exclude = [b.get_rid()]
 			q.hit_from_inside = true
 			var hit := space.intersect_ray(q)
@@ -216,7 +328,7 @@ func _find_floating(arena: Node, w: Wreck) -> void:
 				sq.shape = cs.shape
 				sq.margin = 0.08
 				sq.transform = cs.global_transform
-				sq.collision_mask = 1 | 4 | Wreck.LAYER
+				sq.collision_mask = Wreck.GROUND | 4 | Wreck.LAYER
 				sq.exclude = [b.get_rid()]
 				var at := space.intersect_shape(sq, 4)
 				if at.any(func(h: Dictionary) -> bool: return not dead.has(h["collider"])):
@@ -328,6 +440,8 @@ func _wreck_test() -> void:
 	var last := Time.get_ticks_usec()
 	var k := 0
 	var when := [0.03, 0.12, 0.3, 0.55, 0.9, 1.4, 2.1, 3.2, 4.6, 6.4]  # Spielzeit nach dem Knall
+	if OS.get_environment("DC_JIT") != "":
+		when = [0.9, 2.1, 5.0]
 	if OS.get_environment("DC_LATE") != "":
 		when = [1.4, 3.2, 5.0, 6.0, 7.0, 7.2, 7.4, 7.7, 8.5, 9.5]
 	var slow: Array = []
@@ -358,6 +472,16 @@ func _wreck_test() -> void:
 	for i in w._mid.size():
 		if w._gone[i] == 0 and w._dim[i].y > 1.6 and w._mid[i].distance_to(at) < 20.0:
 			print("[WRECK] steht noch: %s (%s), %s, %.0f m" % [w._node[i].name, w._node[i].get_parent().name, w._dim[i].snapped(Vector3.ONE * 0.1), w._mid[i].distance_to(at)])
+	if OS.get_environment("DC_JIT") != "":
+		await _find_jitter(arena, w)
+	if OS.get_environment("DC_EYE") != "":  # eine Stelle aus der Nähe
+		var e := OS.get_environment("DC_EYE").split_floats(",")
+		var ec := Camera3D.new()
+		arena.add_child(ec)
+		ec.look_at_from_position(Vector3(e[0], e[1], e[2]) + Vector3(2.5, 2.0, 3.0), Vector3(e[0], e[1], e[2]))
+		ec.current = true
+		await _shot("eye")
+		ec.queue_free()
 	_find_floating(arena, w)
 	# Trümmerfeld von schräg oben, ohne Rauch
 	for e in get_tree().current_scene.find_children("*", "GPUParticles3D", true, false):

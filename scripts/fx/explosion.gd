@@ -169,11 +169,12 @@ func _add_ring() -> void:
 	pm.scale_min = 2.4
 	pm.scale_max = 4.4
 	pm.scale_curve = Fx.curve([Vector2(0, 0.25), Vector2(0.25, 0.75), Vector2(1, 1)])
-	pm.color_ramp = Fx.ramp([[0.0, Color(0.20, 0.16, 0.125, 0.7)], [0.3, Color(0.19, 0.16, 0.13, 0.42)], [1.0, Color(0.18, 0.16, 0.14, 0.0)]])
+	var thin := 0.55 if _k() > 1.5 else 1.0  # beim großen Knall kommt die Staubwalze der Trümmer noch dazu
+	pm.color_ramp = Fx.ramp([[0.0, Color(0.20, 0.16, 0.125, 0.7 * thin)], [0.3, Color(0.19, 0.16, 0.13, 0.42 * thin)], [1.0, Color(0.18, 0.16, 0.14, 0.0)]])
 	pm.anim_offset_max = 1.0
 	p.process_material = pm
 	var q := QuadMesh.new()
-	q.material = Fx._shared_smoke()
+	q.material = Fx._shared_smoke() if _k() < 1.5 else Fx.dust_material()
 	p.draw_pass_1 = q
 	p.position.y = 0.5
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

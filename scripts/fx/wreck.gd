@@ -10,6 +10,7 @@ extends Node3D
 const REACH := 14.0  ## so weit fliegen Kisten und Kleinkram
 const TALL_REACH := 17.0  ## so weit knicken Laternen und Bäume um
 const LAYER := 32
+const GROUND := 64  ## im Einzelspieler: Boden, Rampen, Felsen und was stehen bleibt. Nur darauf bleiben Trümmer liegen, nicht auf den unsichtbaren Kästen der Häuser
 
 class Piece:
 	var refs: Array = []  ## [Netz, Nummer im MultiMesh oder -1, Lage in der Welt]
@@ -65,6 +66,7 @@ var _falling: Array[Piece] = []
 var _drop_task := -1
 var _movers: Array[Node3D] = []  ## was sich von selbst bewegt: Seilbahn, Förderband, Transportroboter, Klappen der Stationen
 var _puffs: Array[GPUParticles3D] = []  ## Rauch und Dampf der Karte
+var _was: Dictionary = {}  ## Körper -> [Lage beim letzten Nachsehen, wie oft schon ruhig, eigene Dämpfung]
 var _adding := false  ## gerade kommen bewegte Teile ins Verzeichnis
 var _todo: Array[Shatter.Build] = []  ## zerbricht gerade
 var _step := 0  ## 0 nichts, 1 Teile sammeln, 2 Bauwerke zerlegen, 3 fertig
@@ -371,10 +373,23 @@ func blast(pos: Vector3, own: bool = true) -> void:
 ## Zünder abgelaufen, gleich knallt es: Was fliegt und zerbricht wann?
 func arm(spot: Shatter.Spot) -> void:
 	_spot = spot
+	_mark_ground()
 	_freeze_movers()
 	_step = 1
 	_task = WorkerThreadPool.add_task(_make_plan, true, "Trümmer")
 	set_process(true)
+
+
+## Die Kästen, die Häuser, Regale und Wände für den Wagen fest machen, passen nach dem Knall nicht mehr zum Bild.
+## Trümmer prallen darum nur noch von Boden, Rampen, Felsen und dem ab, was außer Reichweite steht.
+func _mark_ground() -> void:
+	for o: Array in _statics:
+		if not is_instance_valid(o[0]):
+			continue
+		var bb: AABB = o[1]
+		var c := bb.get_center()
+		if bb.size.x > 900.0 or bb.end.y < Maps.floor_at(c.x, bb.end.y + 0.1, c.z) + 0.35 or Shatter.gap(bb, _spot) > _spot.r * 1.25:
+			(o[0] as StaticBody3D).collision_layer |= GROUND
 
 
 ## Der Strom ist weg: Was sich in Reichweite bewegt, bleibt stehen und zählt ab jetzt zu den losen Teilen.
@@ -520,7 +535,8 @@ func _wake() -> void:
 
 
 static func _bit_cap() -> int:
-	return [120, 230, 460, 760][clampi(Settings.lvl("detail"), 0, 3)]
+	var cap: int = [120, 230, 460, 760][clampi(Settings.lvl("detail"), 0, 3)]
+	return cap * 6 / 10 if Maps.current == Maps.HALL else cap  # die Halle hat schon Tausende Kartons
 
 
 func _make_plan() -> void:
@@ -693,15 +709,21 @@ func _stage(b: Shatter.Build, bit: Shatter.Bit) -> void:
 	rb.collision_layer = 0
 	rb.collision_mask = 0
 	rb.angular_damp = 0.6
+	rb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON  # sonst ruckeln sie in der Zeitlupe
 	var s := bit.hi - bit.lo
-	var bs := BoxShape3D.new()
-	bs.size = (s * 0.72).max(Vector3.ONE * 0.08)
 	var cs := CollisionShape3D.new()
-	cs.shape = bs
+	if bit.hull.is_empty():
+		var bs := BoxShape3D.new()
+		bs.size = (s * 0.9).max(Vector3.ONE * 0.08)
+		cs.shape = bs
+	else:
+		var ch := ConvexPolygonShape3D.new()
+		ch.points = bit.hull
+		cs.shape = ch
 	rb.add_child(cs)
 	rb.mass = clampf(s.x * s.y * s.z * 110.0, 4.0, 900.0)
 	var mid := (bit.lo + bit.hi) * 0.5
-	var mi := YardKit.inst(rb, bit.mesh, Transform3D(Basis.IDENTITY, -mid))
+	var mi := YardKit.inst(rb, bit.mesh, Transform3D(Basis.IDENTITY, Vector3.ZERO if bit.own else -mid))
 	_dress(b, mi)
 	if s.length() < 2.0 or bit.shade != null:  # kleine Splitter ohne Schatten
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -757,8 +779,8 @@ func _throw(bit: Shatter.Bit) -> void:
 	var high := maxf(c.y - Maps.floor_at(c.x, _spot.pos.y, c.z), 0.0)
 	var wave := 1.0 + 0.32 * sin(c.x * 0.7 + c.y * 0.5) * sin(c.z * 0.63 - c.y * 0.4)
 	rb.freeze = false
-	rb.collision_layer = LAYER
-	rb.collision_mask = 1 | LAYER
+	rb.collision_layer = 0 if bit.airy else LAYER
+	rb.collision_mask = GROUND if bit.airy else GROUND | LAYER
 	var hard := pow(f, 1.9)
 	rb.linear_velocity = (flat * (26.0 * hard + high * 0.30 * f) + Vector3.UP * (11.0 * hard * (0.4 + 0.12 * high))) * wave * randf_range(0.92, 1.08)
 	rb.angular_velocity = Vector3.UP.cross(flat) * (0.08 + 1.5 * f * wave) + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * (0.12 + 3.2 * hard)
@@ -785,6 +807,9 @@ func _blast_total(pos: Vector3) -> void:
 		at.y = Maps.floor_at(at.x, pos.y + 1.0, at.z)
 		if absf(at.x) < Maps.half().x - 1.0 and absf(at.z) < Maps.half().y - 1.0 and absf(at.y - pos.y) < 6.0:
 			_late.append([1.4 + d * 0.04 + randf(), _fire.bind(at, randf_range(0.6, 1.1), i % 4 == 0)])
+	for n in get_tree().get_nodes_in_group("loose"):
+		if n is RigidBody3D and Shatter.hit((n as RigidBody3D).global_position, _spot, 1.05):
+			(n as RigidBody3D).collision_mask = GROUND | 2 | 4 | LAYER
 	for t: float in [0.7, 1.4, 2.6, 4.0]:
 		_late.append([t, _wake])
 	for p in _puffs:  # Kamine, Fackeln und Dampf hören auf
@@ -823,8 +848,8 @@ func _front(pos: Vector3) -> void:
 	var p := GPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 0.94
-	p.amount = [50, 80, 130, 180][clampi(Settings.lvl("detail"), 0, 3)]
-	p.lifetime = 8.0
+	p.amount = [26, 40, 56, 72][clampi(Settings.lvl("detail"), 0, 3)]
+	p.lifetime = 5.5
 	p.visibility_aabb = AABB(Vector3(-60, -6, -60), Vector3(120, 40, 120))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
@@ -846,14 +871,14 @@ func _front(pos: Vector3) -> void:
 	pm.angle_max = 180.0
 	pm.angular_velocity_min = -12.0
 	pm.angular_velocity_max = 12.0
-	pm.scale_min = 5.0
-	pm.scale_max = 10.5
+	pm.scale_min = 7.0
+	pm.scale_max = 15.0
 	pm.scale_curve = Fx.curve([Vector2(0, 0.22), Vector2(0.18, 0.7), Vector2(1, 1)])
-	pm.color_ramp = _dust_ramp(0.8)
+	pm.color_ramp = _dust_ramp(0.42)
 	pm.anim_offset_max = 1.0
 	p.process_material = pm
 	var q := QuadMesh.new()
-	q.material = Fx._shared_smoke()
+	q.material = Fx.dust_material()
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
@@ -865,7 +890,7 @@ static func _dust_ramp(a: float, white: bool = false) -> GradientTexture1D:
 	var c: Color = [Color(0.30, 0.27, 0.24), Color(0.30, 0.29, 0.28), Color(0.42, 0.32, 0.22), Color(0.27, 0.25, 0.25)][Maps.current]
 	if white:  # aufgewirbelter Schnee
 		c = Color(0.80, 0.86, 0.96)
-	return Fx.ramp([[0.0, Color(c.r, c.g, c.b, 0.0)], [0.02, Color(c.r, c.g, c.b, a)], [0.4, Color(c.r, c.g, c.b, a * 0.6)], [1.0, Color(c.r, c.g, c.b, 0.0)]])
+	return Fx.ramp([[0.0, Color(c.r, c.g, c.b, 0.0)], [0.05, Color(c.r, c.g, c.b, a)], [0.3, Color(c.r, c.g, c.b, a * 0.55)], [0.65, Color(c.r, c.g, c.b, a * 0.18)], [1.0, Color(c.r, c.g, c.b, 0.0)]])
 
 
 ## Staubwolke, wenn ein Bauwerk zusammenfällt.
@@ -874,7 +899,7 @@ func _dust(box: AABB, wait: float, amount: int, white: bool = false) -> void:
 	p.one_shot = true
 	p.explosiveness = 0.9
 	p.amount = amount
-	p.lifetime = 6.0
+	p.lifetime = 4.5
 	p.emitting = false
 	p.visibility_aabb = AABB(-box.size - Vector3.ONE * 8.0, box.size * 2.0 + Vector3.ONE * 20.0)
 	var pm := ParticleProcessMaterial.new()
@@ -891,14 +916,14 @@ func _dust(box: AABB, wait: float, amount: int, white: bool = false) -> void:
 	pm.angle_max = 180.0
 	pm.angular_velocity_min = -14.0
 	pm.angular_velocity_max = 14.0
-	pm.scale_min = 3.6
-	pm.scale_max = 7.4
+	pm.scale_min = 5.0
+	pm.scale_max = 10.0
 	pm.scale_curve = Fx.curve([Vector2(0, 0.4), Vector2(0.12, 0.7), Vector2(1, 1)])
-	pm.color_ramp = _dust_ramp(0.55 if white else 0.75, white)
+	pm.color_ramp = _dust_ramp(0.32 if white else 0.40, white)
 	pm.anim_offset_max = 1.0
 	p.process_material = pm
 	var q := QuadMesh.new()
-	q.material = Fx._shared_smoke()
+	q.material = Fx.dust_material()
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
@@ -941,11 +966,11 @@ func _process_total(dt: float) -> void:
 				_swap(b)
 				clouds += 1
 				if b.box.size.y > 2.5 and clouds < 5 and b.bits.size() > 6:
-					_dust(b.box, 0.0, [10, 16, 28, 40][clampi(Settings.lvl("detail"), 0, 3)])
+					_dust(b.box, 0.0, [5, 7, 10, 13][clampi(Settings.lvl("detail"), 0, 3)])
 					if b.snow > 20.0:
 						var top := b.box
 						top.position.y += top.size.y * 0.45
-						_dust(top, 0.0, [8, 14, 28, 40][clampi(Settings.lvl("detail"), 0, 3)], true)
+						_dust(top, 0.0, [4, 6, 9, 12][clampi(Settings.lvl("detail"), 0, 3)], true)
 	var budget := 40
 	while not _bits.is_empty() and _bits[0].delay <= _t and budget > 0:
 		_throw(_bits.pop_front())
@@ -1084,8 +1109,10 @@ func _find_props(pos: Vector3) -> void:
 func _launch(p: Piece) -> void:
 	var rb := RigidBody3D.new()
 	rb.collision_layer = LAYER
-	rb.collision_mask = 1 | 4 | LAYER
+	rb.collision_mask = (GROUND if total else 1) | 4 | LAYER
 	rb.can_sleep = true
+	if total:
+		rb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	rb.angular_damp = 0.5
 	var cs := CollisionShape3D.new()
 	var c := p.box.get_center()
@@ -1175,16 +1202,47 @@ func _launch(p: Piece) -> void:
 	_fly.append(p)
 
 
+## Was sich 0,8 s lang kaum vom Fleck bewegt, wird gebremst und schlafen gelegt. Ohne das zittern Haufen ewig weiter.
+func _settle() -> void:
+	for n in get_children():
+		var rb := n as RigidBody3D
+		if rb == null or rb.freeze or rb.sleeping:
+			continue
+		var xf := rb.global_transform
+		if not _was.has(rb):
+			_was[rb] = [xf, 0, rb.angular_damp]
+			continue
+		var e: Array = _was[rb]
+		var old: Transform3D = e[0]
+		var calm := old.origin.distance_to(xf.origin) < 0.05 and old.basis.x.distance_to(xf.basis.x) + old.basis.y.distance_to(xf.basis.y) < 0.12
+		e[0] = xf
+		e[1] = int(e[1]) + 1 if calm else 0
+		if e[1] == 1:
+			rb.linear_damp = 3.0
+			rb.angular_damp = 5.0
+		elif e[1] >= 2:
+			rb.linear_velocity = Vector3.ZERO
+			rb.angular_velocity = Vector3.ZERO
+			rb.sleeping = true
+			if e[1] >= 4 and _t > 4.5:  # verkeilt und wird immer wieder wach gestoßen: bleibt jetzt liegen
+				rb.freeze = true
+		elif rb.linear_damp > 2.0:  # rutscht doch wieder ab
+			rb.linear_damp = 0.0
+			rb.angular_damp = e[2]
+
+
 func _inside(at: Vector3) -> bool:
 	var pq := PhysicsPointQueryParameters3D.new()
 	pq.position = at
-	pq.collision_mask = 1
+	pq.collision_mask = GROUND if total else 1
 	return not get_world_3d().direct_space_state.intersect_point(pq, 1).is_empty()
 
 
 func _physics_process(_dt: float) -> void:
 	if Engine.get_physics_frames() % 4 != 0:
 		return
+	if total and _lit and Engine.get_physics_frames() % 48 == 0:
+		_settle()
 	for p in _fly:
 		if p.ghost:
 			var at := p.body.global_position
@@ -1195,7 +1253,7 @@ func _physics_process(_dt: float) -> void:
 			elif not _inside(at):
 				p.ghost = false
 			if not p.ghost:
-				p.body.collision_mask = 1 | 4 | LAYER
+				p.body.collision_mask = (GROUND if total else 1) | 4 | LAYER
 
 
 func _process(dt: float) -> void:

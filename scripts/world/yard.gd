@@ -401,6 +401,7 @@ static func _hall(root: Node3D, rng: RandomNumberGenerator) -> void:
 				gg.quad(Vector3(xa, ya, za), Vector3(xa + bw, ya, za), Vector3(xa + bw, yb, zb), Vector3(xa, yb, zb), nn, Vector2(i * bw, za), Vector2((i + 1) * bw, za + absf(zb - za)))
 				gg.quad(Vector3(xa, ya - 0.06, za), Vector3(xa + bw, ya - 0.06, za), Vector3(xa + bw, yb - 0.06, zb), Vector3(xa, yb - 0.06, zb), -nn, Vector2(i * bw, za), Vector2((i + 1) * bw, za + absf(zb - za)))
 	YardKit.inst(n, roof.commit(null, YardKit.pbr("corr", 0.55, Color(0.50, 0.55, 0.58), 0, 1.0, 0.3)), Transform3D.IDENTITY)
+	YardKit.box_body(n, Vector3((x0 + x1) * 0.5, eave + 1.1, zc2), Vector3(x1 - x0 + 1.6, 1.7, z1 - z0 + 1.4))  # für die Filmkamera, sie flog sonst hindurch
 	var gl := StandardMaterial3D.new()
 	gl.albedo_color = Color(0.75, 0.82, 0.86, 0.38)
 	gl.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

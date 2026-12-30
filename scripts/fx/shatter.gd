@@ -62,7 +62,16 @@ class Bit:
 	var mesh: ArrayMesh
 	var shade: ArrayMesh  ## nur die Rückseite: reicht für den Schatten und spart viele Zeichenaufrufe
 	var turn := Basis.IDENTITY  ## nur bei Balken
+	var own := false  ## Netz liegt schon um die eigene Mitte (Balken), nicht im Raum des Bauwerks
+	var hull := PackedVector3Array()  ## wahre Form für die Physik, um die Mitte herum (leer = Kasten)
+	var airy := false  ## Gerippe oder dünnes Blech: Darauf bleibt nichts liegen
 	var body: RigidBody3D
+
+
+class Part:
+	var tris := PackedInt32Array()
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
 
 
 class Acc:
@@ -338,13 +347,21 @@ static func _split(pool: Pool, tris: PackedInt32Array, nn: Vector3, off: float) 
 
 
 ## Ein fertiges Stück: bleibt stehen, fliegt als Ganzes weg oder zersplittert.
-static func _leaf(b: Build, s: Spot, pool: Pool, tris: PackedInt32Array, lo: Vector3, hi: Vector3, w: Vector3, d: float, rest: PackedInt32Array, rng: RandomNumberGenerator) -> void:
+static func _leaf(b: Build, s: Spot, pool: Pool, tris: PackedInt32Array, lo: Vector3, hi: Vector3, w: Vector3, d: float, rest: PackedInt32Array, rng: RandomNumberGenerator, single: bool = false) -> void:
 	var low := Maps.floor_at(w.x, w.y, w.z)
-	if not b.slim and (not hit(w, s, b.grow) or w.y < low + 0.22 and d > 13.0):
+	if not single and not b.slim and (not hit(w, s, b.grow) or w.y < low + 0.22 and d > 13.0):
 		rest.append_array(tris)
 		return
+	if not single:  # das ganze Feld, nicht nur die Träger: Dazwischen stehen Paletten
+		b.zones.append(AABB(lo, hi - lo))
+	if not single and (b.slim or b.sheet):  # Regalträger ohne Pfosten dazwischen: jeder fällt für sich
+		var parts := _parts(pool, tris)
+		if parts.size() > 1:
+			for g: Part in parts:
+				var at := b.frame * ((g.lo + g.hi) * 0.5)
+				_leaf(b, s, pool, g.tris, g.lo, g.hi, at, at.distance_to(s.pos), rest, rng, true)
+			return
 	var t0 := Time.get_ticks_usec()
-	b.zones.append(AABB(lo, hi - lo))
 	var bend := b.sheet and (hi - lo).length() > 1.0 and tris.size() < 3600
 	if bend:
 		tris = _strips(pool, tris, lo, hi)
@@ -396,6 +413,8 @@ static func _leaf(b: Build, s: Spot, pool: Pool, tris: PackedInt32Array, lo: Vec
 	bit.delay = late
 	t0 = Time.get_ticks_usec()
 	bit.mesh = _mesh(b, surf)
+	bit.airy = b.sheet or b.slim
+	bit.hull = _hull(surf, (lo + hi) * 0.5)
 	var back: Dictionary = {}
 	for k in [-1, -2]:
 		if surf.has(k):
@@ -404,6 +423,111 @@ static func _leaf(b: Build, s: Spot, pool: Pool, tris: PackedInt32Array, lo: Vec
 		bit.shade = _mesh(b, back)
 	b.clock[5] += Time.get_ticks_usec() - t0
 	b.bits.append(bit)
+
+
+## Was sich nicht berührt, gehört nicht zusammen: [Dreiecke, Hülle (2)] je zusammenhängendem Teil.
+static func _parts(pool: Pool, tris: PackedInt32Array) -> Array:
+	var up := PackedInt32Array()  # Verweis auf das Teil, in dem es aufgegangen ist
+	var seen: Dictionary = {}
+	var mine := PackedInt32Array()
+	for t in range(0, tris.size(), 4):
+		var root := -1
+		for k in 3:
+			var key := Vector3i((pool.p[tris[t + k]] * 100.0).round())
+			var r: int = seen.get(key, -1)
+			if r >= 0:
+				while up[r] != r:
+					r = up[r]
+				if root < 0:
+					root = r
+				elif root != r:
+					up[r] = root
+		if root < 0:
+			root = up.size()
+			up.append(root)
+		for k in 3:
+			seen[Vector3i((pool.p[tris[t + k]] * 100.0).round())] = root
+		mine.append(root)
+	var boxes: Dictionary = {}
+	for i in mine.size():
+		var r := mine[i]
+		while up[r] != r:
+			r = up[r]
+		mine[i] = r
+		for k in 3:
+			var v := pool.p[tris[i * 4 + k]]
+			boxes[r] = (boxes[r] as AABB).expand(v) if boxes.has(r) else AABB(v, Vector3.ZERO)
+	# Träger stecken nur ineinander, ohne gemeinsame Ecken: Hüllen, die sich berühren, zusammenlegen
+	var order: Array = boxes.keys()
+	order.sort_custom(func(a: int, c: int) -> bool: return (boxes[a] as AABB).position.x < (boxes[c] as AABB).position.x)
+	for i in order.size():
+		var a: AABB = (boxes[order[i]] as AABB).grow(0.04)
+		for j in range(i + 1, order.size()):
+			var c: AABB = boxes[order[j]]
+			if c.position.x > a.end.x:
+				break
+			if a.intersects(c.grow(0.001)):
+				var r: int = order[i]
+				var q: int = order[j]
+				while up[r] != r:
+					r = up[r]
+				while up[q] != q:
+					q = up[q]
+				up[q] = r
+	var out: Dictionary = {}
+	for i in mine.size():
+		var r := mine[i]
+		while up[r] != r:
+			r = up[r]
+		if not out.has(r):
+			out[r] = Part.new()
+		var g: Part = out[r]
+		for k in 4:
+			g.tris.push_back(tris[i * 4 + k])
+		var bb: AABB = boxes[mine[i]]
+		g.lo = g.lo.min(bb.position)
+		g.hi = g.hi.max(bb.end)
+	return out.values()
+
+
+## Die äußersten Punkte in 14 Richtungen: Daraus baut die Physik die wahre Form. Ein Kasten um eine schräge
+## Dachplatte wäre viel zu dick, anderes läge dann sichtbar in der Luft darauf.
+static func _hull(surf: Dictionary, mid: Vector3) -> PackedVector3Array:
+	var top := PackedFloat32Array()
+	var best := PackedVector3Array()
+	top.resize(14)
+	top.fill(-INF)
+	best.resize(14)
+	var dirs := PackedVector3Array([Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD])
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			for z: float in [-1.0, 1.0]:
+				dirs.append(Vector3(x, y, z))
+	for si: int in surf:
+		if si < 0:
+			continue
+		var vs := (surf[si] as Acc).v
+		for i in range(0, vs.size(), maxi(vs.size() / 90, 1)):
+			var v := vs[i]
+			for k in 14:
+				var h := v.dot(dirs[k])
+				if h > top[k]:
+					top[k] = h
+					best[k] = v
+	var out := PackedVector3Array()
+	if top[0] == -INF:
+		return out
+	for v in best:
+		var q := (v - mid) * 0.92
+		if not out.has(q):
+			out.append(q)
+	if out.size() < 4:
+		return PackedVector3Array()
+	# ganz flache Stücke bekommen etwas Dicke, sonst hat die Physik keinen Körper
+	var n := (out[1] - out[0]).cross(out[2] - out[0]).normalized() * 0.04
+	for v in out.duplicate():
+		out.append(v + n)
+	return out
 
 
 ## Blech und Träger quer in Streifen teilen, damit sie sich verbiegen lassen
@@ -746,6 +870,7 @@ static func _timber(b: Build, s: Spot, rng: RandomNumberGenerator) -> void:
 		bit.dist = d
 		bit.delay = s.delay(d)
 		bit.mesh = shapes[k]
+		bit.own = true
 		bit.turn = Basis.from_euler(Vector3(rng.randf_range(-0.2, 0.2), (PI * 0.5 if rng.randf() < 0.5 else 0.0) + rng.randf_range(-0.15, 0.15), rng.randf_range(-0.25, 0.25)))
 		b.bits.append(bit)
 

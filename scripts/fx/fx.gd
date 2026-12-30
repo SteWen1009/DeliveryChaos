@@ -230,6 +230,21 @@ static func _shared_smoke() -> Material:
 	return _tex["smoke"]
 
 
+## Feiner Staub: hauchdünne Schleier ohne harte Ränder. Direkt vor der Kamera löst er sich auf, damit man etwas sieht.
+static func dust_material() -> Material:
+	if not _tex.has("dust"):
+		var m := smoke_material(Color.WHITE, true, true, 3.0)
+		m.albedo_texture = load("res://assets/t/yard/dust.png")
+		m.normal_enabled = false
+		m.normal_texture = null
+		m.backlight = Color(0.30, 0.29, 0.28)
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		m.distance_fade_min_distance = 5.0
+		m.distance_fade_max_distance = 22.0
+		_tex["dust"] = m
+	return _tex["dust"]
+
+
 ## Runder, weich auslaufender Punkt.
 static func dot_tex() -> Texture2D:
 	if not _tex.has("dot"):
