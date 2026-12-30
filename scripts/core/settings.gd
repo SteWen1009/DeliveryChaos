@@ -80,6 +80,7 @@ var rumble: bool = true
 ## Minikarte: false = Norden oben (ganze Karte), true = der Pfeil bleibt in der Mitte und zeigt nach oben, die Karte dreht sich
 var map_rotate: bool = false
 var rumble_strength: float = 1.0
+var pad_style: int = 0  ## Knopfbeschriftung: 0 = automatisch erkennen, 1 = Xbox, 2 = Nintendo (siehe Pads)
 var fullscreen: bool = true
 var vsync: bool = true
 var show_fps: bool = false
@@ -96,6 +97,8 @@ var best_points: int = 0
 func _ready() -> void:
 	_setup_input()
 	load_settings()
+	Pads.test_nintendo = App.test_mode and OS.get_environment("DC_NINTENDO") != ""
+	Pads.update()
 	if App.quality_override >= 0:
 		apply_preset(clampi(App.quality_override, 0, 3))
 	_apply_env_levels()
@@ -125,6 +128,7 @@ func load_settings() -> void:
 		gfx[key] = clampi(int(cf.get_value("graphics", key, gfx[key])), 0, (opt[2] as Array).size() - 1)
 	rumble = bool(cf.get_value("input", "rumble", rumble))
 	map_rotate = bool(cf.get_value("input", "map_rotate", map_rotate))
+	pad_style = clampi(int(cf.get_value("input", "pad_style", pad_style)), 0, 2)
 	rumble_strength = clampf(float(cf.get_value("input", "rumble_strength", rumble_strength)), 0.0, 1.0)
 	# Bis Version 2.1 war das Fenster der Standard. Einmal auf Vollbild umstellen, danach gilt die eigene Wahl.
 	if int(cf.get_value("meta", "version", 1)) >= VERSION:
@@ -157,6 +161,7 @@ func save_settings() -> void:
 	cf.set_value("input", "rumble", rumble)
 	cf.set_value("input", "map_rotate", map_rotate)
 	cf.set_value("input", "rumble_strength", rumble_strength)
+	cf.set_value("input", "pad_style", pad_style)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("video", "vsync", vsync)
 	cf.set_value("video", "show_fps", show_fps)
@@ -195,9 +200,8 @@ func apply_window() -> void:
 # --- Eingabe ---------------------------------------------------------------
 
 func _setup_input() -> void:
-	# Godot belegt Menü-Bestätigung/Zurück nur mit Tastatur: Xbox A bestätigt, B geht zurück.
-	_add_joy_button_if_missing(&"ui_accept", JOY_BUTTON_A)
-	_add_joy_button_if_missing(&"ui_cancel", JOY_BUTTON_B)
+	# Menü-Bestätigung und Zurück am Controller legt Pads fest (Nintendo hat A und B vertauscht).
+	# Die Knöpfe hier sind nach ihrer Lage benannt: A unten, B rechts, X links, Y oben.
 	_action("cart_forward", [KEY_W, KEY_UP], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("cart_back", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_action("cart_left", [KEY_A, KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
@@ -301,12 +305,3 @@ func _apply_env_levels() -> void:
 		var kv := part.split("=")
 		if kv.size() == 2 and gfx.has(kv[0].strip_edges()):
 			gfx[kv[0].strip_edges()] = int(kv[1])
-
-
-func _add_joy_button_if_missing(action: StringName, button: int) -> void:
-	for e in InputMap.action_get_events(action):
-		if e is InputEventJoypadButton and (e as InputEventJoypadButton).button_index == button:
-			return
-	var ev := InputEventJoypadButton.new()
-	ev.button_index = button
-	InputMap.action_add_event(action, ev)

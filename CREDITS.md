@@ -139,3 +139,7 @@ Von [ambientCG.com](https://ambientcg.com), Lizenz CC0 1.0, unter `assets/textur
 - `assets/t/fir/twig.png` ist aus Zweigen des Fotoscans „Fir Sapling Medium“ (oben) zu einem ganzen Ast zusammengesetzt.
 - Die Sackkarre ist der Fotoscan „Hand Truck“ (oben) mit eigenen Griffen, Stützrollen und Trittblech.
 - Schrift: Bahnschrift / Segoe UI (Windows-Systemschrift).
+
+## Steam-Anbindung
+- [GodotSteam](https://godotsteam.com) GDExtension 4.24 von Gramps und Mitwirkenden, MIT-Lizenz (`addons/godotsteam/license.md`).
+- `steam_api64.dll`: Steamworks SDK, © Valve Corporation. Steam ist eine Marke der Valve Corporation. Delivery Chaos ist kein offizielles Steam-Spiel.

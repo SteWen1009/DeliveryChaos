@@ -34,6 +34,10 @@ var _settings: SettingsScreen
 var _result: Control
 var _last_delivered: int = -1
 var _freeze: float = 0.0
+var _time_title: Label
+var _time_panel: PanelContainer
+var _map_panel: PanelContainer
+var _versus: VersusHud  ## nur im Mehrspieler
 
 
 func setup(g: DeliveryGame, c: Cart, r: CameraRig, info: Dictionary) -> void:
@@ -52,6 +56,10 @@ func setup(g: DeliveryGame, c: Cart, r: CameraRig, info: Dictionary) -> void:
 	_build_top_right()
 	_build_bottom(info)
 	_build_center()
+	if game is VersusGame:
+		_versus = VersusHud.new()
+		_versus.setup(self, game as VersusGame)
+		_root.add_child(_versus)
 	game.changed.connect(_refresh)
 	game.message.connect(_add_message)
 	game.countdown.connect(_on_countdown)
@@ -191,10 +199,12 @@ func _build_top_right() -> void:
 	tp.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	tp.position = Vector2(-36.0, 30.0)
 	_root.add_child(tp)
+	_time_panel = tp
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", -4)
 	tp.add_child(v)
-	v.add_child(UiKit.label("ÜBERLEBT", 15, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
+	_time_title = UiKit.label("ÜBERLEBT", 15, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT)
+	v.add_child(_time_title)
 	_time_label = UiKit.label("0:00", 54, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	_time_label.custom_minimum_size = Vector2(190.0, 0.0)
 	v.add_child(_time_label)
@@ -208,6 +218,7 @@ func _build_bottom(info: Dictionary) -> void:
 	mp.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	mp.position = Vector2(36.0, -36.0)
 	_root.add_child(mp)
+	_map_panel = mp
 	var mm := MiniMap.new()
 	_minimap = mm
 	mm.game = game
@@ -257,7 +268,8 @@ func _build_center() -> void:
 func _process(delta: float) -> void:
 	if game == null:
 		return
-	_time_label.text = Leaderboard.clock(game.run_time)
+	if _versus == null:
+		_time_label.text = Leaderboard.clock(game.run_time)
 	_level_label.text = "ZÜNDZEIT  ~%d s" % roundi(game.fuse_for(game.delivered) * 0.9)
 	_speed_label.text = "%d" % roundi(absf(cart.forward_speed) * 3.6)
 	_update_cards()
@@ -417,7 +429,12 @@ func _on_countdown(n: int) -> void:
 
 func _on_round_over(result: Dictionary) -> void:
 	_markers.visible = false
-	_show_result(result)
+	if _versus != null:
+		close_pause()
+		_result = _overlay()
+		_versus.fill_result(_result, result)
+	else:
+		_show_result(result)
 
 
 func _killer_text(result: Dictionary) -> String:
@@ -504,7 +521,7 @@ func toggle_pause() -> void:
 	if is_instance_valid(_settings):  # Menü-Taste in den Einstellungen: erst die schließen
 		_settings.close()
 		return
-	if game.state == DeliveryGame.State.ENDED or game.state == DeliveryGame.State.BOOM:
+	if game.state == DeliveryGame.State.BOOM or _result != null or (game.state == DeliveryGame.State.ENDED and _versus == null):
 		return
 	if _pause != null:
 		_pause.queue_free()
@@ -512,7 +529,8 @@ func toggle_pause() -> void:
 		get_tree().paused = false
 		cart.input_locked = game.state != DeliveryGame.State.RUNNING
 		return
-	get_tree().paused = true
+	get_tree().paused = _versus == null  # im Mehrspieler läuft alles weiter
+	cart.input_locked = true
 	_pause = _overlay()
 	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.94), 12, Color(UiKit.accent(), 0.5))
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -522,22 +540,33 @@ func toggle_pause() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
-	v.add_child(UiKit.label("PAUSE", 54, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UiKit.label("PAUSE" if _versus == null else "MENÜ", 54, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
+	if _versus != null:
+		v.add_child(UiKit.label("Die Runde läuft weiter!", 20, Color(1.0, 0.7, 0.4), true, HORIZONTAL_ALIGNMENT_CENTER))
 	var resume := UiKit.button("WEITER", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	resume.pressed.connect(func(): Audio.ui_click(); toggle_pause())
 	v.add_child(resume)
 	var restart := UiKit.button("NEUSTART", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	restart.pressed.connect(func(): Audio.ui_click(); App.goto_arena())
-	v.add_child(restart)
+	if _versus == null:
+		v.add_child(restart)
+	else:
+		restart.queue_free()
 	var setup_btn := UiKit.button("EINSTELLUNGEN", UiKit.AUTO, 26, Vector2(360.0, 60.0))
 	setup_btn.pressed.connect(func() -> void:
 		Audio.ui_click()
 		_open_settings(setup_btn))
 	v.add_child(setup_btn)
-	var menu := UiKit.button("HAUPTMENÜ", UiKit.AUTO, 26, Vector2(360.0, 60.0))
-	menu.pressed.connect(func(): Audio.ui_click(); App.goto_menu())
+	var menu := UiKit.button("HAUPTMENÜ" if _versus == null else "AUFGEBEN", UiKit.AUTO, 26, Vector2(360.0, 60.0))
+	if _versus != null and (game as VersusGame).out:
+		menu.text = "ZURÜCK ZUR LOBBY"
+	menu.pressed.connect(func() -> void:
+		Audio.ui_click()
+		if _versus != null:
+			Net.back_to_lobby()
+		App.goto_menu())
 	v.add_child(menu)
-	UiNav.ring([resume, restart, setup_btn, menu])
+	UiNav.ring([resume, restart, setup_btn, menu] if _versus == null else [resume, setup_btn, menu])
 	UiNav.focus(resume)
 
 
@@ -555,8 +584,34 @@ func _open_settings(back_to: Control) -> void:
 			UiNav.focus(back_to))
 
 
+## Menü sofort zu, z. B. weil im Mehrspieler gerade eine Bombe hochgeht.
+func close_pause() -> void:
+	if is_instance_valid(_settings):
+		_settings.queue_free()
+		_settings = null
+	if _pause != null:
+		_pause.queue_free()
+		_pause = null
+
+
 func is_paused() -> bool:
 	return _pause != null
+
+
+# --- Mehrspieler ------------------------------------------------------------------
+
+func set_others(carts: Dictionary) -> void:
+	_minimap.others = carts
+
+
+## Zuschauen: Karte und Tacho folgen dem anderen Wagen, die Anzeigen kommen zurück.
+func watch(c: Cart, player_name: String) -> void:
+	cart = c
+	_minimap.cart = c
+	_minimap.watching = true
+	for p: Control in [_time_panel, _map_panel, _speed_label.get_parent()]:
+		p.create_tween().tween_property(p, "modulate:a", 1.0, 0.3)
+	_versus.watch(player_name)
 
 
 # --- Kompass ---------------------------------------------------------------------
@@ -716,6 +771,8 @@ class MiniMap extends Control:
 
 	var game: DeliveryGame
 	var cart: Cart
+	var others: Dictionary = {}  ## Mitspieler: id -> RemoteCart
+	var watching: bool = false
 	var rotating: bool = false
 
 	var _f := Vector2(0.0, -1.0)  ## Fahrtrichtung in Weltkoordinaten (x, z)
@@ -806,6 +863,14 @@ class MiniMap extends Control:
 		_map.show_behind_parent = true
 		add_child(_map)
 
+	func _arrow(at: Vector2, f: Vector2, r: float, col: Color) -> void:
+		var perp := Vector2(-f.y, f.x)
+		var pts := PackedVector2Array([at + f * r, at - f * r * 0.6 + perp * r * 0.6, at - f * r * 0.6 - perp * r * 0.6])
+		draw_colored_polygon(pts, col)
+		if col != Color.WHITE:
+			pts.append(pts[0])
+			draw_polyline(pts, Color(0, 0, 0, 0.8), 1.2, true)
+
 	func _draw() -> void:
 		rotating = Settings.map_rotate and cart != null
 		if rotating:
@@ -832,7 +897,14 @@ class MiniMap extends Control:
 			var km := _w2m(game.cooler.position.x, game.cooler.position.z)
 			draw_circle(km, 5.0, Color(0.4, 0.8, 1.0))
 			draw_arc(km, 5.0, 0.0, TAU, 14, Color.WHITE, 1.2)
-		for b: Bomb in game.live_bombs():
+		for id: int in others:
+			var rc: RemoteCart = others[id]
+			if rc == cart:
+				continue
+			var rp := _w2m(rc.global_position.x, rc.global_position.z)
+			var rd := _w2m(rc.global_position.x + rc.get_forward().x, rc.global_position.z + rc.get_forward().z) - rp
+			_arrow(rp, rd.normalized() if rd.length() > 0.01 else Vector2.UP, 8.5, rc.model.get_color())
+		for b: Bomb in ([] if watching else game.live_bombs()):
 			if b.carried:
 				continue
 			var m := _w2m(b.global_position.x, b.global_position.z)
@@ -846,8 +918,7 @@ class MiniMap extends Control:
 		if not rotating:
 			var fwd2 := cart.get_forward()
 			f = Vector2(fwd2.x, fwd2.z).normalized()
-		var perp := Vector2(-f.y, f.x)
-		draw_colored_polygon(PackedVector2Array([cp + f * 10.0, cp - f * 6.0 + perp * 6.0, cp - f * 6.0 - perp * 6.0]), Color.WHITE)
+		_arrow(cp, f, 10.0, cart.model.get_color() if watching else Color.WHITE)
 		if rotating:
 			# Nordmarke am Kartenrand (Norden = -Z)
 			var n := Vector2(Vector2(0.0, -1.0).dot(_r), -Vector2(0.0, -1.0).dot(_f))

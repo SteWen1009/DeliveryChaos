@@ -10,3 +10,4 @@
 /.gitignore export-ignore
 /.editorconfig export-ignore
 /tools/zip_bauen.sh export-ignore
+/tools/lobby_test.py export-ignore

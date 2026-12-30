@@ -59,6 +59,17 @@ func bind(cart: Cart) -> void:
 	_apply_mode_visibility()
 
 
+## Einem anderen Wagen folgen (Zuschauen im Mehrspieler).
+func watch(cart: Cart) -> void:
+	target = cart
+	_cine_t = -1.0
+	mode = Mode.THIRD
+	look_yaw = 0.0
+	look_pitch = 0.0
+	snap()
+	_apply_mode_visibility()
+
+
 func make_current() -> void:
 	camera.current = true
 
@@ -188,8 +199,8 @@ func _process(dt: float) -> void:
 
 func _update(dt: float, instant: bool) -> void:
 	# Rechter Stick
-	var sx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
-	var sy := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+	var sx := Input.get_joy_axis(Pads.device, JOY_AXIS_RIGHT_X)
+	var sy := Input.get_joy_axis(Pads.device, JOY_AXIS_RIGHT_Y)
 	if absf(sx) > 0.2 or absf(sy) > 0.2:
 		look_yaw = clampf(look_yaw - sx * 2.4 * dt, -PI, PI)
 		look_pitch = clampf(look_pitch - sy * 1.6 * dt, -0.6, 0.7)

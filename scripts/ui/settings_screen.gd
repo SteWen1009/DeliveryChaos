@@ -34,6 +34,7 @@ var _done: Button
 var _preset_row: ChoiceRow
 var _fps_row: ChoiceRow
 var _rows: Dictionary = {}
+var _pad_words: Array = []  ## [Label, Knopf] in der Tastenübersicht
 var _tab := 0
 var _start_gfx: Dictionary
 
@@ -235,6 +236,14 @@ func _build_controls() -> VBoxContainer:
 	var v := _page_box()
 	v.add_child(_controls_table())
 	v.add_child(_section("CONTROLLER"))
+	var pad := ChoiceRow.new().setup("Knöpfe anzeigen wie", ["Automatisch", "Xbox", "Nintendo"], Settings.pad_style,
+		"Automatisch erkennt Nintendo-Controller selbst. Bei Nintendo bestätigt im Menü der rechte Knopf (A), zurück geht der untere (B).")
+	pad.value_changed.connect(func(i: int) -> void:
+		Settings.pad_style = i
+		Pads.update()
+		get_tree().call_group(&"dc_glyph", &"refresh")
+		_name_pads())
+	_add(v, pad)
 	_switch(v, "Vibration", ["Aus", "An"], Settings.rumble,
 		"Der Controller vibriert bei Aufprall, Landung, Boost, Lieferung, Explosion und verlorener Bombe.",
 		func(on: bool) -> void:
@@ -265,12 +274,22 @@ func _controls_table() -> Control:
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 6)
 			for k: String in e[col + 1]:
-				h.add_child(Glyph.key(k, 27.0) if col == 0 else Glyph.pad(k, 27.0))
+				h.add_child(Glyph.key(k, 27.0) if col == 0 else Glyph.pad(k, 27.0, Glyph.When.ALWAYS, true))
 			if col == 1:
-				h.add_child(UiKit.label({"LS": "Linker Stick", "RS": "Rechter Stick", "VIEW": "Ansicht-Taste", "MENU": "Menü-Taste"}.get(
-					str(e[2][0]) if not (e[2] as Array).is_empty() else "", "" if not (e[2] as Array).is_empty() else "–"), 16, UiKit.MUTED, false))
+				var l := UiKit.label("", 16, UiKit.MUTED, false)
+				h.add_child(l)
+				_pad_words.append([l, str(e[2][0]) if not (e[2] as Array).is_empty() else "–"])
 			grid.add_child(h)
+	_name_pads()
 	return panel
+
+
+## Wörter neben den Symbolen, passend zum Controller.
+func _name_pads() -> void:
+	var n := Pads.nintendo()
+	var words := {"LS": "Linker Stick", "RS": "Rechter Stick", "VIEW": "Minus-Taste" if n else "Ansicht-Taste", "MENU": "Plus-Taste" if n else "Menü-Taste", "–": "–"}
+	for w: Array in _pad_words:
+		(w[0] as Label).text = words.get(w[1], "")
 
 
 # --- Hilfen -------------------------------------------------------------------------

@@ -21,10 +21,13 @@ var _busy: bool = false
 var _loading: Control
 var _fps: Label
 var _fps_t: float = 0.0
+var _toast: PanelContainer
+var _toast_text: Label
+var _toast_n: int = 0
 
 const TIPS: PackedStringArray = [
 	"Schau auf die Uhren oben: Die Bombe mit der kleinsten Zahl zuerst.",
-	"Mit E bzw. B am Controller stellst du eine Bombe ab, wenn eine andere dringender wird.",
+	"Mit E bzw. {B} am Controller stellst du eine Bombe ab, wenn eine andere dringender wird.",
 	"Kühlspray friert alle Zünder für ein paar Sekunden ein.",
 	"Drei Lieferungen in der richtigen Reihenfolge geben einen Bonus.",
 	"Leuchtende Felder am Boden schieben dich an.",
@@ -66,6 +69,7 @@ func _ready() -> void:
 	ThemeDB.get_default_theme().default_font = UiKit.font(true)
 	add_child(UiNav.new())
 	_build_fps()
+	_build_toast()
 	_fade_layer = CanvasLayer.new()
 	_fade_layer.layer = 100
 	add_child(_fade_layer)
@@ -108,6 +112,62 @@ func _process(delta: float) -> void:
 	if Settings.show_fps and _fps_t <= 0.0:
 		_fps_t = 0.25
 		_fps.text = "%d FPS" % roundi(Engine.get_frames_per_second())
+
+
+# --- Mehrspieler --------------------------------------------------------------------
+
+## Kleine Nachricht oben in der Mitte, in jedem Bildschirm (Einladungen).
+func _build_toast() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 98
+	add_child(layer)
+	_toast = UiKit.panel(Color(0.02, 0.035, 0.055, 0.95), 10, Color(UiKit.accent(), 0.8))
+	_toast.visible = false
+	var wide := CenterContainer.new()
+	wide.anchor_right = 1.0
+	wide.offset_top = 24.0
+	wide.offset_bottom = 70.0
+	wide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(wide)
+	wide.add_child(_toast)
+	_toast_text = UiKit.label("", 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER)
+	_toast.add_child(_toast_text)
+
+
+func toast(text: String, seconds: float = 7.0) -> void:
+	_toast_text.text = text
+	_toast.visible = true
+	_toast_n += 1
+	var n := _toast_n
+	await get_tree().create_timer(seconds, true, false, true).timeout
+	if n == _toast_n:
+		_toast.visible = false
+
+
+## Net steht in der Autoload-Reihe nach App und meldet sich hier an.
+func hook_net() -> void:
+	Net.round_started.connect(_on_net_round)
+	Net.lobby_opened.connect(func() -> void:
+		_toast.visible = false
+		if get_tree().current_scene == null or get_tree().current_scene.scene_file_path != SCENE_MENU:
+			_go_when_free(SCENE_MENU))  # das Menü öffnet die Lobby dann selbst
+	Net.invited.connect(func(_lobby: int, who: String) -> void:
+		toast("%s lädt dich zu einer Runde ein!   Hauptmenü  >  MEHRSPIELER  >  BEITRETEN" % who))
+
+
+func _on_net_round() -> void:
+	var id := Net.round_id
+	while _busy:
+		await get_tree().process_frame
+	if Net.in_round and Net.round_id == id:
+		change_scene(SCENE_ARENA)
+
+
+func _go_when_free(path: String) -> void:
+	while _busy:
+		await get_tree().process_frame
+	change_scene(path)
 
 
 func goto_menu() -> void:
@@ -156,7 +216,7 @@ static func headless() -> bool:
 ## Ladebild: Foto der Karte, Name und ein Tipp.
 func _show_loading() -> void:
 	_hide_loading()
-	var m: Dictionary = Maps.LIST[Settings.map]
+	var m: Dictionary = Maps.LIST[Net.map if Net.in_round else Settings.map]
 	_loading = Control.new()
 	_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade_layer.add_child(_loading)
@@ -175,7 +235,7 @@ func _show_loading() -> void:
 	_loading.add_child(v)
 	v.add_child(UiKit.label("WIRD GELADEN ...", 22, UiKit.accent(), true))
 	v.add_child(UiKit.label(str(m["name"]), 84, UiKit.PAPER, true))
-	v.add_child(UiKit.label("Tipp: " + TIPS[randi() % TIPS.size()], 24, UiKit.PAPER))
+	v.add_child(UiKit.label("Tipp: " + TIPS[randi() % TIPS.size()].replace("{B}", Pads.label("B")), 24, UiKit.PAPER))
 
 
 func _hide_loading() -> void:

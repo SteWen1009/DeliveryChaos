@@ -2,7 +2,7 @@
 
 **Bombenkurier.** Auf der Karte liegen immer drei scharfe Bomben. Lade sie auf deinen Wagen und bring jede zur Station mit
 der passenden Zahl – die mit der kürzesten Zündzeit zuerst. Es gibt keine Rundenzeit: Gezählt wird, **wie viele Bomben du
-schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, eine Bestenliste je Karte.
+schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, eine Bestenliste je Karte – und ein Mehrspieler über Steam für bis zu fünf Leute.
 
 | | |
 |---|---|
@@ -11,6 +11,8 @@ schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, eine Bestenliste je Kar
 | ![Explosion](docs/explosion.jpg) | ![Ego-Ansicht](docs/ego.jpg) |
 
 ![Die fünf Wagen](docs/wagen.jpg)
+
+![Mehrspieler](docs/mehrspieler.jpg)
 
 ## Starten (Windows)
 **`DeliveryChaos.bat` doppelklicken – mehr ist nicht nötig.**
@@ -65,6 +67,22 @@ Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoc
 - **Kühlspray** taucht ab und zu auf und friert deine Zünder 6 Sekunden ein. **Boost-Felder** und Rampen geben Schub.
 - Ein harter Aufprall wirft die Bombe vom Wagen (wie hart, hängt vom Wagen ab). Mit **E** stellst du sie selbst ab, wenn eine andere dringender ist.
 
+## Mehrspieler (über Steam)
+Hauptmenü → **Mehrspieler**. Bis zu **5 Spieler**, **5 Minuten**: Wer die meisten Bomben abliefert, gewinnt (bei Gleichstand zählen die Punkte).
+- Jeder hat **eigene Bomben**, die der anderen sieht man nicht. Die Wagen der anderen fahren mit, man kann sie rammen.
+- Geht dir eine Bombe hoch, bist du **raus** und schaust den anderen zu (links/rechts wechselt). Bleibt nur einer übrig, hat er sofort gewonnen.
+- Diese Runden zählen **nicht** für die Bestenliste.
+
+**So kommt man zusammen:** Alle starten Steam und Delivery Chaos (gleiche Version). Einer klickt auf **Neue Runde erstellen** und lädt rechts seine
+Steam-Freunde ein. Die anderen nehmen die Einladung in Steam an oder gehen im Spiel auf **Mehrspieler → Beitreten**. Der Gastgeber wählt die Karte und startet.
+
+**Spacewar:** Das Spiel hat keine eigene Steam-Seite und benutzt deshalb Steams Testzugang (App-ID 480). Steam zeigt darum „Spacewar“ als laufendes Spiel an, und wer
+eingeladen wird, muss Delivery Chaos **schon offen haben**. Mit einer eigenen App-ID (Steam Direct, einmalig rund 100 US-Dollar) fiele beides weg, geändert würde nur
+`APP_ID` in `scripts/net/steam_link.gd`.
+
+Technik: `scripts/net/net.gd` (Lobby, Runde, Ergebnis), `steam_link.gd` (GodotSteam), `remote_cart.gd` (fremde Wagen), `scripts/game/versus_game.gd`, `versus_hud.gd`, `scripts/ui/lobby_screen.gd`.
+Jeder rechnet seinen Wagen und seine Bomben selbst und meldet Bewegung und Spielstand. Nur Windows; ohne Steam läuft alles andere normal.
+
 ## Karten
 Hauptmenü → **Spielen** → Karte wählen.
 - **Industriehof:** draußen in der Abendsonne. Containerterminal mit Portalkran, Fabrikfassade, Silos, Röhrenlager, Baustelle,
@@ -107,10 +125,14 @@ Die Regeln verhindern fremde Namen, schlechtere und unmögliche Ergebnisse; ein 
 ## Weitergeben
 `tools/zip_bauen.sh` baut aus dem letzten Commit `build/DeliveryChaos.zip`. Entpacken, `DeliveryChaos.bat` doppelklicken, fertig (Windows 64 Bit).
 
-## Controller (Xbox)
+## Controller (Xbox und Nintendo)
 Alle Menüs (auch Karten- und Wagenauswahl, Einstellungen, Pause, Ergebnis): Steuerkreuz/linker Stick wählen, **A** bestätigen, **B** zurück, **LB/RB** Reiter wechseln. Gedrückt halten läuft weiter. Die passenden Knöpfe stehen direkt auf den Feldern, sobald du den Controller benutzt; mit der Maus ist nur markiert, worüber der Zeiger steht. Den Namen kann man mit der Bildschirmtastatur eintippen (**X** löscht, **Y** Leerzeichen). Im Spiel: **RT** Gas, **LT** Bremse/Rückwärts, linker Stick lenken,
 **A** springen, **Y** Kamera, rechter Stick umsehen, **X** zurücksetzen, **Menü-Taste** (die mit den drei Strichen) öffnet das Pause-Menü, **Back** (Ansicht-Taste) schaltet die Minikarte um. Der Controller **vibriert** bei Aufprall, Landung, Sprung, Boost, Bombe aufnehmen/abliefern/verlieren, Explosion
 und Countdown, dazu ein leises Rattern beim schnellen Fahren und Driften. Einstellungen → **Steuerung**: Vibration an/aus und Stärke.
+
+**Nintendo (Switch Pro Controller, Joy-Con-Paar):** wird erkannt, dann stehen überall die Nintendo-Knöpfe. Im Menü bestätigt **A** (rechts) und **B** (unten) geht zurück.
+In der Runde zählt die Lage: **B** (unten) springt, **A** (rechts) stellt die Bombe ab, **Y** (links) stellt den Wagen auf, **X** (oben) wechselt die Kamera, **ZR/ZL** Gas und Bremse,
+**+** Pause. Wird er falsch erkannt: Einstellungen → Steuerung → **Knöpfe anzeigen wie**.
 
 ## Musik und Töne
 `assets/audio/Music.mp3` (freie Musik) läuft im Menü und in der Runde, **M** schaltet sie stumm.
@@ -125,6 +147,7 @@ DC_GFX="gi=2,fog=1" Godot_console.exe --path . -- --test-shots <Ordner> --look  
 ```
 `DC_PLAY=<Sekunden>` lässt dabei einen Autopiloten eine Runde spielen, `DC_MAP=0…3` wählt die Karte, `DC_CART=0…4` den Wagen, `DC_SIDE=1` filmt
 von der Seite. `DC_SIM=1` misst mit `--headless --fixed-fps 60` ohne Bilder, wie weit der Autopilot kommt. Tests ändern nie deine Einstellungen.
+Mehrspieler ohne Steam testen: `python tools/lobby_test.py 8800` starten, dann mehrere Spiele mit `DC_LOBBY=host:2` bzw. `DC_LOBBY=join` und `-- --test-shots <Ordner> --relay 8800 --relay-id <1, 2, …>`.
 **Nach neuen oder geänderten Assets die Nummer in `version.txt` erhöhen** – dann
 richtet `DeliveryChaos.bat` das Projekt beim nächsten Start neu ein.
 

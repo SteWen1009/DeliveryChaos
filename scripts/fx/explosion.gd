@@ -12,6 +12,7 @@ var _light: OmniLight3D
 var _wave: MeshInstance3D
 var _wave_mat: ShaderMaterial
 var _size: float = 7.0
+var _pushes: bool = true
 
 
 ## Rauschvolumen schon beim Laden backen (läuft im Hintergrund).
@@ -33,11 +34,13 @@ static func prepare() -> void:
 	_vol.noise = n
 
 
+## push = false: Bombe eines Mitspielers, sie wirft bei mir nichts um.
 ## dry = nur zum Vorwärmen beim Laden: ohne Ton, ohne Druckwelle, ohne Brandfleck.
-static func spawn(parent: Node3D, pos: Vector3, size: float = 5.4, dry: bool = false) -> Explosion:
+static func spawn(parent: Node3D, pos: Vector3, size: float = 5.4, dry: bool = false, push: bool = true) -> Explosion:
 	prepare()
 	var e := Explosion.new()
 	e._size = size
+	e._pushes = push
 	parent.add_child(e)
 	e.global_position = pos
 	e._build(dry)
@@ -111,7 +114,8 @@ func _build(dry: bool) -> void:
 
 	Audio.play_at("boom", global_position + Vector3.UP, 8.0, 0.9, 34.0)
 	Audio.play_at("boom_low", global_position + Vector3.UP, 9.0, 1.0, 40.0)
-	_push()
+	if _pushes:
+		_push()
 
 
 static func _fire_quad() -> QuadMesh:

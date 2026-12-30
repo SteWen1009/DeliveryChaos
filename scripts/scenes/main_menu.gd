@@ -21,6 +21,8 @@ var _key_light: OmniLight3D
 var _first_button: Button
 var _board_button: Button
 var _settings_button: Button
+var _net_button: Button
+var _lobby: Control
 var _board: Control
 var _settings_overlay: Control
 var _menu_time := 0.0
@@ -205,6 +207,8 @@ func _build_interface() -> void:
 	_first_button = _menu_button("SPIELEN", "Karte aussuchen und losfahren", _open_maps)
 	_first_button.custom_minimum_size.y = 84.0
 	menu.add_child(_first_button)
+	_net_button = _menu_button("MEHRSPIELER", "5 Minuten gegen deine Steam-Freunde", open_lobby)
+	menu.add_child(_net_button)
 	_cart_pick = CartPicker.new()
 	_cart_pick.picked.connect(func(kind: int) -> void:
 		Settings.cart = kind
@@ -223,7 +227,7 @@ func _build_interface() -> void:
 	you.add_child(_name_button)
 	_build_swatches(you)
 	_update_name()
-	UiNav.ring([_first_button, _cart_pick, _board_button, _settings_button, quit, _name_button, _swatch_row])
+	UiNav.ring([_first_button, _net_button, _cart_pick, _board_button, _settings_button, quit, _name_button, _swatch_row])
 
 
 func _panel(parent: Control) -> VBoxContainer:
@@ -309,6 +313,27 @@ func _open_maps() -> void:
 		App.goto_arena())
 
 
+## Mehrspieler-Bildschirm. Kommt man über eine Einladung oder nach einer Runde hierher, geht er von selbst auf.
+func open_lobby() -> void:
+	if is_instance_valid(_lobby) or is_instance_valid(_name_dialog):
+		return
+	for other: Control in [_maps, _board, _settings_overlay]:
+		if is_instance_valid(other):
+			other.get_parent().queue_free()
+	_maps = null
+	_board = null
+	_settings_overlay = null
+	var screen := LobbyScreen.new()
+	_lobby = screen
+	_open(screen)
+	screen.closed.connect(func() -> void:
+		_lobby = null
+		_cart_pick.kind = Settings.cart
+		_cart_pick.refresh()
+		_show_cart()
+		_close(screen, _net_button))
+
+
 func _open_leaderboard() -> void:
 	if is_instance_valid(_board):
 		return
@@ -357,7 +382,9 @@ func _open_name_dialog(mandatory: bool) -> void:
 		_update_name()
 		Online.refresh()
 		_name_dialog = null
-		_close(dialog, _first_button if mandatory else _name_button))
+		_close(dialog, _first_button if mandatory else _name_button)
+		if Net.in_lobby():
+			open_lobby.call_deferred())
 	dialog.cancelled.connect(func() -> void:
 		_name_dialog = null
 		_close(dialog, _name_button))
@@ -424,7 +451,11 @@ func _after_ready() -> void:
 	if not Settings.name_set:
 		_open_name_dialog(true)  # erster Start: Name ist Pflicht
 		return
-	UiNav.focus(_first_button)
+	Net.lobby_opened.connect(open_lobby)
+	if Net.in_lobby() or Net.last_trouble != "":
+		open_lobby()
+	else:
+		UiNav.focus(_first_button)
 	Online.updated.connect(_check_name)
 	Online.refresh()
 

@@ -76,7 +76,7 @@ func _fill() -> void:
 
 func _process(delta: float) -> void:
 	var end := maxf(0.0, _scroll.get_v_scroll_bar().max_value - _scroll.size.y)
-	var stick := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+	var stick := Input.get_joy_axis(Pads.device, JOY_AXIS_RIGHT_Y)
 	if absf(stick) > 0.25:
 		_to += stick * 1100.0 * delta
 	_to = clampf(_to, 0.0, end)

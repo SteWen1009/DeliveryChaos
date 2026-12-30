@@ -225,7 +225,10 @@ func _pad_btn(button: int, pressed: bool = true) -> void:
 	Input.parse_input_event(ev)
 
 
+## Mit DC_NINTENDO=1 wird im Menü der Knopf gedrückt, auf dem bei Nintendo dieser Buchstabe steht.
 func _pad_tap(button: int) -> void:
+	if Pads.test_nintendo and get_tree().current_scene.name != "Arena":
+		button = {JOY_BUTTON_A: JOY_BUTTON_B, JOY_BUTTON_B: JOY_BUTTON_A, JOY_BUTTON_X: JOY_BUTTON_Y, JOY_BUTTON_Y: JOY_BUTTON_X}.get(button, button)
 	_pad_btn(button, true)
 	await get_tree().create_timer(0.12).timeout
 	_pad_btn(button, false)
@@ -669,7 +672,194 @@ func _frametimes() -> void:
 	get_tree().quit(0)
 
 
+## Mehrspieler über tools/lobby_test.py. DC_LOBBY=host:<anzahl> erstellt eine Runde und startet, sobald alle da sind;
+## DC_LOBBY=join tritt bei, DC_WAITINVITE=1 wartet dabei auf eine Einladung. DC_ACTS="12:boom,20:leave" löst zu einer Zeit in der Runde etwas aus. DC_SHOTS=1: Bilder.
+func _lobby() -> void:
+	var job := OS.get_environment("DC_LOBBY").split(":")
+	var pics := OS.get_environment("DC_SHOTS") != ""
+	await _wait(1.5)
+	Settings.player_name = OS.get_environment("DC_NAME")
+	Settings.color_index = 0
+	Settings.cart = Net.my_id() % Carts.LIST.size()
+	var menu := get_tree().current_scene
+	menu.open_lobby()
+	await _frames(3)
+	if job[0] == "host":
+		if pics:
+			await _shot("mp_0_start")
+		menu._lobby._host.pressed.emit()
+		var need := int(job[1])
+		if job.size() > 2:  # die Letzten per Einladung holen
+			await _wait(4.0)
+			if pics:
+				await _shot("mp_1_freunde")
+			for b: Button in menu._lobby._rows.values():
+				b.pressed.emit()
+			await _wait(0.5)
+			if pics:
+				await _shot("mp_1_eingeladen")
+		while Net.people().filter(func(p: Dictionary) -> bool: return p["known"]).size() < need:
+			await get_tree().process_frame
+		await _wait(0.8)
+		if pics:
+			await _shot("mp_1_lobby")
+		print("[MP] Lobby: ", Net.people().map(func(p: Dictionary) -> String: return "%s/%s/%s" % [p["name"], PlayerColors.color_name(p["color"]), Carts.LIST[p["cart"]]["name"]]))
+		if OS.get_environment("DC_PADNAV") != "":
+			for b: Array in [["runter", JOY_BUTTON_DPAD_DOWN], ["runter", JOY_BUTTON_DPAD_DOWN], ["rechts (Farbe)", JOY_BUTTON_DPAD_RIGHT], ["runter", JOY_BUTTON_DPAD_DOWN], ["rechts", JOY_BUTTON_DPAD_RIGHT],
+					["runter", JOY_BUTTON_DPAD_DOWN], ["links", JOY_BUTTON_DPAD_LEFT], ["B", JOY_BUTTON_B]]:
+				await _pad_tap(b[1])
+				print("[MP] pad %s -> %s" % [b[0], _focus_name()])
+			if pics:
+				await _shot("mp_1_pad")
+		if OS.get_environment("DC_NETMAP") != "":
+			Net.pick_map(int(OS.get_environment("DC_NETMAP")))
+			await _wait(0.3)
+		menu._lobby._start.pressed.emit()
+	else:
+		while Net.friends().all(func(f: Dictionary) -> bool: return f["lobby"] == 0):
+			await _wait(0.1)
+		if OS.get_environment("DC_WAITINVITE") != "":
+			while Net.invites.is_empty():
+				await get_tree().process_frame
+			await _wait(0.3)
+			print("[MP] eingeladen von ", Net.invites.values())
+			if pics:
+				await _shot("mp_0_einladung")
+		await _wait(0.2 + 0.15 * Net.my_id())
+		for f in Net.friends():
+			if f["lobby"] != 0:
+				Net.join(f["lobby"])
+				break
+		while not Net.in_lobby():
+			await get_tree().process_frame
+		await _wait(0.6)
+		if pics:
+			await _shot("mp_1_gast")
+	for r in int(OS.get_environment("DC_ROUNDS")) if OS.get_environment("DC_ROUNDS") != "" else 1:
+		while not Net.in_round or not Net.result.is_empty():
+			await get_tree().process_frame
+		await _lobby_round(r, pics)
+		if r + 1 < int(OS.get_environment("DC_ROUNDS")) and Net.is_owner():
+			await _wait(1.0)
+			get_tree().current_scene.hud._versus._again.pressed.emit()
+	await _wait(0.5)
+	Net.back_to_lobby()
+	App.goto_menu()
+	await _wait(2.0)
+	print("[MP] zurueck: lobby offen=", is_instance_valid(get_tree().current_scene._lobby), " leute=", Net.people().size())
+	if pics:
+		await _shot("mp_9_zurueck")
+	get_tree().quit(0)
+
+
+func _lobby_round(r: int, pics: bool) -> void:
+	await _arena_ready()
+	if pics:
+		await _wait(0.6)
+		await _shot("mp_%d_warten" % r)
+	await _arena_ready(true)
+	var arena := get_tree().current_scene
+	var game: VersusGame = arena.game
+	if pics:
+		await _shot("mp_%d_los" % r)
+	var bot := BotDriver.new()
+	arena.add_child(bot)
+	bot.setup(arena.cart, game, Maps.nav())
+	bot.skill = float(OS.get_environment("DC_SKILL")) if OS.get_environment("DC_SKILL") != "" else 0.8
+	print("[MP] los auf %s, andere=%d, uhr=%.2f" % [Maps.map_name(), arena.others.size(), Net.clock()])
+	var acts := Array(OS.get_environment("DC_ACTS").split(",", false))
+	var next := 3.0
+	var k := 0
+	var off := 0.0
+	var off_n := 0
+	var was_out := false
+	var frames := Engine.get_frames_drawn()
+	var t_start := Time.get_ticks_msec()
+	while Net.result.is_empty() and arena == get_tree().current_scene:
+		await get_tree().process_frame
+		if arena != get_tree().current_scene:
+			break
+		for id: int in arena.others:  # Wie weit steht der fremde Wagen neben der gemeldeten Stelle?
+			var c: RemoteCart = arena.others[id]
+			off += c.global_position.distance_to(c._p + c._v * minf(c._age + 0.04, 0.35))
+			off_n += 1
+		while not acts.is_empty() and Net.clock() > float(str(acts[0]).split(":")[0]):
+			var what := str(acts.pop_front()).split(":")[1]
+			print("[MP] %.1f %s" % [Net.clock(), what])
+			match what:
+				"boom":
+					game.most_urgent().left = 0.05
+				"leave":
+					Net.back_to_lobby()
+					App.goto_menu()
+				"quit":
+					get_tree().quit(0)
+					return
+				"pause":
+					arena.hud.toggle_pause()
+					if pics:
+						await _shot("mp_pause")
+					arena.hud.toggle_pause()
+		if game.out and not was_out and game.state == DeliveryGame.State.ENDED:
+			was_out = true
+			print("[MP] %.1f raus, schaue zu: %s" % [Net.clock(), arena.watching])
+			await _wait(1.0)
+			if pics:
+				await _shot("mp_%d_zuschauen" % r)
+			arena.watch_next(1)
+		if pics and Net.clock() > next:
+			next += 4.0
+			k += 1
+			if k < 14:
+				await _shot("mp_%d_spiel%02d" % [r, k])
+	print("[MP] bilder/s %.0f" % ((Engine.get_frames_drawn() - frames) * 1000.0 / (Time.get_ticks_msec() - t_start)))
+	print("[MP] tabelle: ", Net.ranking().map(func(p: Dictionary) -> String: return "%s:%d/%d/%d" % [p["name"], p["delivered"], p["points"], p["life"]]))
+	print("[MP] ERGEBNIS %.1fs %s: %s | abstand %.2f m" % [Net.clock(), Net.result.get("why", "-"), (Net.result.get("rows", []) as Array).map(func(p: Dictionary) -> String:
+		return "%s%s:%d/%d/%d/%.0fs" % ["*" if p["won"] else "", p["name"], p["delivered"], p["points"], p["life"], p["time"]]), off / maxi(off_n, 1)])
+	var g := 0
+	while is_instance_valid(arena) and arena == get_tree().current_scene and arena.hud._result == null and g < 900:
+		await get_tree().process_frame
+		g += 1
+	if pics:
+		await _wait(0.8)
+		await _shot("mp_%d_ergebnis" % r)
+
+
+## Echtes Steam (DC_STEAM=1): private Lobby anlegen, Angaben setzen, wieder verlassen. Lädt niemanden ein.
+func _steam() -> void:
+	await _wait(3.0)
+	var menu := get_tree().current_scene
+	print("[STEAM] problem='%s' freunde online=%d" % [Net.link.problem(), Net.friends().size()])
+	menu.open_lobby()
+	await _wait(1.0)
+	menu._lobby._host.pressed.emit()
+	var t := Time.get_ticks_msec()
+	while not Net.in_lobby() and Time.get_ticks_msec() - t < 16000:
+		await get_tree().process_frame
+	await _wait(1.5)
+	Net.pick_map(3)
+	Net.pick_color(1)
+	await _wait(1.0)
+	print("[STEAM] lobby=%s nach %d ms, ich=%s, karte=%d, version=%s, zeilen=%d" % [Net.in_lobby(), Time.get_ticks_msec() - t, Net.people().map(func(p: Dictionary) -> Array: return [p["known"], p["owner"], p["color"], p["cart"]]), Net.map, Net.link.get_data("dc"), menu._lobby._rows.size()])
+	await _shot("steam_lobby")
+	menu._lobby._go_back()
+	await _wait(1.0)
+	print("[STEAM] verlassen, lobby=", Net.in_lobby(), " knopf=", menu._lobby._host.visible)
+	Net.join(109775240000000001)  # gibt es nicht
+	t = Time.get_ticks_msec()
+	while Net.last_trouble == "" and Time.get_ticks_msec() - t < 17000:
+		await get_tree().process_frame
+	print("[STEAM] falsche Lobby: '%s'" % Net.last_trouble)
+	get_tree().quit(0)
+
+
 func _run() -> void:
+	if OS.get_environment("DC_STEAM") != "":
+		await _steam()
+		return
+	if OS.get_environment("DC_LOBBY") != "":
+		await _lobby()
+		return
 	if OS.get_environment("DC_FT") != "":
 		await _frametimes()
 		return

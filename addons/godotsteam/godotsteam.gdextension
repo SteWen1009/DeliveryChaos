@@ -1,0 +1,12 @@
+; GodotSteam 4.24 (MIT, siehe license.md) – hier liegt nur die Windows-Fassung.
+; Auf anderen Systemen fehlt die Klasse "Steam"; das Spiel läuft dann ohne Mehrspieler.
+[configuration]
+entry_symbol = "godotsteam_init"
+compatibility_minimum = "4.4"
+
+[libraries]
+windows.debug.x86_64 = "res://addons/godotsteam/win64/libgodotsteam.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://addons/godotsteam/win64/libgodotsteam.windows.template_debug.x86_64.dll"
+
+[dependencies]
+windows.x86_64 = { "res://addons/godotsteam/win64/steam_api64.dll": "" }

@@ -121,10 +121,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventJoypadButton:
 			_backspace()  # B löscht den letzten Buchstaben, Abbrechen gibt es hier nicht
 	elif event is InputEventJoypadButton and event.pressed:
-		match (event as InputEventJoypadButton).button_index:
-			JOY_BUTTON_X: _backspace()
-			JOY_BUTTON_Y: _type(" ")
-			JOY_BUTTON_START: _confirm()
+		var b := (event as InputEventJoypadButton).button_index
+		if b == Pads.button("X"):
+			_backspace()
+		elif b == Pads.button("Y"):
+			_type(" ")
+		elif b == JOY_BUTTON_START:
+			_confirm()
 
 
 func _type(ch: String) -> void:

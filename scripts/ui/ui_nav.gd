@@ -30,6 +30,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().node_added.connect(_watch)
 	get_viewport().gui_focus_changed.connect(func(_c: Control) -> void: _tick())
+	Input.joy_connection_changed.connect(func(_d: int, _on: bool) -> void:
+		Pads.update()
+		get_tree().call_group(&"dc_glyph", &"refresh"))
 
 
 ## Menü öffnen: dieses Feld ist die Auswahl. Mit der Maus wird sie erst sichtbar, wenn man darüberfährt.
@@ -182,6 +185,7 @@ func _key(k: InputEventKey) -> void:
 
 
 func _joy_button(b: InputEventJoypadButton) -> void:
+	Pads.use(b.device)
 	if DIRS.has(b.button_index):
 		var f := _owner()
 		if not b.pressed:
@@ -196,13 +200,15 @@ func _joy_button(b: InputEventJoypadButton) -> void:
 		if not _reveal(true):
 			_hold(DIRS[b.button_index], b.button_index)
 	elif b.pressed:
-		if _reveal(true) and b.button_index == JOY_BUTTON_A:
+		if _reveal(true) and b.is_action(&"ui_accept"):
 			get_viewport().set_input_as_handled()
 
 
 func _joy_motion(m: InputEventJoypadMotion) -> void:
-	if absf(m.axis_value) > 0.5 and not pad:
-		_reveal(true)
+	if absf(m.axis_value) > 0.5:
+		Pads.use(m.device)
+		if not pad:
+			_reveal(true)
 	if m.axis != JOY_AXIS_LEFT_X and m.axis != JOY_AXIS_LEFT_Y:
 		return
 	if m.axis == JOY_AXIS_LEFT_X:

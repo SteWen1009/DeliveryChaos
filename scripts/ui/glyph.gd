@@ -1,6 +1,7 @@
 class_name Glyph
 extends Control
 ## Gezeichnete Tastensymbole: Controller-Knöpfe (A, B, X, Y, LB, RB, LT, RT, Sticks, Steuerkreuz, Menü, Ansicht) und Tastenkappen.
+## Bei einem Nintendo-Controller zeigen sie dessen Beschriftung (Pads).
 ## Mit when = PAD oder KEYS erscheint das Symbol nur, solange dieses Gerät benutzt wird.
 
 enum When { ALWAYS, PAD, KEYS }
@@ -10,12 +11,14 @@ const FACE := {"A": Color("5cc02f"), "B": Color("e8443a"), "X": Color("2f86e0"),
 var kind: String = "A"
 var is_key: bool = false
 var when: When = When.ALWAYS
+var by_place: bool = false  ## kind meint die Lage des Knopfs (Spielsteuerung), nicht den Buchstaben (Menü)
 var _h: float = 28.0
 
 
-static func pad(name_text: String, height: float = 28.0, show_when: When = When.ALWAYS) -> Glyph:
+static func pad(name_text: String, height: float = 28.0, show_when: When = When.ALWAYS, place: bool = false) -> Glyph:
 	var g := Glyph.new()
 	g.kind = name_text
+	g.by_place = place
 	g._setup(height, show_when)
 	return g
 
@@ -49,6 +52,7 @@ func _ready() -> void:
 ## Von UiNav aufgerufen, sobald das Gerät wechselt.
 func refresh() -> void:
 	visible = when == When.ALWAYS or (when == When.PAD and UiNav.pad) or (when == When.KEYS and not UiNav.pad and not UiNav.pointer)
+	queue_redraw()
 
 
 func _font_size() -> int:
@@ -84,6 +88,9 @@ func _draw() -> void:
 		_rounded(full, Color("dfe6ec"), Color("8b98a5"), _h * 0.2, _h * 0.08)
 		_text(kind, Color("111a22"), _font_size(), c - Vector2(0.0, _h * 0.04))
 		return
+	if Pads.nintendo() and kind in Pads.NINTENDO_LABELS:
+		_nintendo(full, c, r)
+		return
 	match kind:
 		"A", "B", "X", "Y":
 			var col: Color = FACE[kind]
@@ -113,3 +120,23 @@ func _draw() -> void:
 				var s := Vector2(r * 0.62, r * 0.5)
 				draw_rect(Rect2(c - Vector2(r * 0.5, r * 0.42), s), Color.WHITE, false, 1.6)
 				draw_rect(Rect2(c - Vector2(r * 0.12, r * 0.08), s), Color.WHITE, true)
+
+
+## Nintendo: dunkle Knöpfe mit weißer Schrift, Plus und Minus statt Menü und Ansicht.
+func _nintendo(full: Rect2, c: Vector2, r: float) -> void:
+	var t := Pads.label(kind, by_place)
+	match t:
+		"L", "R", "ZL", "ZR":
+			_rounded(full, Color("35414d"), Color("93a2b0"), _h * (0.42 if t.length() > 1 else 0.26))
+			_text(t, Color.WHITE, int(_h * 0.52), c)
+		"+", "-":
+			draw_circle(c, r, Color("93a2b0"), true, -1.0, true)
+			draw_circle(c, r * 0.9, Color("35414d"), true, -1.0, true)
+			var a := Vector2(r * 0.5, 0.0)
+			draw_line(c - a, c + a, Color.WHITE, maxf(2.0, _h * 0.11))
+			if t == "+":
+				draw_line(c - Vector2(0.0, a.x), c + Vector2(0.0, a.x), Color.WHITE, maxf(2.0, _h * 0.11))
+		_:
+			draw_circle(c, r, Color("c9d2da"), true, -1.0, true)
+			draw_circle(c, r * 0.88, Color("2b333b"), true, -1.0, true)
+			_text(t, Color.WHITE, _font_size(), c)

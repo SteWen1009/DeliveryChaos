@@ -107,6 +107,12 @@ func fuse_for(n: int) -> float:
 # --- Rundenstart -------------------------------------------------------------------------------
 
 func start_round() -> void:
+	_reset_round()
+	_set_state(State.COUNTDOWN)
+	changed.emit()
+
+
+func _reset_round() -> void:
 	for bid in bombs:
 		if is_instance_valid(bombs[bid]):
 			(bombs[bid] as Bomb).queue_free()
@@ -124,8 +130,6 @@ func start_round() -> void:
 	# Startbomben: deutlich verschiedene Restzeiten, damit die Reihenfolge von Anfang an zählt
 	for f: float in [0.62, 0.84, 1.06]:
 		_spawn(f)
-	_set_state(State.COUNTDOWN)
-	changed.emit()
 
 
 func _set_state(s: int) -> void:

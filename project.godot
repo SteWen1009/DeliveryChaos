@@ -21,6 +21,7 @@ App="*res://scripts/core/app.gd"
 Settings="*res://scripts/core/settings.gd"
 Audio="*res://scripts/core/audio.gd"
 Online="*res://scripts/core/online.gd"
+Net="*res://scripts/net/net.gd"
 
 [display]
 
