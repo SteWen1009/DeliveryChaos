@@ -62,6 +62,218 @@ func _inventory() -> void:
 
 
 ## Verwüstung: Bombe am dichtesten (oder am angegebenen) Platz zünden, Bilder vom Ablauf. DC_WRECK = Platznummer in der Rangliste.
+## Hängt es an einem Bauwerk, das noch steht (oder an dessen Rest)?
+func _touches(w: Wreck, bb: AABB) -> bool:
+	var c := bb.get_center()
+	var reach := bb.size.length() * 0.5 + 0.35
+	for b in w._builds:
+		if not is_instance_valid(b.node) or not b.box.grow(reach).has_point(c):
+			continue
+		var list: Array = []
+		var xf := b.xf
+		if b.swapped:
+			xf = b.frame
+			list.append(b.rest.get_faces())
+		else:
+			for s: Array in b.surfs:
+				var v: PackedVector3Array = s[0][Mesh.ARRAY_VERTEX]
+				if s[0][Mesh.ARRAY_INDEX] == null:
+					list.append(v)
+					continue
+				var f := PackedVector3Array()
+				for i: int in s[0][Mesh.ARRAY_INDEX]:
+					f.append(v[i])
+				list.append(f)
+		var q := xf.affine_inverse() * c
+		for f: PackedVector3Array in list:
+			for i in range(0, f.size() - 2, 3):
+				var a := f[i]
+				var u := f[i + 1] - a
+				var v := f[i + 2] - a
+				var n := u.cross(v)
+				if n.length_squared() < 1e-12:
+					continue
+				var d := q - a
+				if absf(d.dot(n)) / n.length() > reach:
+					continue
+				var k := n.dot(n)
+				var s1 := clampf(d.cross(v).dot(n) / k, 0.0, 1.0)
+				var s2 := clampf(u.cross(d).dot(n) / k, 0.0, 1.0 - s1)
+				if (a + u * s1 + v * s2).distance_to(q) < reach:
+					return true
+	return false
+
+
+## Hängt nach dem Knall noch etwas in der Luft? Alles Sichtbare im zerstörten Bereich, unter dem nichts Festes mehr ist.
+func _find_floating(arena: Node, w: Wreck) -> void:
+	var space := (arena as Node3D).get_world_3d().direct_space_state
+	var fly: Dictionary = {}
+	for p in w._fly:
+		for r: Array in p.refs:
+			fly["%d/%d" % [r[0].get_instance_id(), r[1]]] = p
+	var noted: Dictionary = {}
+	for i in w._node.size():
+		if is_instance_valid(w._node[i]):
+			noted["%d/%d" % [w._node[i].get_instance_id(), w._num[i]]] = i
+	# Kleinkram, den die Grafikkarte bewegt: Wie viel ist jetzt noch unterwegs, und wo hört seine Bahn auf?
+	for m: ShaderMaterial in w._litter:
+		for mi in w.find_children("*", "MultiMeshInstance3D", true, false):
+			var g := mi as MultiMeshInstance3D
+			if g.material_override != m and g.multimesh.mesh.surface_get_material(0) != m:
+				continue
+			var mm := g.multimesh
+			var busy := 0
+			var high := 0
+			for i in mm.instance_count:
+				var c := mm.get_instance_color(i) * Color(16, 1, 1, 1)
+				var v := mm.get_instance_custom_data(i)
+				var p := g.global_transform * mm.get_instance_transform(i).origin
+				var e := p + Vector3(v.r, v.g, v.b) * c.r - Vector3(0, 4.9 * c.r * c.r, 0)
+				if w._t - v.a < c.r:
+					busy += 1
+				if e.y > Maps.floor_at(e.x, e.y + 0.5, e.z) + 0.3:
+					high += 1
+			print("[LUFT] Kleinkram: %d Stück, %d noch unterwegs bei %.1f s, %d enden in der Luft" % [mm.instance_count, busy, w._t, high])
+	var found: Dictionary = {}
+	var group: Dictionary = {}  # was zusammengehört, steht auch zusammen
+	for p in w._left:
+		for r: Array in p.refs:
+			group["%d/%d" % [r[0].get_instance_id(), r[1]]] = p
+	var dead: Dictionary = {}
+	for b in w._todo:
+		if b.swapped:
+			for o: Array in w._statics:
+				var c := (o[1] as AABB).get_center()
+				if is_instance_valid(o[0]) and (o[0] as StaticBody3D).collision_layer & 1 and c.y > Maps.floor_at(c.x, c.y, c.z) + 0.6 and b.box.grow(0.3).has_point(c) and Shatter.hit(c, w._spot, 0.9 * b.grow) and (o[1] as AABB).size.length() < b.box.size.length() * 1.2:
+					dead[o[0]] = b
+	print("[LUFT] %d feste Körper stehen noch unsichtbar in eingestürzten Bauwerken: %s" % [dead.size(), dead.keys().slice(0, 6).map(func(x: Node) -> String: return "%s/%s" % [x.get_parent().name, w._body_box(x)])])
+	var check := func(n: GeometryInstance3D, i: int, bb: AABB) -> void:
+		var c := bb.get_center()
+		if maxf(bb.size.x, maxf(bb.size.y, bb.size.z)) > 6.0 or not Shatter.hit(c, w._spot, 1.12) or bb.size.length() < 0.01:
+			return
+		var q := PhysicsRayQueryParameters3D.create(c + Vector3(0, 0.05, 0), c - Vector3(0, 40, 0), 1 | Wreck.LAYER)
+		q.hit_from_inside = true
+		var key := "%d/%d" % [n.get_instance_id(), i]
+		if fly.has(key):
+			q.exclude = [fly[key].body.get_rid()]
+		var hit := space.intersect_ray(q)
+		var ghost := false
+		while not hit.is_empty() and hit["collider"] is StaticBody3D and dead.has(hit["collider"]):  # unsichtbare Reste eingestürzter Häuser zählen nicht
+			q.exclude = q.exclude + [hit["rid"]]
+			hit = space.intersect_ray(q)
+			ghost = true
+		var low := Maps.floor_at(c.x, c.y, c.z)
+		if not hit.is_empty():
+			low = maxf(low, hit["position"].y)
+		var gap := bb.position.y - low
+		if group.has(key) and not w._drops.has(group[key]) and (group[key] as Wreck.Piece).dur == 0.0:
+			gap = (group[key] as Wreck.Piece).box.position.y - low
+		if fly.has(key):
+			for r: Array in fly[key].refs:
+				var o: GeometryInstance3D = r[0]
+				gap = minf(gap, (o.global_transform * o.get_aabb()).position.y - low if r[1] < 0 else gap)
+		if gap < 0.45 or _touches(w, bb):
+			return
+		var kind := "fliegt%s" % (" SCHLÄFT" if fly[key].body.sleeping else " v=%.1f" % fly[key].body.linear_velocity.length()) if fly.has(key) else ("im Verzeichnis, gone=%d" % w._gone[noted[key]] if noted.has(key) else "UNBEKANNT")
+		if ghost:
+			kind += " auf unsichtbarem Rest"
+		if not Shatter.hit(c, w._spot, 0.95):
+			kind += " AM RAND"
+		var up := str(arena.get_path_to(n))
+		up = RegEx.create_from_string("@\\d+").sub(up, "", true).replace("@", "")
+		var k := "%s [%s]" % [up, kind if not kind.contains("v=") else "fliegt noch"]
+		if fly.has(key):
+			var rb: RigidBody3D = fly[key].body
+			print("[LUFT]     fliegt: %s bei %s v=%s Maske %d Geist %s seit Start %.1f m gefallen, Netz bei %s" % [n.name, rb.global_position.snapped(Vector3.ONE * 0.1), rb.linear_velocity.snapped(Vector3.ONE * 0.1), rb.collision_mask, fly[key].ghost, (fly[key] as Wreck.Piece).box.get_center().y - rb.global_position.y, c.snapped(Vector3.ONE * 0.1)])
+		if not found.has(k):
+			found[k] = [0, bb.size.snapped(Vector3.ONE * 0.01), c.snapped(Vector3.ONE * 0.1), snappedf(gap, 0.1)]
+		found[k][0] += 1
+	var total := 0
+	for n in arena.find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		if not g.is_visible_in_tree() or g is GPUParticles3D or w.is_ancestor_of(g) or g is Label3D:
+			continue
+		if g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh != null and (g as MultiMeshInstance3D).multimesh.mesh != null:
+			var mm := (g as MultiMeshInstance3D).multimesh
+			var own := mm.mesh.get_aabb()
+			for i in mm.instance_count:
+				check.call(g, i, g.global_transform * mm.get_instance_transform(i) * own)
+		elif g is MeshInstance3D:
+			check.call(g, -1, g.global_transform * g.get_aabb())
+	var stuck := 0
+	for b in w.get_children():
+		if b is RigidBody3D and (b as RigidBody3D).visible and ((b as RigidBody3D).sleeping or (b as RigidBody3D).freeze):
+			var q := PhysicsRayQueryParameters3D.create(b.global_position, b.global_position - Vector3(0, 40, 0), 1 | Wreck.LAYER)
+			q.exclude = [b.get_rid()]
+			q.hit_from_inside = true
+			var hit := space.intersect_ray(q)
+			if b.global_position.y - (hit["position"].y if not hit.is_empty() else Maps.floor_at(b.global_position.x, b.global_position.y, b.global_position.z)) > 2.5:
+				stuck += 1
+	for k: String in found:
+		total += found[k][0]
+	print("[LUFT] fallen gelassen: noch %d unterwegs, %d warten" % [w._falling.size(), w._drops.size()])
+	print("[LUFT] %d Teile schweben, %d Bruchstücke stecken fest, %d Bauwerke unzerlegt" % [total, stuck, w._todo.filter(func(b: Shatter.Build) -> bool: return not b.swapped).size()])
+	var names := found.keys()
+	names.sort_custom(func(a: String, b: String) -> bool: return found[a][0] > found[b][0])
+	for k: String in names.slice(0, 22):
+		print("[LUFT]   %d x %s, Größe %s, z. B. bei %s, %.1f m über Grund" % [found[k][0], k, found[k][1], found[k][2], found[k][3]])
+
+
+## Eine Explosion fürs Video, mit --write-movie: DC_AT=x,z der Bombe. Der Wagen kommt von dort, wo der Weg frei ist.
+## Meldet, bei welchem Bild der Ausschnitt anfängt und aufhört.
+func _film() -> void:
+	Settings.vol_master = 0.75
+	Settings.vol_sfx = 1.0
+	Settings.vol_music = minf(Settings.vol_music, 0.5)
+	App.goto_arena()
+	await _arena_ready(true)
+	Audio.refresh_volumes()
+	var arena := get_tree().current_scene
+	var game: DeliveryGame = arena.game
+	var cart: Cart = arena.cart
+	var xz := OS.get_environment("DC_AT").split_floats(",")
+	var at := Vector3(xz[0], Maps.floor_at(xz[0], 1.0, xz[1]) + 0.3, xz[1])
+	var from := at + Vector3(0, 0, 11)
+	var space := cart.get_world_3d().direct_space_state
+	var best := -INF
+	for i in 32:
+		var d := Vector3(sin(TAU * i / 32.0), 0, cos(TAU * i / 32.0))
+		var p := at + d * 12.0
+		p.y = Maps.floor_at(p.x, at.y + 0.5, p.z) + 0.3
+		var free := 12.0
+		for side: float in [-0.6, 0.0, 0.6]:
+			var o := Vector3(d.z, 0, -d.x) * side + Vector3(0, 0.5, 0)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + o, p + o + d * 2.0, 1 | 4))
+			if not hit.is_empty():
+				free = minf(free, (hit.position as Vector3).distance_to(at + o) - 2.0)
+		var score := free - absf(p.y - at.y) * 4.0 + 0.8 * d.dot(EnvKit.sun_dir())
+		if score > best:
+			best = score
+			from = at + d * maxf(free, 3.0)
+			from.y = Maps.floor_at(from.x, at.y + 0.5, from.z) + 0.3
+	var bomb: Bomb = null
+	for b: Bomb in game.bombs.values():
+		b.left = 60.0
+		bomb = b
+	bomb.global_position = at
+	bomb.left = 1.9
+	var to := (at - from) * Vector3(1, 0, 1)
+	cart.teleport(from, atan2(-to.x, -to.z))
+	cart.linear_velocity = to.normalized() * 6.0
+	var bot := BotDriver.new()
+	arena.add_child(bot)
+	bot.setup(cart, game, Maps.nav())
+	while bomb.left > 0.6:
+		await get_tree().process_frame
+	print("[FILM] an %d" % Engine.get_process_frames())
+	await game.bomb_exploded
+	print("[FILM] knall %d" % Engine.get_process_frames())
+	while game.state != DeliveryGame.State.ENDED and (arena.wreck as Wreck)._t < 7.6:
+		await get_tree().process_frame
+	print("[FILM] aus %d" % Engine.get_process_frames())
+	get_tree().quit(0)
+
+
 func _wreck_test() -> void:
 	App.goto_arena()
 	await get_tree().create_timer(1.0).timeout
@@ -102,6 +314,8 @@ func _wreck_test() -> void:
 	var last := Time.get_ticks_usec()
 	var k := 0
 	var when := [0.03, 0.12, 0.3, 0.55, 0.9, 1.4, 2.1, 3.2, 4.6, 6.4]  # Spielzeit nach dem Knall
+	if OS.get_environment("DC_LATE") != "":
+		when = [1.4, 3.2, 5.0, 6.0, 7.0, 7.2, 7.4, 7.7, 8.5, 9.5]
 	var slow: Array = []
 	var pics: Array = []
 	var count := 0
@@ -130,6 +344,7 @@ func _wreck_test() -> void:
 	for i in w._mid.size():
 		if w._gone[i] == 0 and w._dim[i].y > 1.6 and w._mid[i].distance_to(at) < 20.0:
 			print("[WRECK] steht noch: %s (%s), %s, %.0f m" % [w._node[i].name, w._node[i].get_parent().name, w._dim[i].snapped(Vector3.ONE * 0.1), w._mid[i].distance_to(at)])
+	_find_floating(arena, w)
 	# Trümmerfeld von schräg oben, ohne Rauch
 	for e in get_tree().current_scene.find_children("*", "GPUParticles3D", true, false):
 		(e as Node3D).visible = false
@@ -1189,6 +1404,9 @@ func _run() -> void:
 		return
 	if OS.get_environment("DC_BOMBS") != "":
 		await _bomb_sheet()
+		return
+	if OS.get_environment("DC_FILM") != "":
+		await _film()
 		return
 	if OS.get_environment("DC_PLAY") != "":
 		await _play()

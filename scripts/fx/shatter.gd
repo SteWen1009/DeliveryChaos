@@ -44,6 +44,7 @@ class Build:
 	var grow := 1.0  ## Anteil der Reichweite: Von einem riesigen Dach bricht nur die Mitte ein
 	var delay := 0.0
 	var bits: Array[Bit] = []
+	var zones: Array[AABB] = []  ## wo etwas wegbricht (in frame): Was dort hängt oder steht, fällt mit
 	var spray: Array[PackedFloat32Array] = []  ## je Art: Lage, Flug (siehe debris.gdshader)
 	var rest: ArrayMesh
 	var frame: Transform3D
@@ -141,6 +142,7 @@ static func cut(b: Build, s: Spot) -> void:
 	var at := b.frame.affine_inverse() * s.pos
 	b.spray.clear()
 	b.has.clear()
+	b.zones.clear()
 	for i in Kind.size():
 		b.spray.append(PackedFloat32Array())
 
@@ -225,7 +227,7 @@ static func cut(b: Build, s: Spot) -> void:
 		var want := b.grain * (b.size * lerpf(1.45, 2.5, clampf(d / s.r, 0.0, 1.0)) * float(job[3]))
 		var ratio := span / want
 		var ax := ratio.max_axis_index()
-		if ratio[ax] <= 1.0:
+		if ratio[ax] <= 1.0 or span[ax] < 0.3:  # so kleine Splitter nie weiter teilen, sonst nimmt das kein Ende
 			_leaf(b, s, pool, tris, lo, hi, w, d, rest, rng)
 			continue
 		# schräg durchschneiden, nie genau in der Mitte
@@ -342,6 +344,7 @@ static func _leaf(b: Build, s: Spot, pool: Pool, tris: PackedInt32Array, lo: Vec
 		rest.append_array(tris)
 		return
 	var t0 := Time.get_ticks_usec()
+	b.zones.append(AABB(lo, hi - lo))
 	var bend := b.sheet and (hi - lo).length() > 1.0 and tris.size() < 3600
 	if bend:
 		tris = _strips(pool, tris, lo, hi)
@@ -768,5 +771,5 @@ static func _throw(buf: PackedFloat32Array, p: Vector3, s: Spot, late: float, ki
 	var bs := (Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.14, 0.14))).scaled_local(Vector3(k * rng.randf_range(0.6, 1.3), rng.randf_range(0.8, 1.2) * (k if kind == Kind.SNOW else 1.0), k * rng.randf_range(0.7, 1.2)))
 	buf.append_array(PackedFloat32Array([
 		bs.x.x, bs.y.x, bs.z.x, p.x, bs.x.y, bs.y.y, bs.z.y, p.y, bs.x.z, bs.y.z, bs.z.z, p.z,
-		t, rng.randf_range(4.0, 15.0) * (1.0 if rng.randf() < 0.5 else -1.0), rng.randf(), rng.randf_range(0.6, 1.15),
+		t / 16.0, 0.5 + rng.randf_range(4.0, 15.0) / 32.0 * (1.0 if rng.randf() < 0.5 else -1.0), rng.randf(), rng.randf_range(0.6, 1.15) * 0.5,
 		v.x, v.y, v.z, late + rng.randf() * 0.06]))

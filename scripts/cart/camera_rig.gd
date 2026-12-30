@@ -153,6 +153,9 @@ func cinematic(at: Vector3, big: bool = false) -> void:
 					if not space.intersect_shape(probe, 1).is_empty():
 						score -= 20.0
 						continue
+					if _in_hall(cam) != cam:
+						score -= 40.0  # nie von draußen auf das Hallendach schauen
+						continue
 					for to: Vector3 in [Vector3(0, 0.7, 0), Vector3(0, 3.0, 0), Vector3(0, 5.5, 0), side * 2.6 + Vector3(0, 1.5, 0), side * -2.6 + Vector3(0, 1.5, 0)]:
 						var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(cam, at + to, 1))
 						if hit.is_empty() or (hit.position as Vector3).distance_to(at + to) < 0.8:
@@ -166,13 +169,31 @@ func cinematic(at: Vector3, big: bool = false) -> void:
 	_shake = 0.0
 	if big:  # wie weit kann sie nach hinten oben wegfliegen, ohne irgendwo hineinzugeraten?
 		var from := _cine_pos(_cine_yaw + 0.1, _cine_r, _cine_lift)
-		var to := _cine_at + Vector3(sin(_cine_yaw + 0.25) * _cine_r * 1.45, 9.0 + _cine_r * 0.85, cos(_cine_yaw + 0.25) * _cine_r * 1.45)
-		if Maps.current == Maps.HALL:
-			to.y = minf(to.y, 9.0)
-		probe.transform = Transform3D(Basis.IDENTITY, from)
-		probe.motion = to - from
-		var res := space.cast_motion(probe)
-		_cine_fly = (to - from) * maxf(res[0] - 0.06, 0.0)
+		var top := -INF
+		_cine_fly = Vector3.ZERO
+		for turn: float in [0.25, 0.7, -0.3, 1.2, -0.8]:
+			for up: float in [1.0, 0.6, 1.4]:
+				var y := _cine_yaw + turn
+				var to := _in_hall(_cine_at + Vector3(sin(y) * _cine_r * 1.45, 1.5 + _cine_r * (_cine_lift + 0.65 * up), cos(y) * _cine_r * 1.45))
+				probe.transform = Transform3D(Basis.IDENTITY, from)
+				probe.motion = to - from
+				var way := (to - from) * maxf(space.cast_motion(probe)[0] - 0.06, 0.0)
+				var score := way.length() * 0.08 - absf(turn) * 1.5 - absf(up - 1.0) * 1.5
+				for part: float in [0.1, 0.2, 0.35, 0.65, 1.0]:  # unterwegs darf kein Dach die Sicht verdecken
+					for h: float in [0.7, 3.5, 7.0]:
+						var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from + way * part, at + Vector3(0, h, 0), 1))
+						if not hit.is_empty() and (hit.position as Vector3).distance_to(at + Vector3(0, h, 0)) > 6.0:
+							score -= 2.0
+				if score > top:
+					top = score
+					_cine_fly = way
+
+
+## In der Lagerhalle bleibt die Filmkamera zwischen den Wänden und unter den Dachträgern.
+func _in_hall(p: Vector3) -> Vector3:
+	if Maps.current != Maps.HALL:
+		return p
+	return p.clamp(Vector3(1.4 - Warehouse.HALF_X, -INF, Warehouse.Z0 + 1.4), Vector3(Warehouse.HALF_X - 1.4, Warehouse.ROOF - 2.9, Warehouse.Z1 - 1.4))
 
 
 func _cine_pos(yaw: float, r: float, lift: float) -> Vector3:
@@ -194,7 +215,7 @@ func _update_cinematic(dt: float) -> void:
 	var pos := _cine_pos(a, _cine_r * minf(0.86 + 0.05 * _cine_t, 1.0), _cine_lift)
 	var amp := _shake * _shake * 0.16
 	if _cine_big:
-		pos += _cine_fly * smoothstep(1.1, 7.5, _cine_t)
+		pos = _in_hall(pos + _cine_fly * smoothstep(1.1, 7.5, _cine_t))
 	pos += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * amp
 	var look := _cine_at + Vector3(0, 0.9 + minf(_cine_t, 3.0) * 0.55, 0)
 	var b := Basis.looking_at((look - pos).normalized(), Vector3.UP) * Basis(Vector3.BACK, randf_range(-1, 1) * amp * 0.25)
