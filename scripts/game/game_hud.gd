@@ -426,7 +426,7 @@ func show_unlock(hat: int) -> void:
 	pic.custom_minimum_size = Vector2(96.0, 96.0)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.texture = HatScreen.thumb(hat)
+	pic.texture = CharacterScreen.thumb(hat)
 	row.add_child(pic)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER

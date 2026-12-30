@@ -72,6 +72,7 @@ var player_name: String = "Fahrer"
 var name_set: bool = false
 var color_index: int = 0
 var woman: bool = false  ## Figur: Mann oder Frau
+var skin: int = SkinTone.DEFAULT  ## Hautfarbe (SkinTone)
 var hat: int = 0  ## getragene Kopfbedeckung (Hats.LIST), 0 = keine
 ## Gespeicherte Grafikstufen (Schlüssel aus GFX -> Stufe)
 var gfx: Dictionary = PRESETS[1].duplicate()
@@ -117,6 +118,8 @@ func _ready() -> void:
 		hat = Hats.find(OS.get_environment("DC_HAT"))
 	if App.test_mode and OS.get_environment("DC_WOMAN") != "":
 		woman = true
+	if App.test_mode and OS.get_environment("DC_SKIN") != "":
+		skin = clampi(int(OS.get_environment("DC_SKIN")), 0, SkinTone.COUNT - 1)
 	apply_window()
 
 
@@ -128,6 +131,7 @@ func load_settings() -> void:
 	name_set = bool(cf.get_value("player", "name_set", false))
 	color_index = clampi(int(cf.get_value("player", "color", color_index)), 0, PlayerColors.COUNT - 1)
 	woman = bool(cf.get_value("player", "woman", woman))
+	skin = clampi(int(cf.get_value("player", "skin", skin)), 0, SkinTone.COUNT - 1)
 	hat = Hats.find(str(cf.get_value("player", "hat", "ohne")))
 	if not Progress.is_open(hat):
 		hat = 0
@@ -166,6 +170,7 @@ func save_settings() -> void:
 	cf.set_value("player", "name_set", name_set)
 	cf.set_value("player", "color", color_index)
 	cf.set_value("player", "woman", woman)
+	cf.set_value("player", "skin", skin)
 	cf.set_value("player", "hat", str(Hats.LIST[hat]["id"]))
 	cf.set_value("video", "quality", preset_index())
 	for opt in GFX:

@@ -9,12 +9,11 @@ var _cart_pick: CartPicker
 var _showcase: Node3D
 var _rider: Rider
 var _cart_model: Vehicle
-var _swatches: Array[Button] = []
 var _maps: Control
 var _name_dialog: NameDialog
 var _name_button: Button
 var _ui: Control  ## alles, was zum Hauptmenü gehört; ausgeblendet, solange ein anderer Bildschirm offen ist
-var _swatch_row: PanelContainer
+var _color_row: SwatchRow
 var _pivot: Node3D
 var _studio_label: Label
 var _key_light: OmniLight3D
@@ -25,13 +24,12 @@ var _net_button: Button
 var _lobby: Control
 var _board: Control
 var _settings_overlay: Control
-var _hats: Control
-var _gender: GenderRow
-var _hat_button: Button
+var _figure: CharacterScreen
+var _figure_button: Button
 var _menu_time := 0.0
 var _angle := 0.85  ## Stand des Drohnenflugs
 var _orbit := 1.0  ## 0 = Kamera steht
-var _zoom := 0.0  ## 1 = nah am Kopf (Kopfbedeckungen)
+var _zoom := 0.0  ## 1 = nah an der Figur (Charakter)
 
 const MAP_TIME := 13.0  ## so lange steht die Figur in einer Karte, dazu kommen gut zwei Sekunden Übergang
 var _world: WorldEnvironment
@@ -105,6 +103,7 @@ func _make_rider() -> void:
 	_rider = Rider.new(Settings.woman)
 	_rider.position = Vector3(0.0, 0.0, Vehicle.STANCE_Z)
 	_rider.set_color(_accent)
+	_rider.set_skin(Settings.skin)
 	_rider.set_hat(Settings.hat)
 	_rider.model = _cart_model
 	_showcase.add_child(_rider)
@@ -119,7 +118,7 @@ func _show_cart() -> void:
 		_cart_model.queue_free()
 	var cart := Carts.make(Settings.cart)
 	cart.set_color(_accent)
-	cart.set_flag_visible(not is_instance_valid(_hats))
+	cart.set_flag_visible(not is_instance_valid(_figure))
 	_showcase.add_child(cart)
 	_cart_model = cart
 	_rider.model = cart
@@ -169,12 +168,13 @@ func _process(delta: float) -> void:
 	for b in _bombs:
 		if b.left < 30.0:
 			b.left = 99.0  # im Menü geht nichts hoch
+		b.visible = _zoom < 0.55  # im Charakter-Menü stören ihr rotes Licht und der Rauch, sonst stimmt die Hautfarbe nicht
 	_update_camera(delta)
 	_run_stages(delta)
 
 
 ## Langsamer Drohnenflug im Kreis um Figur und Wagen (eine Runde dauert gut eine Minute).
-## Beim Aussuchen einer Kopfbedeckung fährt die Kamera nah an den Kopf und pendelt davor.
+## Figur und Wagen stehen in der rechten Bildhälfte, links liegt das Menü. Im Charakter-Menü fährt die Kamera nah an die Figur und pendelt davor.
 const ORBIT_SPEED := 0.095
 
 
@@ -183,25 +183,32 @@ func _update_camera(delta: float) -> void:
 		return
 	_orbit = move_toward(_orbit, 0.0 if _switching else 1.0, delta * 1.6)
 	_angle += delta * ORBIT_SPEED * _orbit * (1.0 - _zoom)
-	_zoom = move_toward(_zoom, 1.0 if is_instance_valid(_hats) else 0.0, delta * 1.25)
+	_zoom = move_toward(_zoom, 1.0 if is_instance_valid(_figure) else 0.0, delta * 1.25)
 	_pivot.rotation.y = _angle
 	var radius := 5.3 + sin(_angle * 1.8) * 0.5
 	var height := 1.25 + sin(_angle * 2.4 + 1.0) * 0.32
 	var mid := _pivot.position + Vector3(0.0, 0.05, 0.0)
 	var from := _pivot.position + Basis(Vector3.UP, _angle) * Vector3(0.0, height, radius)
 	var far := Transform3D(Basis.looking_at(mid - from), from)
-	far.origin += far.basis.x * -0.10  # zwischen den beiden Feldern links und rechts
+	far.origin += far.basis.x * -0.19 * _view_width(from.distance_to(mid), 44.0)
 	var k := smoothstep(0.0, 1.0, _zoom)
 	if k > 0.0:
-		var head := _showcase.position + Vector3(0.0, 1.66 if not Settings.woman else 1.60, Vehicle.STANCE_Z - 0.02)
+		var chest := _showcase.position + Vector3(0.0, 1.42 if not Settings.woman else 1.37, Vehicle.STANCE_Z - 0.02)
 		var a := PI + 0.25 + 0.75 * sin(_menu_time * 0.42)
-		var at := head + Basis(Vector3.UP, a) * Vector3(0.0, 0.10, 2.15)
-		var near := Transform3D(Basis.looking_at(head - at), at)
-		near.origin += near.basis.x * -0.66 + near.basis.y * 0.04  # rechts neben den Kacheln
+		var at := chest + Basis(Vector3.UP, a) * Vector3(0.0, 0.22, 2.75)
+		var near := Transform3D(Basis.looking_at(chest - at), at)
+		near.origin += near.basis.x * -0.25 * _view_width(at.distance_to(chest), 34.0) + near.basis.y * 0.04
 		far = Transform3D(far.basis.slerp(near.basis, k), far.origin.lerp(near.origin, k))
 	_key_light.global_position = (_pivot.global_transform * Vector3(-0.8, 1.2, 4.4)).lerp(far.origin + far.basis * Vector3(-0.5, 0.6, 0.0), k)
+	_key_light.light_energy = lerpf(1.4, 2.9, k)
 	_camera.fov = lerpf(44.0, 34.0, k)
 	_camera.transform = far
+
+
+## Breite des Bildausschnitts in Metern in dieser Entfernung.
+func _view_width(dist: float, fov: float) -> float:
+	var size := get_viewport().get_visible_rect().size
+	return 2.0 * dist * tan(deg_to_rad(fov * 0.5)) * size.x / maxf(size.y, 1.0)
 
 
 # --- Kartenwechsel ---------------------------------------------------------------
@@ -375,7 +382,7 @@ func _build_interface() -> void:
 	var shade := TextureRect.new()
 	shade.texture = gt
 	shade.anchor_bottom = 1.0
-	shade.offset_right = 880.0
+	shade.offset_right = 820.0
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(shade)
@@ -393,14 +400,14 @@ func _build_interface() -> void:
 	var column := VBoxContainer.new()
 	column.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	column.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	column.position = Vector2(62.0, -52.0)
-	column.custom_minimum_size = Vector2(424.0, 0.0)
-	column.add_theme_constant_override("separation", 16)
+	column.position = Vector2(62.0, -44.0)
+	column.custom_minimum_size = Vector2(440.0, 0.0)
+	column.add_theme_constant_override("separation", 14)
 	_ui.add_child(column)
 
 	var menu := _panel(column)
 	_first_button = _menu_button("SPIELEN", "Karte aussuchen und losfahren", _open_maps)
-	_first_button.custom_minimum_size.y = 84.0
+	_first_button.custom_minimum_size.y = 80.0
 	menu.add_child(_first_button)
 	_net_button = _menu_button("MEHRSPIELER", "5 Minuten gegen deine Steam-Freunde", open_lobby)
 	menu.add_child(_net_button)
@@ -410,53 +417,30 @@ func _build_interface() -> void:
 		Settings.save_settings()
 		_do("wagen", _show_cart))
 	menu.add_child(_cart_pick)
-	_board_button = _menu_button("BESTENLISTE", "Eine für jede Karte", _open_leaderboard)
-	menu.add_child(_board_button)
-	_settings_button = _menu_button("EINSTELLUNGEN", "Grafik, Anzeige, Ton und Steuerung", _open_settings)
-	menu.add_child(_settings_button)
-	var quit := _menu_button("BEENDEN", "Spiel schließen", _quit_game)
-	menu.add_child(quit)
 
-	var right := VBoxContainer.new()
-	right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	right.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	right.position = Vector2(-62.0, -52.0)
-	_ui.add_child(right)
-	var you := _panel(right)
-	you.add_child(UiKit.label("DEIN KURIER", 15, UiKit.MUTED))
+	var you := _panel(column)
 	_name_button = _menu_button("", "Name ändern", _open_name_dialog.bind(false))
 	you.add_child(_name_button)
-	_gender = GenderRow.new(Settings.woman)
-	_gender.picked.connect(func(w: bool) -> void:
-		Settings.woman = w
-		Settings.save_settings()
-		_do("figur", _make_rider))
-	you.add_child(_gender)
-	_build_swatches(you)
-	_hat_button = _menu_button("KOPFBEDECKUNG", "", _open_hats)
-	var pic := TextureRect.new()
-	pic.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	pic.offset_left = -78.0
-	pic.offset_right = -14.0
-	pic.offset_top = 4.0
-	pic.offset_bottom = -4.0
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hat_button.add_child(pic)
-	_hat_button.set_meta("pic", pic)
-	you.add_child(_hat_button)
+	var colors: Array[Color] = []
+	var names: Array[String] = []
+	for i in PlayerColors.COUNT:
+		colors.append(PlayerColors.color(i))
+		names.append(PlayerColors.color_name(i))
+	_color_row = SwatchRow.new().setup("FARBE", colors, names, Settings.color_index)
+	_color_row.picked.connect(_pick_color)
+	you.add_child(_color_row)
+	_figure_button = _menu_button("CHARAKTER", "Figur, Hautfarbe und Kopfbedeckung", _open_figure)
+	you.add_child(_figure_button)
+
+	var more := _panel(column)
+	_board_button = _menu_button("BESTENLISTE", "", _open_leaderboard)
+	_settings_button = _menu_button("EINSTELLUNGEN", "", _open_settings)
+	var quit := _menu_button("BEENDEN", "", _quit_game)
+	for b: Button in [_board_button, _settings_button, quit]:
+		b.custom_minimum_size.y = 46.0
+		more.add_child(b)
 	_update_name()
-	_update_hat_button()
-	UiNav.ring([_first_button, _net_button, _cart_pick, _board_button, _settings_button, quit, _name_button, _gender, _swatch_row, _hat_button])
-	# mit links/rechts zwischen den beiden Feldern springen
-	for b: Button in [_first_button, _net_button, _board_button, _settings_button, quit]:
-		b.focus_neighbor_right = b.get_path_to(_name_button if b in [_first_button, _net_button] else _hat_button)
-		b.focus_neighbor_left = b.focus_neighbor_right
-	for b: Button in [_name_button, _hat_button]:
-		b.focus_neighbor_left = b.get_path_to(_first_button if b == _name_button else quit)
-		b.focus_neighbor_right = b.focus_neighbor_left
+	UiNav.ring([_first_button, _net_button, _cart_pick, _name_button, _color_row, _figure_button, _board_button, _settings_button, quit])
 
 
 func _panel(parent: Control) -> VBoxContainer:
@@ -471,7 +455,7 @@ func _panel(parent: Control) -> VBoxContainer:
 
 ## Großer Menüknopf: Titel, darunter klein, was dahinter steckt. Gefüllt ist nur der, der gerade markiert ist.
 func _menu_button(title: String, detail: String, action: Callable) -> Button:
-	var b := UiKit.button("", UiKit.AUTO, 17, Vector2(400.0, 66.0))
+	var b := UiKit.button("", UiKit.AUTO, 17, Vector2(416.0, 62.0))
 	b.set_meta("dc_pop", "left")
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -484,6 +468,7 @@ func _menu_button(title: String, detail: String, action: Callable) -> Button:
 	var d := UiKit.label(detail, 14, UiKit.MUTED, false)
 	v.add_child(t)
 	v.add_child(d)
+	d.visible = detail != ""
 	b.set_meta("title", t)
 	b.set_meta("detail", d)
 	UiNav.on_mark(b, func(on: bool) -> void:
@@ -507,8 +492,7 @@ func _apply_color_visual(i: int) -> void:
 		_studio_label.add_theme_color_override("font_color", _accent)
 	UiKit.restyle(self)
 	_cart_pick.refresh()
-	_gender.refresh()
-	_update_swatches()
+	_color_row.refresh()
 
 
 # --- Andere Bildschirme --------------------------------------------------------
@@ -548,10 +532,10 @@ func _open_maps() -> void:
 func open_lobby() -> void:
 	if is_instance_valid(_lobby) or is_instance_valid(_name_dialog):
 		return
-	for other: Control in [_maps, _board, _settings_overlay, _hats]:
+	for other: Control in [_maps, _board, _settings_overlay, _figure]:
 		if is_instance_valid(other):
 			other.get_parent().queue_free()
-	_hats = null
+	_figure = null
 	_cart_model.set_flag_visible(true)
 	_maps = null
 	_board = null
@@ -563,33 +547,26 @@ func open_lobby() -> void:
 		_lobby = null
 		_cart_pick.kind = Settings.cart
 		_cart_pick.refresh()
-		_gender.woman = Settings.woman
-		_gender.refresh()
 		_do("wagen", _show_cart)
 		_do("figur", _make_rider)
-		_update_hat_button()
 		_close(screen, _net_button))
 
 
-func _open_hats() -> void:
-	if is_instance_valid(_hats):
+## Charakter: dieselbe Kulisse, nur stehen links andere Felder.
+func _open_figure() -> void:
+	if is_instance_valid(_figure):
 		return
 	_cart_model.set_flag_visible(false)  # die Stange steht sonst vor dem Gesicht
-	var screen := HatScreen.new()
-	_hats = screen
+	var screen := CharacterScreen.new()
+	_figure = screen
 	screen.shown.connect(func(hat: int) -> void: _do("hut", func() -> void: _rider.set_hat(hat)))
+	screen.figure_changed.connect(func() -> void: _do("figur", _make_rider))
+	screen.skin_changed.connect(func() -> void: _rider.set_skin(Settings.skin))
 	_open(screen)
 	screen.closed.connect(func() -> void:
-		_hats = null
+		_figure = null
 		_cart_model.set_flag_visible(true)
-		_update_hat_button()
-		_close(screen, _hat_button))
-
-
-func _update_hat_button() -> void:
-	(_hat_button.get_meta("detail") as Label).text = "%s  ·  %d von %d frei" % [
-		str(Hats.LIST[Settings.hat]["name"]).capitalize() if Settings.hat > 0 else "Keine", Progress.open_count(), Hats.LIST.size() - 1]
-	(_hat_button.get_meta("pic") as TextureRect).texture = HatScreen.thumb(Settings.hat)
+		_close(screen, _figure_button))
 
 
 func _open_leaderboard() -> void:
@@ -652,57 +629,10 @@ func _update_name() -> void:
 	(_name_button.get_meta("title") as Label).text = Settings.player_name.to_upper()
 
 
-# --- Spielerfarbe --------------------------------------------------------------
-
-## Eine Zeile mit allen Farben: links/rechts wechselt sofort, mit der Maus anklicken.
-func _build_swatches(parent: Control) -> void:
-	_swatch_row = PanelContainer.new()
-	_swatch_row.focus_mode = Control.FOCUS_ALL
-	parent.add_child(_swatch_row)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	_swatch_row.add_child(row)
-	var l := UiKit.label("FARBE", 15, UiKit.MUTED)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(l)
-	for i in PlayerColors.COUNT:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(34.0, 34.0)
-		b.tooltip_text = PlayerColors.color_name(i)
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(_pick_color.bind(i))
-		row.add_child(b)
-		_swatches.append(b)
-	UiNav.on_mark(_swatch_row, _mark_swatches)
-	_mark_swatches(false)
-	_swatch_row.gui_input.connect(func(event: InputEvent) -> void:
-		var d := int(event.is_action_pressed("ui_right", true)) - int(event.is_action_pressed("ui_left", true))
-		if d != 0:
-			_swatch_row.accept_event()
-			_pick_color(posmod(Settings.color_index + d, PlayerColors.COUNT)))
-
-
-func _mark_swatches(on: bool) -> void:
-	_swatch_row.add_theme_stylebox_override("panel", UiKit.box(Color(_accent, 0.16) if on else Color(0.05, 0.09, 0.13, 0.85), 5, 2,
-		_accent if on else Color(1, 1, 1, 0.12), 12.0))
-	_update_swatches()
-
-
 func _pick_color(i: int) -> void:
 	Settings.color_index = i
 	Settings.save_settings()
-	Audio.ui_click()
 	_apply_color_visual(i)
-	_mark_swatches(_swatch_row.has_focus(true))
-
-
-func _update_swatches() -> void:
-	for i in _swatches.size():
-		var col := PlayerColors.color(i)
-		var sel := i == Settings.color_index
-		_swatches[i].add_theme_stylebox_override("normal", UiKit.box(col, 6, 3 if sel else 0, Color.WHITE))
-		_swatches[i].add_theme_stylebox_override("hover", UiKit.box(col.lightened(0.2), 6, 3 if sel else 2, Color.WHITE))
-		_swatches[i].add_theme_stylebox_override("pressed", UiKit.box(col.darkened(0.2), 6, 3, Color.WHITE))
 
 
 func _after_ready() -> void:

@@ -133,7 +133,7 @@ Fotogescannte Assets von [polyhaven.com](https://polyhaven.com), Lizenz [CC0 1.0
 | `assets/t/hess` | [Hessian 230](https://polyhaven.com/a/hessian_230) | colormass, Rico Cilliers |
 
 ## Figuren – Microsoft Rocketbox (MIT)
-Körper und Texturen (Mann `Construction_Male_07`, Frau `Construction_Female_01`) und Bewegungen (Motion Capture: Stehen, Gehen, Laufen, Sprinten) stammen aus der
+Körper und Texturen (Mann `Construction_Male_07`, Frau `Construction_Female_01` mit Kopf und Haaren von `Female_Adult_08`) und Bewegungen (Motion Capture: Stehen, Gehen, Laufen, Sprinten) stammen aus der
 [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), MIT-Lizenz: `assets/rider/LICENSE.md` (gilt auch für `assets/rider_f`).
 Die Schutzhelme der Vorlagen sind entfernt, auf der Stirn des Mannes ist der aufgemalte Helmschatten ausgebessert.
 Die Bewegungen sind in `assets/rider/moves.res` zusammengefasst; Greifen, Vorlage, Aufspringen und Blinzeln rechnet `scripts/cart/rider.gd` dazu.

@@ -23,7 +23,7 @@ schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, zwei Figuren, 34 Kopfbe
 - Beim allerersten Start und nach jedem Update richtet das Spiel sich selbst ein (1–3 Minuten, Modelle und Texturen werden umgewandelt),
   danach startet es sofort.
 - Beim **ersten Start** fragt das Spiel nach deinem **Fahrernamen** (Pflicht, mit Bildschirmtastatur für den Controller). Damit stehst du in der Online-Bestenliste, jeder Name
-  ist nur einmal vergeben. Er steht nie im Repo und ist später im Hauptmenü unter **Dein Kurier** (unten rechts) änderbar.
+  ist nur einmal vergeben. Er steht nie im Repo und ist später im Hauptmenü mit einem Klick auf den Namen änderbar.
 - Das Spiel startet im **Vollbild**. Auf Fenster umstellen: **Einstellungen → Anzeige → Anzeigemodus**.
 - Ohne Internet: `Godot_v4.7.2-stable_win64.exe` von godotengine.org selbst in den Ordner `godot\` legen.
 
@@ -114,15 +114,16 @@ Im Hauptmenü mit ◀ ▶ (Klick, Pfeiltasten oder Steuerkreuz) aussuchen. Alle 
 
 Die Werte stehen in `scripts/cart/carts.gd`, die Modelle daneben (`cart_model.gd`, `pallet_jack.gd`, `wheelbarrow.gd`, `hand_truck.gd`, `wagon.gd`).
 
-## Figur und Kopfbedeckungen
-Im Hauptmenü unten rechts unter **Dein Kurier**: Name, **♂ Mann / ♀ Frau**, Farbe und **Kopfbedeckung**. Dahinter wechselt alle 15 Sekunden die Karte, in der die Figur steht.
+## Charakter
+Name und Farbe stellt man direkt im Hauptmenü ein, alles andere unter **Charakter**: **♂ Mann / ♀ Frau**, eine von acht **Hautfarben** und die **Kopfbedeckung**.
+Die Felder stehen immer links, rechts sieht man die Figur live. Dahinter wechselt alle 15 Sekunden die Karte.
 
 - Am Anfang trägt man nichts auf dem Kopf. **Jede abgelieferte Bombe zählt**, auf allen Karten und auch im Mehrspieler, und schaltet nach und nach **34 Kopfbedeckungen** frei:
   vom Bauhelm (2 Bomben) über Kochmütze, Krone, Papiertüte und Quietscheente bis zu Hai, Elefantenhut und Bombenkopf (600).
 - Beim Durchblättern probiert die Figur alles gleich an. Noch mal drücken legt die Kopfbedeckung wieder ab.
 - Der Stand liegt nur auf dem eigenen PC (`user://fortschritt.cfg`), im ZIP zum Weitergeben ist nichts freigeschaltet.
 
-Technik: `scripts/cart/rider.gd` (Figuren), `hats.gd` (Liste, Schwellen und Bau), `hat.gd` (Wackeln), `scripts/core/progress.gd` (Zähler), `scripts/ui/hat_screen.gd`, `gender_row.gd`.
+Technik: `scripts/cart/rider.gd` (Figuren), `hats.gd` (Liste, Schwellen und Bau), `hat.gd` (Wackeln), `scripts/core/progress.gd` (Zähler), `skin_tone.gd` (Hautfarben), `scripts/ui/character_screen.gd`, `gender_row.gd`, `swatch_row.gd`; das Netz der Frau baut `tools/frau_bauen.gd`.
 Vorschaubilder nach Änderungen neu rendern: `tools/hut_bilder.gd`.
 
 ## Bestenliste

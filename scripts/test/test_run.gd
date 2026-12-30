@@ -1189,9 +1189,10 @@ func _run() -> void:
 	if OS.get_environment("DC_HATS") != "":  # Kopfbedeckungen, Figur und Kartenwechsel im Menü
 		var hm := get_tree().current_scene
 		if OS.get_environment("DC_NAME") != "":  # Bilder für die Anleitung ohne echten Namen
+			while hm._name_button == null:
+				await get_tree().process_frame
 			Settings.player_name = OS.get_environment("DC_NAME")
-			if hm._name_button != null:
-				hm._update_name()
+			hm._update_name()
 		if OS.get_environment("DC_HATS") == "schnell":  # mitten im Bauen der nächsten Karte weiterklicken
 			for step in 2:
 				var t2 := Time.get_ticks_msec()
@@ -1203,7 +1204,8 @@ func _run() -> void:
 				await get_tree().create_timer(0.25).timeout
 				var t1 := Time.get_ticks_msec()
 				if step == 0:
-					hm._gender.picked.emit(not Settings.woman)
+					Settings.woman = not Settings.woman
+					hm._do("figur", hm._make_rider)
 					print("[SCHNELL] Figur gewechselt nach %d ms, Faden noch da: %s" % [Time.get_ticks_msec() - t1, hm._thread != null])
 					hm._stay = 99.0
 					while hm._stages.has(hm._next_map()):
@@ -1224,20 +1226,26 @@ func _run() -> void:
 		await get_tree().create_timer(2.0).timeout
 		await _shot("hut_0_menu")
 		await _pad_tap(JOY_BUTTON_DPAD_UP)
-		hm._gender.grab_focus()
+		hm._figure_button.grab_focus()
+		await _pad_tap(JOY_BUTTON_A)
+		await get_tree().create_timer(1.3).timeout
+		await _shot("hut_1_charakter")
 		await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
 		print("[HUT] Frau: ", Settings.woman)
-		await get_tree().create_timer(0.6).timeout
-		await _shot("hut_1_frau")
-		hm._hat_button.grab_focus()
-		await _pad_tap(JOY_BUTTON_A)
-		await get_tree().create_timer(1.4).timeout
-		await _shot("hut_2_auswahl")
+		await get_tree().create_timer(1.0).timeout
+		await _shot("hut_2_frau")
+		await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+		for i in 4:
+			await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
+		print("[HUT] Hautfarbe: ", Settings.skin)
+		await get_tree().create_timer(0.3).timeout
+		await _shot("hut_2b_haut")
+		await _pad_tap(JOY_BUTTON_DPAD_DOWN)
 		for step: Array in [[JOY_BUTTON_DPAD_DOWN, 4], [JOY_BUTTON_DPAD_LEFT, 2]]:
 			for i in int(step[1]):
 				await _pad_tap(step[0])
 		await get_tree().create_timer(0.5).timeout
-		print("[HUT] markiert: ", (hm._hats as HatScreen)._at, " ", (hm._hats as HatScreen)._name.text)
+		print("[HUT] markiert: ", (hm._figure as CharacterScreen)._at, " ", (hm._figure as CharacterScreen)._name.text)
 		await _pad_tap(JOY_BUTTON_A)
 		print("[HUT] getragen: ", Hats.LIST[Settings.hat]["name"])
 		await _shot("hut_3_gewaehlt")
@@ -1246,7 +1254,7 @@ func _run() -> void:
 		await _pad_tap(JOY_BUTTON_A)
 		await _pad_tap(JOY_BUTTON_B)
 		await get_tree().create_timer(1.3).timeout
-		print("[HUT] zu: ", not is_instance_valid(hm._hats), " Fokus: ", _focus_name())
+		print("[HUT] zu: ", not is_instance_valid(hm._figure), " Fokus: ", _focus_name())
 		await _shot("hut_4_zurueck")
 		get_tree().quit(0)
 		return

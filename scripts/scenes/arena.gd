@@ -32,6 +32,7 @@ func _ready() -> void:
 	cart.kind = Settings.cart
 	cart.woman = Settings.woman
 	cart.hat = Settings.hat
+	cart.skin = Settings.skin
 	cart.name = "Cart"
 	add_child(cart)
 	cart.set_color_index(Net.my_color if versus else Settings.color_index)
@@ -158,6 +159,7 @@ func _add_others() -> void:
 		c.kind = p["cart"]
 		c.woman = p["woman"]
 		c.hat = p["hat"]
+		c.skin = p["skin"]
 		c.name = "Mitspieler%d" % int(p["slot"])
 		add_child(c)
 		c.set_color_index(p["color"])

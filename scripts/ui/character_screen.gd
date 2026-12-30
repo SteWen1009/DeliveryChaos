@@ -1,19 +1,23 @@
-class_name HatScreen
+class_name CharacterScreen
 extends Control
-## Kopfbedeckungen aussuchen: links alle als Kacheln, rechts sieht man sie im Menü gleich auf dem Kopf der Figur.
+## Charakter: Mann oder Frau, Hautfarbe und Kopfbedeckung. Alles steht links, rechts sieht man die Änderung sofort an der Figur.
 ## Gesperrte sind nur Umrisse und verraten, wie viele Bomben noch fehlen. Wer die getragene noch einmal wählt, legt sie ab.
 
 signal closed
 signal shown(hat: int)  ## zum Anprobieren auf die Figur setzen
+signal figure_changed
+signal skin_changed
 
 const COLS := 7
-const TILE := Vector2(134.0, 134.0)
+const TILE := Vector2(110.0, 98.0)
 
 var _tiles: Array[Button] = []
 var _name: Label
 var _text: Label
 var _state: Label
 var _at: int = 0
+var gender: GenderRow
+var skin: SwatchRow
 
 
 static func thumb(hat: int) -> Texture2D:
@@ -28,15 +32,15 @@ func _ready() -> void:
 	panel.add_theme_stylebox_override("panel", UiKit.box(Color(0.012, 0.026, 0.042, 0.86), 12, 1, Color(0.65, 0.78, 0.86, 0.18), 24.0))
 	panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.position.x = 48.0
+	panel.position.x = 62.0
 	add_child(panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 11)
 	panel.add_child(v)
 
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var title := UiKit.label("KOPFBEDECKUNG", 38)
+	var title := UiKit.label("CHARAKTER", 38)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var back := UiKit.button("ZURÜCK", UiKit.AUTO, 20, Vector2(190.0, 48.0))
@@ -45,6 +49,24 @@ func _ready() -> void:
 	head.add_child(back)
 	UiNav.badge(back, "B")
 
+	gender = GenderRow.new(Settings.woman)
+	gender.picked.connect(func(w: bool) -> void:
+		Settings.woman = w
+		Settings.save_settings()
+		figure_changed.emit())
+	v.add_child(gender)
+	var tones: Array[Color] = []
+	var names: Array[String] = []
+	for i in SkinTone.COUNT:
+		tones.append(SkinTone.color(i))
+		names.append(SkinTone.tone_name(i))
+	skin = SwatchRow.new().setup("HAUTFARBE", tones, names, Settings.skin)
+	skin.field_width = 76.0
+	skin.picked.connect(func(i: int) -> void:
+		Settings.skin = i
+		Settings.save_settings()
+		skin_changed.emit())
+	v.add_child(skin)
 	v.add_child(_progress())
 	var grid := GridContainer.new()
 	grid.columns = COLS
@@ -71,7 +93,7 @@ func _ready() -> void:
 	foot.add_child(_state)
 	_at = Settings.hat
 	_show(_at)
-	UiNav.focus.call_deferred(_tiles[_at])
+	UiNav.focus.call_deferred(gender)
 
 
 ## Wie weit ist es bis zur nächsten?
@@ -80,7 +102,8 @@ func _progress() -> Control:
 	h.add_theme_constant_override("separation", 14)
 	var n := Progress.next_hat()
 	var all := Hats.LIST.size() - 1
-	h.add_child(UiKit.label("%d VON %d FREI" % [Progress.open_count(), all], 18, UiKit.accent().lightened(0.35)))
+	h.add_child(UiKit.label("KOPFBEDECKUNG", 18, UiKit.PAPER))
+	h.add_child(UiKit.label("%d VON %d FREI" % [Progress.open_count(), all], 16, UiKit.accent().lightened(0.35)))
 	var pb := ProgressBar.new()
 	pb.show_percentage = false
 	pb.custom_minimum_size = Vector2(0.0, 12.0)
@@ -98,7 +121,7 @@ func _progress() -> Control:
 		pb.value = 100.0 * float(Progress.delivered() - from) / maxf(need - from, 1.0)
 		var miss := need - Progress.delivered()
 		t = "NOCH %d %s BIS ZUR NÄCHSTEN" % [miss, "BOMBE" if miss == 1 else "BOMBEN"]
-	h.add_child(UiKit.label(t, 18, UiKit.PAPER))
+	h.add_child(UiKit.label(t, 16, UiKit.MUTED))
 	return h
 
 
@@ -111,7 +134,7 @@ func _tile(i: int) -> Button:
 	b.clip_contents = true
 	var pic := TextureRect.new()
 	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 7)
-	pic.offset_bottom = -20.0
+	pic.offset_bottom = -7.0 if open else -20.0  # Gesperrte verraten unten, ab wann es sie gibt
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -121,16 +144,15 @@ func _tile(i: int) -> Button:
 	b.add_child(pic)
 	if i == 0:
 		b.draw.connect(func() -> void:  # durchgestrichener Kreis = nichts auf dem Kopf
-			var c := b.size * 0.5 - Vector2(0.0, 8.0)
+			var c := b.size * 0.5
 			b.draw_arc(c, 30.0, 0.0, TAU, 48, UiKit.MUTED, 6.0, true)
 			b.draw_line(c + Vector2(-21.0, 21.0), c + Vector2(21.0, -21.0), UiKit.MUTED, 6.0, true))
-	var l := UiKit.label(str(Hats.LIST[i]["name"]) if open else "AB %d BOMBEN" % int(Hats.LIST[i]["need"]), 11,
-		UiKit.PAPER if open else UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER)
-	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	l.offset_top = -21.0
-	l.offset_bottom = -4.0
-	b.add_child(l)
 	if not open:
+		var l := UiKit.label("AB %d BOMBEN" % int(Hats.LIST[i]["need"]), 12, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER)
+		l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		l.offset_top = -21.0
+		l.offset_bottom = -4.0
+		b.add_child(l)
 		b.draw.connect(func() -> void:  # kleines Schloss
 			var c := Vector2(b.size.x - 20.0, 23.0)
 			b.draw_arc(c + Vector2(0.0, -3.0), 5.0, PI, TAU, 16, UiKit.MUTED, 2.4, true)
@@ -138,7 +160,9 @@ func _tile(i: int) -> Button:
 	b.pressed.connect(_choose.bind(i))
 	UiNav.on_mark(b, func(on: bool) -> void:
 		if on:
-			_show(i))
+			_show(i)
+		else:
+			_back_to_worn.call_deferred())
 	_tiles.append(b)
 	_style(i)
 	return b
@@ -168,6 +192,13 @@ func _wire() -> void:
 		_tiles[i].focus_neighbor_right = _tiles[i].get_path_to(_tiles[right])
 		_tiles[i].focus_neighbor_top = _tiles[i].get_path_to(_tiles[mini(up, n - 1)])
 		_tiles[i].focus_neighbor_bottom = _tiles[i].get_path_to(_tiles[mini(down, n - 1)])
+		if row == 0:
+			_tiles[i].focus_neighbor_top = _tiles[i].get_path_to(skin)
+		if row == rows - 1:
+			_tiles[i].focus_neighbor_bottom = _tiles[i].get_path_to(gender)
+	for c: Control in [gender, skin]:
+		c.focus_neighbor_bottom = c.get_path_to(skin if c == gender else _tiles[0])
+		c.focus_neighbor_top = c.get_path_to(_tiles[n - COLS] if c == gender else gender)
 
 
 func _show(i: int) -> void:
@@ -184,6 +215,12 @@ func _show(i: int) -> void:
 		_text.text = "Liefere insgesamt %d Bomben ab, dann gehört sie dir." % int(h["need"])
 		_state.text = "NOCH %d" % miss
 		shown.emit(Settings.hat)
+
+
+## Keine Kachel mehr markiert: wieder zeigen, was wirklich getragen wird.
+func _back_to_worn() -> void:
+	if is_inside_tree() and _at != Settings.hat and not _tiles.any(func(b: Button) -> bool: return b.has_focus(true)):
+		_show(Settings.hat)
 
 
 func _choose(i: int) -> void:

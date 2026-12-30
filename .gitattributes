@@ -13,6 +13,9 @@
 /tools/lobby_test.py export-ignore
 /tools/goldberg.py export-ignore
 /tools/bake_hats.py export-ignore
+/tools/frau_bauen.gd export-ignore
+/tools/frau_bauen.gd.uid export-ignore
+/tools/frau_gesicht.py export-ignore
 /tools/hut_bilder.gd export-ignore
 /tools/hut_bilder.gd.uid export-ignore
 /tools/goldberg.gd export-ignore

@@ -175,7 +175,8 @@ func _profile(id: int) -> Dictionary:
 	var q: Dictionary = d if d is Dictionary else {}
 	return {"id": id, "name": clean(str(q.get("n", "")), NameDialog.MAX_LEN), "known": not q.is_empty(),
 		"color": clampi(int(q.get("c", 0)), 0, PlayerColors.COUNT - 1), "cart": clampi(int(q.get("k", 0)), 0, Carts.LIST.size() - 1),
-		"woman": int(q.get("g", 0)) == 1, "hat": clampi(int(q.get("h", 0)), 0, Hats.LIST.size() - 1)}
+		"woman": int(q.get("g", 0)) == 1, "hat": clampi(int(q.get("h", 0)), 0, Hats.LIST.size() - 1),
+		"skin": clampi(int(q.get("t", SkinTone.DEFAULT)), 0, SkinTone.COUNT - 1)}
 
 
 ## Text von anderen: ohne Steuerzeichen und nicht länger als erlaubt.
@@ -189,7 +190,7 @@ static func clean(s: String, longest: int) -> String:
 
 
 func _publish() -> void:
-	var p := JSON.stringify({"n": Settings.player_name, "c": my_color, "k": Settings.cart, "g": int(Settings.woman), "h": Settings.hat})
+	var p := JSON.stringify({"n": Settings.player_name, "c": my_color, "k": Settings.cart, "g": int(Settings.woman), "h": Settings.hat, "t": Settings.skin})
 	if in_lobby() and p != _sent_profile:
 		_sent_profile = p
 		link.set_mine("p", p)

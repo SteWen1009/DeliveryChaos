@@ -20,7 +20,7 @@ const FILES: Array = [["res://assets/rider/", "man.fbx"], ["res://assets/rider_f
 ## Sitz der Kopfbedeckung in Ruhehaltung (Raum des Skeletts): Ursprung mitten im Kopf auf Höhe der Augenlider, y oben, z zum Gesicht
 const HAT_SEAT: Array = [[Vector3(0.0, 1.648342, 0.033651), 1.0], [Vector3(0.0, 1.577326, -0.037877), 1.043]]
 
-static var _kit: Array[Dictionary] = [{}, {}]  ## je Mann/Frau: scene, skin, body, head, head_mat
+static var _kit: Array[Dictionary] = [{}, {}]  ## je Mann/Frau: scene, skin, body, head, hair
 static var _lib: AnimationLibrary
 
 var model: Vehicle  ## liefert Griffpunkte und Standplatz zum Mitfahren
@@ -35,10 +35,13 @@ var boosting: bool = false
 var _who: int = 0  ## 0 = Mann, 1 = Frau
 var _sk: Skeleton3D
 var _mat: ShaderMaterial
+var _face: ShaderMaterial
+var _strands: ShaderMaterial  ## lange Haare (nur Frau)
 var _hat: Hat
 var _hat_id: int = 0
 var _hat_rest := Transform3D.IDENTITY  ## vom Kopfknochen zum Sitz der Kopfbedeckung
 var _head_mi: MeshInstance3D
+var _hair_mi: MeshInstance3D
 var _head_shown: bool = true
 var _color := Color(0.14, 0.4, 0.9)
 var _b: Dictionary = {}  ## Name ohne "Bip01 " -> Knochennummer
@@ -97,7 +100,17 @@ func _init(woman: bool = false) -> void:
 		_mat.set_shader_parameter(k[0], load("%s%s.jpg" % [FILES[_who][0], k[1]]))
 	_mat.set_shader_parameter("gloves", woman)
 	_add_mesh(kit["body"], [_mat])
-	_head_mi = _add_mesh(kit["head"], [kit["head_mat"]])
+	_face = ShaderMaterial.new()
+	_face.shader = load("res://shaders/face_glow.gdshader" if Settings.lvl("shadow") >= 2 else "res://shaders/face.gdshader")
+	_face.set_shader_parameter("alb", load(str(FILES[_who][0]) + "head_c.jpg"))
+	_face.set_shader_parameter("nrm", load(str(FILES[_who][0]) + "head_n.jpg"))
+	_head_mi = _add_mesh(kit["head"], [_face])
+	if woman:
+		_strands = ShaderMaterial.new()
+		_strands.shader = load("res://shaders/hair.gdshader")
+		_strands.set_shader_parameter("alb", load(str(FILES[1][0]) + "hair.png"))
+		_hair_mi = _add_mesh(kit["hair"], [_strands])
+	set_skin(SkinTone.DEFAULT)
 	for i in _sk.get_bone_count():
 		var n := _sk.get_bone_name(i).trim_prefix("Bip01 ")
 		_b[n] = i
@@ -139,23 +152,13 @@ static func _load_shared(who: int) -> void:
 		mi = m
 	kit["skin"] = mi.skin
 	# Kopf getrennt vom Körper: In der Ego-Ansicht wirft er nur Schatten. Der Helm der Vorlage (Netz 2) ist eine Kopfbedeckung wie jede andere.
-	for s in 2:
+	# Bei der Frau kommen Körper, Kopf und Haare aus dem eigenen Netz (tools/frau_bauen.gd), aus der FBX-Datei nur das Skelett.
+	var from: Mesh = load(dir + "woman.res") if who == 1 else mi.mesh
+	for s in (3 if who == 1 else 2):
 		var part := ArrayMesh.new()
-		part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mi.mesh.surface_get_arrays(s))
-		kit["body" if s == 0 else "head"] = part
+		part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, from.surface_get_arrays(s))
+		kit[["body", "head", "hair"][s]] = part
 	n.free()
-	var h := StandardMaterial3D.new()
-	h.albedo_texture = load(dir + "head_c.jpg")
-	h.normal_enabled = true
-	h.normal_texture = load(dir + "head_n.jpg")
-	h.roughness = 0.52
-	h.metallic_specular = 0.42
-	h.subsurf_scatter_enabled = Settings.lvl("shadow") >= 2
-	h.subsurf_scatter_strength = 0.35
-	h.subsurf_scatter_skin_mode = true
-	h.rim_enabled = true
-	h.rim = 0.12
-	kit["head_mat"] = h
 
 
 func _add_mesh(mesh: Mesh, mats: Array) -> MeshInstance3D:
@@ -181,11 +184,21 @@ func get_color() -> Color:
 	return _color
 
 
+## Hautfarbe (Nummer aus SkinTone).
+func set_skin(i: int) -> void:
+	_face.set_shader_parameter("tone", SkinTone.factor(i, _who))
+	_face.set_shader_parameter("hair", SkinTone.hair(i))
+	if _strands != null:
+		_strands.set_shader_parameter("hair", SkinTone.hair(i))
+
+
 ## Kopf in der Ego-Ansicht unsichtbar machen (wirft weiter Schatten).
 func set_head_visible(v: bool) -> void:
 	_head_shown = v
 	_head_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if v \
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	if _hair_mi != null:
+		_hair_mi.cast_shadow = _head_mi.cast_shadow
 	if _hat != null:
 		_hat.visible = v
 
@@ -356,6 +369,8 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 		var p := g.origin - Vector3(0.0, 0.0, rp.z)
 		p.z *= reach
 		p.x *= 1.0 - 0.35 * absf(sin(_warp))
+		if _who == 1:
+			p.x *= 0.66  # die Frau setzt die Füße enger
 		p.y = FOOT_Y + (p.y - FOOT_Y) * lerpf(0.55, 1.0, clampf(reach, 0.0, 1.0))
 		foot_p[i] = turn * p - Vector3(0.0, 0.0, 0.11 * smoothstep(1.5, 6.0, spd))  # nicht in die Hinterräder treten
 		foot_q[i] = Quaternion(Vector3.UP, _warp * 0.6) * g.basis.get_rotation_quaternion()
@@ -385,6 +400,13 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	hip.z = -0.10 * smoothstep(0.1, 0.45, _lean) - 0.07 * _push
 	hip.y -= _squat * 0.8 + 0.05 * _push
 	hip.x += 0.018 * breathe * (1.0 - move) + _steer * -0.05 * move
+	# Die Frau steht mit dem Gewicht auf einem Bein und geht mit mehr Hüftschwung
+	var sway := 0.0
+	if _who == 1:
+		var stand := (1.0 - move) * (1.0 - ride) * (1.0 - skid) * sin(clampf(sin(_time * 0.21 + _off) * 4.0, -1.0, 1.0) * PI * 0.5)
+		var gait := sin(phase * TAU) * move * (1.0 - ride) * (1.0 - skid) * (1.0 - smoothstep(4.0, 9.0, spd))
+		hip.x += 0.045 * stand + 0.022 * gait
+		sway = 0.085 * stand + 0.075 * gait
 	hip = hip.lerp(Vector3(0.03 * sin(_time * 31.0) * 0.12, 0.80, -0.20), skid)
 	var into := clampf(-_steer, -1.0, 1.0)  # + = nach links
 	var ride_hip := Vector3(0.02 * sin(_time * 2.1) + 0.15 * into * (1.0 - _air), 1.075 - 0.10 * absf(into) * (1.0 - _air) - 0.15 * tuck + 0.13 * rise
@@ -401,7 +423,7 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 	rr = rr.slerp(idle_r, maxf(ride, skid * 0.85))
 	var pelvis_yaw := _warp * 0.5 * (1.0 - ride)
 	rr = Quaternion(Vector3.UP, pelvis_yaw) * Quaternion(Vector3.RIGHT, _lean * 0.30 * (1.0 - ride) + (0.10 + 0.45 * rise + 0.12 * tuck) * ride) \
-		* Quaternion(Vector3.BACK, -into * 0.10 * ride) * rr
+		* Quaternion(Vector3.BACK, -into * 0.10 * ride + sway) * rr
 	_sk.set_bone_pose_rotation(root_i, rr)
 
 	# Rumpf: Neigung auf die Wirbelsäule verteilt, Kurvenlage, Atmung; er dreht gegen das Becken zurück zum Griff
@@ -411,7 +433,7 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 		var f: float = e[1]
 		if ride > 0.0:
 			_sk.set_bone_pose_rotation(_b[e[0]], _sk.get_bone_pose_rotation(_b[e[0]]).slerp(_rest[e[0]], ride * 0.8))
-		_tilt(e[0], (bend + 0.014 * breathe) * f, (-_steer * 0.20 - pelvis_yaw + 0.30 * peek) * f, (_steer * 0.12 - into * 0.16 * ride) * f)
+		_tilt(e[0], (bend + 0.014 * breathe) * f, (-_steer * 0.20 - pelvis_yaw + 0.30 * peek) * f, (_steer * 0.12 - into * 0.16 * ride - sway * 1.1) * f)
 	# Kopf bleibt ruhig, schaut nach vorn und in die Kurve
 	var look := -_steer * 0.50 + sin(_time * 0.43 + _off) * 0.24 * (1.0 - move) + 1.05 * peek
 	var up := (bend + _lean * 0.30 + (0.45 * rise + 0.1) * ride)

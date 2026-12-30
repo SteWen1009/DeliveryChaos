@@ -275,7 +275,7 @@ func _slot(p: Dictionary) -> Control:
 		ht.custom_minimum_size = Vector2(38.0, 38.0)
 		ht.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ht.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ht.texture = HatScreen.thumb(p["hat"])
+		ht.texture = CharacterScreen.thumb(p["hat"])
 		h.add_child(ht)
 	h.add_child(UiKit.label(str(Carts.LIST[p["cart"]]["name"]) + ("   ·   Gastgeber" if p["owner"] else ""), 17, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
 	return panel
