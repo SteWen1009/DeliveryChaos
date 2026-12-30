@@ -74,6 +74,9 @@ func _build(dry: bool) -> void:
 	_mat.set_shader_parameter("seed", randf() * 3.0)
 	_mat.set_shader_parameter("steps", [20, 28, 40, 56][clampi(q, 0, 3)])
 	_mat.set_shader_parameter("sun_dir", EnvKit.sun_dir())
+	if Maps.current == Maps.VILLAGE:
+		_mat.set_shader_parameter("sun_col", Vector3(1.32, 1.12, 1.28))
+		_mat.set_shader_parameter("amb_col", Vector3(0.40, 0.41, 0.60))
 	_ball.material_override = _mat
 	add_child(_ball)
 
@@ -91,7 +94,7 @@ func _build(dry: bool) -> void:
 	_light.light_energy = 40.0 * _k()
 	_light.light_size = 1.5
 	_light.light_specular = 0.0  # Pfützen spiegeln das Feuer schon per SSR; ein Punktlicht würde darin unendlich hell
-	_light.shadow_enabled = Settings.lvl("shadow") >= 1 and not _minor()
+	_light.shadow_enabled = Settings.lvl("shadow") >= 1 and (_k() > 1.5 or is_equal_approx(_size, 5.4))  # Folgeexplosionen ohne Schatten
 	_light.position.y = 2.4
 	_light.light_volumetric_fog_energy = 0.35
 	add_child(_light)
@@ -218,8 +221,11 @@ func _add_debris(q: int) -> void:
 
 
 func _add_smoke(q: int) -> void:
-	var sm := Fx.plume([24, 40, 64, 90][clampi(q, 0, 3)], 9.0, 2.6, 7.5, [[0.0, Color(0.10, 0.09, 0.085, 0.0)], [0.08, Color(0.09, 0.085, 0.08, 0.75)], [0.5, Color(0.17, 0.16, 0.155, 0.42)], [1.0, Color(0.32, 0.31, 0.30, 0.0)]], 3.4)
-	(sm.process_material as ParticleProcessMaterial).emission_sphere_radius = 1.1
+	var big := 2.1 if _k() > 1.5 else 1.0  # beim großen Knall steigt eine Rauchsäule auf
+	var sm := Fx.plume([24, 40, 64, 90][clampi(q, 0, 3)], 9.0, 2.6 * big, 7.5 * big, [[0.0, Color(0.10, 0.09, 0.085, 0.0)], [0.08, Color(0.09, 0.085, 0.08, 0.75)], [0.5, Color(0.17, 0.16, 0.155, 0.42)], [1.0, Color(0.32, 0.31, 0.30, 0.0)]], 3.4 * sqrt(big))
+	(sm.process_material as ParticleProcessMaterial).emission_sphere_radius = 1.1 * big * big
+	if big > 1.0:
+		sm.visibility_aabb = AABB(Vector3(-22, -4, -22), Vector3(44, 80, 44))
 	sm.position.y = 0.8
 	sm.emitting = false
 	add_child(sm)
@@ -255,17 +261,18 @@ func _add_scorch() -> void:
 
 func _push() -> void:
 	var sp := SphereShape3D.new()
-	sp.radius = 13.0
+	var far := 13.0 * maxf(_k(), 1.0)
+	sp.radius = far
 	var pq := PhysicsShapeQueryParameters3D.new()
 	pq.shape = sp
 	pq.transform = Transform3D(Basis.IDENTITY, global_position)
 	pq.collision_mask = 2 | 4
-	for hit in get_world_3d().direct_space_state.intersect_shape(pq, 64):
+	for hit in get_world_3d().direct_space_state.intersect_shape(pq, 64 if far < 14.0 else 256):
 		var b: Object = hit["collider"]
 		if b is RigidBody3D:
 			var rb := b as RigidBody3D
 			var d := rb.global_position - global_position
-			var f := clampf(1.0 - d.length() / 13.0, 0.0, 1.0)
+			var f := clampf(1.0 - d.length() / far, 0.0, 1.0)
 			d.y = maxf(d.y, 0.0) + 0.6 * maxf(d.length(), 1.0)
 			var v := d.normalized() * (3.5 + 19.0 * f * f)
 			if rb is Cart:
@@ -295,5 +302,7 @@ func _process(dt: float) -> void:
 	var e := 40.0 * exp(-_t * 9.0) + 13.0 * exp(-_t * 1.9) + (1.6 if _t < 6.5 else maxf(0.0, 1.6 - (_t - 6.5)))
 	_light.light_energy = _k() * e * (0.88 + 0.12 * sin(_t * 41.0) * sin(_t * 23.0))
 	_light.omni_range = _k() * lerpf(46.0, 14.0, minf(_t / 3.0, 1.0))
+	if _t > 1.2 and _k() > 1.5:  # hunderte Trümmer: Der Schein ist jetzt schwach, die Schatten kosten nur noch
+		_light.shadow_enabled = false
 	if _t > 26.0:
 		queue_free()

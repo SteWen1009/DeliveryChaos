@@ -68,7 +68,7 @@ func _process(delta: float) -> void:
 
 func refresh_volumes() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Settings.vol_master, 0.0001)))
-	AudioServer.set_bus_mute(0, Settings.vol_master <= 0.001)
+	AudioServer.set_bus_mute(0, Settings.vol_master <= 0.001 or App.test_mode)  # Testläufe sind immer stumm
 	var m := 0.0 if _music_muted else Settings.vol_music
 	_music.volume_db = linear_to_db(maxf(m, 0.0001)) - (14.0 if _in_arena else 9.0)
 	if m <= 0.001:

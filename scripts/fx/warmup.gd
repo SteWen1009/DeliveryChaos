@@ -33,9 +33,10 @@ static func run(parent: Node3D, cam: Camera3D, stations: Array) -> void:
 	d.size = Vector3.ONE
 	d.position = Vector3(0.0, -30.0, 0.0)
 	parent.add_child(d)
-	var e := Explosion.spawn(w, at, 5.4, true)
+	var e := Explosion.spawn(w, at, 5.4 if Net.in_round else 12.7, true)
 	Explosion.spawn(w, at + cam.global_basis.x * 2.0, 2.3, true)
 	var wreck := Wreck.new()
+	wreck.total = not Net.in_round
 	w.add_child(wreck)
 	wreck.warm(Vector3(at.x, Maps.floor_at(at.x, at.y, at.z) + 0.3, at.z))
 	for st: Station in stations:

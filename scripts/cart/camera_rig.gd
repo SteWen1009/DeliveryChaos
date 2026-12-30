@@ -34,6 +34,8 @@ var _cine_at := Vector3.ZERO
 var _cine_yaw: float = 0.0
 var _cine_r: float = 12.0
 var _cine_lift: float = 0.2
+var _cine_big := false
+var _cine_fly := Vector3.ZERO
 
 
 func _init() -> void:
@@ -124,8 +126,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Filmkamera: probiert Winkel, Höhen und Abstände rund um die Bombe durch und nimmt den Platz mit der
 ## freiesten Sicht auf den ganzen Feuerball (auch noch am Ende der langsamen Kreisfahrt).
-func cinematic(at: Vector3) -> void:
+## big = Einzelspieler: weiter weg, danach steigt die Kamera auf und zeigt die ganze Verwüstung.
+func cinematic(at: Vector3, big: bool = false) -> void:
 	_cine_at = at
+	_cine_big = big
 	_cine_t = 0.0
 	target.rider.set_head_visible(true)
 	var space := get_world_3d().direct_space_state
@@ -140,8 +144,8 @@ func cinematic(at: Vector3) -> void:
 		var side := Vector3(d.z, 0.0, -d.x)
 		# Sonne im Rücken und den eigenen Wagen im Bild bevorzugen
 		var taste := 1.2 * d.dot(EnvKit.sun_dir()) + (1.2 * d.dot(-me.normalized()) if me.length() < 25.0 else 0.0)
-		for lift: float in [0.2, 0.42, 0.75]:
-			for r: float in [17.0, 13.0, 9.5, 7.0]:
+		for lift: float in ([0.2, 0.42, 0.75] if not big else [0.22, 0.36, 0.55]):
+			for r: float in ([17.0, 13.0, 9.5, 7.0] if not big else [33.0, 28.0, 23.0, 16.0]):
 				var score := taste + r * 0.12 - lift * 2.0
 				for drift: float in [0.0, 0.2]:
 					var cam := _cine_pos(a + drift, r, lift)
@@ -160,6 +164,15 @@ func cinematic(at: Vector3) -> void:
 					_cine_lift = lift
 	_wall_t = 1.0
 	_shake = 0.0
+	if big:  # wie weit kann sie nach hinten oben wegfliegen, ohne irgendwo hineinzugeraten?
+		var from := _cine_pos(_cine_yaw + 0.1, _cine_r, _cine_lift)
+		var to := _cine_at + Vector3(sin(_cine_yaw + 0.25) * _cine_r * 1.45, 9.0 + _cine_r * 0.85, cos(_cine_yaw + 0.25) * _cine_r * 1.45)
+		if Maps.current == Maps.HALL:
+			to.y = minf(to.y, 9.0)
+		probe.transform = Transform3D(Basis.IDENTITY, from)
+		probe.motion = to - from
+		var res := space.cast_motion(probe)
+		_cine_fly = (to - from) * maxf(res[0] - 0.06, 0.0)
 
 
 func _cine_pos(yaw: float, r: float, lift: float) -> Vector3:
@@ -180,6 +193,8 @@ func _update_cinematic(dt: float) -> void:
 	var a := _cine_yaw + minf(0.05 * _cine_t, 0.22)
 	var pos := _cine_pos(a, _cine_r * minf(0.86 + 0.05 * _cine_t, 1.0), _cine_lift)
 	var amp := _shake * _shake * 0.16
+	if _cine_big:
+		pos += _cine_fly * smoothstep(1.1, 7.5, _cine_t)
 	pos += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * amp
 	var look := _cine_at + Vector3(0, 0.9 + minf(_cine_t, 3.0) * 0.55, 0)
 	var b := Basis.looking_at((look - pos).normalized(), Vector3.UP) * Basis(Vector3.BACK, randf_range(-1, 1) * amp * 0.25)

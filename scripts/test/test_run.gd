@@ -35,6 +35,32 @@ func _shot(shot_name: String) -> void:
 	print("[WH] screenshot ", shot_name)
 
 
+## Was steht alles auf der Karte? Größen, Dreiecke, Körper.
+func _inventory() -> void:
+	App.goto_arena()
+	await get_tree().create_timer(1.0).timeout
+	while not (get_tree().current_scene.get("ready_to_show") as bool):
+		await get_tree().process_frame
+	var arena := get_tree().current_scene
+	var rows: Array = []
+	for n: GeometryInstance3D in arena.find_children("*", "GeometryInstance3D", true, false):
+		if not (n is MeshInstance3D or n is MultiMeshInstance3D) or not n.is_visible_in_tree():
+			continue
+		var mm := n is MultiMeshInstance3D
+		var mesh: Mesh = (n as MultiMeshInstance3D).multimesh.mesh if mm else (n as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		var s := (n.global_transform * n.get_aabb()).size if not mm else mesh.get_aabb().size
+		var tris := 0
+		for i in mesh.get_surface_count():
+			tris += (mesh.surface_get_array_index_len(i) if mesh.surface_get_array_index_len(i) > 0 else mesh.surface_get_array_len(i)) / 3 if mesh is ArrayMesh else 0
+		if maxf(s.x, maxf(s.y, s.z)) > 3.4:
+			rows.append([tris, "%s%s < %s | %s | %.1f %.1f %.1f | %d Dreiecke, %d Fl. | bei %s" % [n.name, " x%d" % (n as MultiMeshInstance3D).multimesh.instance_count if mm else "", n.get_parent().name, mesh.resource_path.get_file(), s.x, s.y, s.z, tris, mesh.get_surface_count(), (n.global_transform * n.get_aabb()).get_center().round()]])
+	for r: Array in rows:
+		print("[INV] ", r[1])
+	print("[INV] gesamt %d" % rows.size())
+
+
 ## Verwüstung: Bombe am dichtesten (oder am angegebenen) Platz zünden, Bilder vom Ablauf. DC_WRECK = Platznummer in der Rangliste.
 func _wreck_test() -> void:
 	App.goto_arena()
@@ -66,27 +92,44 @@ func _wreck_test() -> void:
 		break
 	await get_tree().create_timer(0.3).timeout
 	arena.hud.visible = false
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	while game.state != DeliveryGame.State.BOOM:
 		await get_tree().process_frame
+	print("[WRECK] vorher: %d Zeichenaufrufe, GPU %.1f ms, %.0f fps" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), Engine.get_frames_per_second()])
 	await _shot("w_0")
 	var t0 := Time.get_ticks_msec()
 	var worst := 0.0
 	var last := Time.get_ticks_usec()
 	var k := 0
-	var when := [0.62, 0.85, 1.2, 1.7, 2.3, 3.2, 4.4, 6.0, 11.0]
+	var when := [0.03, 0.12, 0.3, 0.55, 0.9, 1.4, 2.1, 3.2, 4.6, 6.4]  # Spielzeit nach dem Knall
 	var slow: Array = []
+	var pics: Array = []
+	var count := 0
+	var sum := 0.0
 	while k < when.size():
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
-		worst = maxf(worst, (now - last) / 1000.0)
-		if now - last > 20000:
-			slow.append("%.2fs:%.0f(p%.0f ph%.0f z%d)" % [(Time.get_ticks_msec() - t0) / 1000.0, (now - last) / 1000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, game.state])
+		var ms := (now - last) / 1000.0
 		last = now
-		if (Time.get_ticks_msec() - t0) / 1000.0 > when[k]:
+		if w._t > 0.0:
+			count += 1
+			sum += ms
+			worst = maxf(worst, ms)
+			if ms > 24.0:
+				slow.append("%.2fs:%.0f(ph%.0f)" % [w._t, ms, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+		if w._t > when[k]:
 			arena.hud.visible = false
-			await _shot("w_%d" % (k + 1))
+			if k == 7:
+				print("[WRECK] bei 3,2 s: %d Zeichenaufrufe, %d Objekte, %.1f Mio Dreiecke, Skript %.1f ms, Physik %.1f ms, GPU %.1f ms" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
+			pics.append(get_viewport().get_texture().get_image())
 			last = Time.get_ticks_usec()
 			k += 1
+	print("[WRECK] im Schnitt %.0f fps in %.1f s" % [1000.0 * count / sum, (Time.get_ticks_msec() - t0) / 1000.0])
+	for n in pics.size():
+		(pics[n] as Image).save_jpg("%s/w_%d.jpg" % [_dir, n + 1], 0.9)
+	for i in w._mid.size():
+		if w._gone[i] == 0 and w._dim[i].y > 1.6 and w._mid[i].distance_to(at) < 20.0:
+			print("[WRECK] steht noch: %s (%s), %s, %.0f m" % [w._node[i].name, w._node[i].get_parent().name, w._dim[i].snapped(Vector3.ONE * 0.1), w._mid[i].distance_to(at)])
 	# Trümmerfeld von schräg oben, ohne Rauch
 	for e in get_tree().current_scene.find_children("*", "GPUParticles3D", true, false):
 		(e as Node3D).visible = false
@@ -97,7 +140,7 @@ func _wreck_test() -> void:
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	cam.attributes = EnvKit.make_camera_attributes(false)
 	arena.add_child(cam)
-	cam.look_at_from_position(at + Vector3(9.0, 9.0, 11.0), at)
+	cam.look_at_from_position(at + Vector3(24.0, 30.0, 30.0), at)
 	cam.make_current()
 	await get_tree().create_timer(0.8).timeout
 	await _shot("w_x")
@@ -1180,6 +1223,10 @@ func _run() -> void:
 		await _pad_tap(JOY_BUTTON_B)
 		await get_tree().create_timer(0.6).timeout
 		print("[PAD] B -> zu (Menue wird neu geladen, weil sich die Grafik geaendert hat): ", not is_instance_valid(scr))
+		get_tree().quit(0)
+		return
+	if OS.get_environment("DC_INV") != "":
+		await _inventory()
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_WRECK") != "":

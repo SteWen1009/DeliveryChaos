@@ -24,6 +24,7 @@ const PICKUP_R := 1.9
 const BOMBS := 3  ## so viele Bomben liegen gleichzeitig bereit
 const BOOM_DELAY := 0.5
 const OUTRO := 4.6  ## Sekunden vom Ablaufen des Zünders bis zum Ergebnis
+const OUTRO_BIG := 8.2  ## im Einzelspieler: Da fliegt die halbe Karte in die Luft, das will man sehen
 const CLOSE_CALL := 5.0
 const FREEZE_SEC := 6.0
 const DROP_BY_HAND := 999.0
@@ -160,6 +161,8 @@ func _physics_process(dt: float) -> void:
 			_update_running(dt)
 		State.BOOM:
 			_end_t -= dt
+			if not Net.in_round and _end_t < OUTRO_BIG - 2.0 and (Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("cart_jump")):
+				_end_t = 0.0  # überspringen
 			if _end_t <= 0.0:
 				_end_round()
 
@@ -306,7 +309,7 @@ func on_impact(strength: float) -> void:
 func _blow(b: Bomb) -> void:
 	_killer = {"kind": b.kind, "number": b.number, "carried": b.carried}
 	b.exploded = true
-	_end_t = OUTRO
+	_end_t = OUTRO_BIG if not Net.in_round else OUTRO
 	me.cart.input_locked = true
 	_set_state(State.BOOM)
 	bomb_exploding.emit(b)
@@ -317,7 +320,7 @@ func _blow(b: Bomb) -> void:
 	if me.carrying == b:
 		me.carrying = null
 	b.visible = false
-	Explosion.spawn(_root, pos + Vector3(0, 0.35, 0))
+	Explosion.spawn(_root, pos + Vector3(0, 0.35, 0), 12.7 if not Net.in_round else 5.4)
 	bomb_exploded.emit(pos)
 	bombs.erase(b.id)
 	b.queue_free()

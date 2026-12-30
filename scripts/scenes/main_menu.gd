@@ -31,7 +31,7 @@ var _angle := 0.85  ## Stand des Drohnenflugs
 var _orbit := 1.0  ## 0 = Kamera steht
 var _zoom := 0.0  ## 1 = nah an der Figur (Charakter)
 
-const MAP_TIME := 13.0  ## so lange steht die Figur in einer Karte, dazu kommen gut zwei Sekunden Übergang
+const MAP_TIME := 8.0  ## so lange steht die Figur in einer Karte, dazu kommen gut zwei Sekunden Übergang
 var _world: WorldEnvironment
 var _stage: Node3D
 var _stages: Dictionary = {}  ## fertig gebaute Karten: Nummer -> {root, env}

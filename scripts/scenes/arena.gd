@@ -26,7 +26,11 @@ func _ready() -> void:
 	info = Maps.build(self)
 	wreck = Wreck.new()
 	add_child(wreck)
+	wreck.total = not versus
+	var t0 := Time.get_ticks_msec()
 	wreck.index(self)
+	if App.test_mode:
+		print("[WRECK] Verzeichnis in %d ms, %d Bauwerke" % [Time.get_ticks_msec() - t0, wreck._builds.size()])
 
 	cart = Cart.new()
 	cart.kind = Settings.cart
@@ -67,7 +71,7 @@ func _ready() -> void:
 
 	Audio.use_arena_audio(cart, game)
 	_hook_rumble()
-	game.bomb_exploding.connect(func(b: Bomb) -> void: rig.cinematic(b.global_position))
+	game.bomb_exploding.connect(_on_exploding)
 	game.bomb_exploded.connect(_on_exploded)
 	game.bomb_delivered.connect(func(_st, _p, close: bool, _o) -> void:
 		cart.rider.cheer(close)
@@ -81,22 +85,23 @@ func _ready() -> void:
 	game.start_round()
 
 
+## Zünder abgelaufen: Kamera ausrichten und im Einzelspieler schon ausrechnen, was gleich alles zu Bruch geht.
+func _on_exploding(first: Bomb) -> void:
+	rig.cinematic(first.global_position, not versus)
+	if versus:
+		return
+	wreck.index(game, false)  # auch die Schilder der Stationen
+	wreck.arm(Shatter.Spot.new(first.global_position + Vector3(0, 0.35, 0), 32.0, 52.0, 80.0))
+
+
 ## Zeitlupe kurz nach dem Knall, dann weich zurück.
 func _on_exploded(pos: Vector3) -> void:
 	rig.cinematic_boom()
-	if not versus:
-		wreck.index(game, false)  # auch die Schilder der Stationen
 	wreck.blast(pos)
-	# Bomben, die zu nah liegen, gehen gleich mit hoch
-	var wait := 0.30
-	for b: Bomb in game.bombs.values():
-		var at := b.global_position
-		if not versus and b.visible and at.distance_to(pos) < 17.0:
-			wait += 0.22
-			get_tree().create_timer(wait, false).timeout.connect(func() -> void:
-				if is_instance_valid(b) and is_inside_tree():
-					b.visible = false
-					Explosion.spawn(self, at + Vector3(0, 0.35, 0), 4.2))
+	if not versus:
+		for b: Bomb in game.bombs.values():  # die anderen Bomben fegt es einfach weg
+			if b.global_position.distance_to(pos) < 40.0:
+				b.visible = false
 	Engine.time_scale = 0.22
 	var tw := create_tween().set_ignore_time_scale(true)
 	tw.tween_interval(0.75)

@@ -63,8 +63,10 @@ Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoc
   **Zünder** und eine **Zielstation (1–8)**. Oben im Bild laufen ihre Uhren, dazu gibt es Marker in der Welt und auf der Minikarte – welche als nächste platzt, musst du selbst im Blick behalten.
 - **Drüberfahren** lädt die Bombe ein, auf das Feld der Station fahren entschärft sie in der Sprengkammer. Danach erscheint sofort eine neue.
 - Läuft **ein** Zünder ab, ist die Runde vorbei. Der Zünder läuft auch im Wagen weiter.
-- Die **Explosion verwüstet die Umgebung**: Kisten, Fässer, Laternen, Bäume, Schilder und auf dem Industriehof ganze Container fliegen weg oder kippen um, Fenster bersten,
-  Lampen fallen aus, zurück bleibt ein Krater. Bomben in der Nähe gehen gleich mit hoch (`scripts/fx/wreck.gd`, `explosion.gd`).
+- Im Einzelspieler legt **ein einziger riesiger Knall** die halbe Karte in Trümmer (rund 60 m Durchmesser): Häuser zerbersten in Balken, Bretter und Mauerbrocken, Bleche
+  und Träger verbiegen sich, Regale knicken ein, Dächer stürzen herunter, Schnee stiebt weg, dazu Staubwalze, Rauchsäule, Krater und Brände. Das Ergebnis kommt nach etwa 8 Sekunden,
+  mit **Leertaste/Enter/A** geht es nach 2 Sekunden schneller (`scripts/fx/wreck.gd`, `shatter.gd` zerlegt die Bauwerke, `shaders/debris.gdshader` lässt den Kleinkram fliegen).
+- Im **Mehrspieler** bleibt die Explosion kleiner, damit die anderen weiterfahren können: Kisten, Laternen und Schilder fliegen weg, Fenster bersten, Lampen fallen aus.
 - Jede neue Bombe hat **weniger Zündzeit**: Am Anfang sind es rund 95 Sekunden, am Ende nur noch 26. In Goldmine und Bergdorf
   brennen sie wegen der Umwege etwas länger (22 % und 12 %, `Maps.detour()`).
 - **Punkte:** 1 pro Bombe, +1 für jede dritte in richtiger Reihenfolge am Stück, +1 bei Lieferung in den letzten 5 Sekunden.
@@ -116,7 +118,7 @@ Die Werte stehen in `scripts/cart/carts.gd`, die Modelle daneben (`cart_model.gd
 
 ## Charakter
 Name und Farbe stellt man direkt im Hauptmenü ein, alles andere unter **Charakter**: **♂ Mann / ♀ Frau**, eine von acht **Hautfarben** und die **Kopfbedeckung**.
-Die Felder stehen immer links, rechts sieht man die Figur live. Dahinter wechselt alle 15 Sekunden die Karte.
+Die Felder stehen immer links, rechts sieht man die Figur live. Dahinter wechselt alle 10 Sekunden die Karte.
 
 - Am Anfang trägt man nichts auf dem Kopf. **Jede abgelieferte Bombe zählt**, auf allen Karten und auch im Mehrspieler, und schaltet nach und nach **34 Kopfbedeckungen** frei:
   vom Bauhelm (2 Bomben) über Kochmütze, Krone, Papiertüte und Quietscheente bis zu Hai, Elefantenhut und Bombenkopf (600).

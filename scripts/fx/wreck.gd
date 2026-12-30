@@ -4,6 +4,8 @@ extends Node3D
 ## sie als echte Körper weg, dazu Krater, brennende Trümmer, Folgeexplosionen, Ruß an den Wänden und Stromausfall.
 ## Beim Laden merkt sich index(), was sich losreißen lässt; blast() wählt daraus, was in Reichweite steht.
 ## Die Teile bleiben in ihrem Netz (auch im MultiMesh), nur ihre Lage folgt dem Körper. Wagen stoßen nicht damit zusammen.
+## Im Einzelspieler (total) ist die Runde danach vorbei, da darf die halbe Karte dran glauben: Ein riesiger Knall, Häuser,
+## Regale, Tanks und Dächer zerbersten (Shatter). arm() rechnet das beim Ablaufen des Zünders in Arbeitsfäden vor.
 
 const REACH := 14.0  ## so weit fliegen Kisten und Kleinkram
 const TALL_REACH := 17.0  ## so weit knicken Laternen und Bäume um
@@ -15,6 +17,8 @@ class Piece:
 	var box: AABB
 	var dist: float
 	var delay: float
+	var org := Vector3.ZERO  ## Knall, der es wegschleudert
+	var reach := REACH
 	var tall := false
 	var huge := false  ## Container
 	var body: RigidBody3D
@@ -41,6 +45,22 @@ var _pos := Vector3.ZERO
 var _t := 0.0
 var _own := true
 
+# Einzelspieler
+var total := false
+var _xf: Array[Transform3D] = []
+var _builds: Array[Shatter.Build] = []  ## alles, was zerbrechen kann
+var _statics: Array = []  ## [fester Körper, Hülle]
+var _spot: Shatter.Spot
+var _plan: Array[Piece] = []
+var _vanish: Array = []  ## [Netz, Nummer]: hängt in der Luft, ist aber zu viel für die Physik
+var _todo: Array[Shatter.Build] = []  ## zerbricht gerade
+var _step := 0  ## 0 nichts, 1 Teile sammeln, 2 Bauwerke zerlegen, 3 fertig
+var _task := -1
+var _bits: Array[Shatter.Bit] = []
+var _litter: Array[ShaderMaterial] = []  ## Kleinkram, der im Shader fliegt
+var _late: Array = []  ## [Zeit, Callable]
+var _lit := false  ## es hat geknallt
+
 
 func _init() -> void:
 	name = "Wreck"
@@ -58,6 +78,30 @@ func warm(at: Vector3) -> void:
 	_crater(at)
 	_chunks(at, 4)
 	_glass(at, Vector3.UP, 0.0)
+	if total:
+		_fire(at, 1.0, false)
+		var buf := PackedFloat32Array([1, 0, 0, at.x, 0, 1, 0, at.y, 0, 0, 1, at.z, 1, 1, 0, 1, 0, 1, 0, 0])
+		for k in [Shatter.Kind.PLANK, Shatter.Kind.STONE, Shatter.Kind.METAL, Shatter.Kind.SHINGLE, Shatter.Kind.SNOW, Shatter.Kind.GLASS]:
+			_scatter(k, buf)
+		_dust(AABB(at, Vector3.ONE), 0.0, 6)
+		var mi := YardKit.inst(self, _chunk_mesh(RandomNumberGenerator.new(), Vector3.ONE), Transform3D(Basis.IDENTITY, at), _inner_mat("holz"))
+		mi.set_surface_override_material(0, _inner_mat("holz"))
+		YardKit.inst(self, mi.mesh, Transform3D(Basis.IDENTITY, at + Vector3.UP), _inner_mat("stahl"))
+		YardKit.inst(self, mi.mesh, Transform3D(Basis.IDENTITY, at + Vector3.UP * 2.0), _inner_mat("beton"))
+
+
+func _exit_tree() -> void:
+	_join()
+
+
+## Auf die Arbeitsfäden warten.
+func _join() -> void:
+	if _task >= 0:
+		if _step == 1:
+			WorkerThreadPool.wait_for_task_completion(_task)
+		else:
+			WorkerThreadPool.wait_for_group_task_completion(_task)
+		_task = -1
 
 
 # --- Verzeichnis -----------------------------------------------------------------------------------
@@ -72,42 +116,173 @@ func _walk(n: Node, skip: bool) -> void:
 		return
 	if skip and n.has_meta("dynamic_gi"):
 		return
+	if total and n is Node3D and (n.name == &"Skyline" or n.name == &"Outside"):
+		return
+	if total and n is StaticBody3D and (n as StaticBody3D).collision_layer & 1:
+		_statics.append([n, _body_box(n as StaticBody3D)])
 	if n is MultiMeshInstance3D:
 		var mi := n as MultiMeshInstance3D
 		var mm := mi.multimesh
 		if mm != null and mm.mesh != null:
 			var bb := mm.mesh.get_aabb()
 			var g := mi.global_transform
+			var fir := total and mi.get_parent().name == &"Firs"
 			for i in mm.instance_count:
 				var xf := g * mm.get_instance_transform(i)
-				_note(mi, i, xf.origin, xf * bb)
+				_note(mi, i, xf, _trunk(xf * bb) if fir else xf * bb)
 	elif n is MeshInstance3D or n is Label3D:
 		var gi := n as GeometryInstance3D
 		if gi.visible:
-			_note(gi, -1, gi.global_position, gi.global_transform * gi.get_aabb())
+			var w := gi.global_transform * gi.get_aabb()
+			if total and n is MeshInstance3D and (n as MeshInstance3D).mesh != null and (n as MeshInstance3D).mesh.get_surface_count() == 1:
+				var m := (n as MeshInstance3D).get_active_material(0) as ShaderMaterial
+				if m != null and m.shader != null and m.shader.resource_path.get_file().begins_with("fir"):
+					w = _trunk(w)
+			if not _note(gi, -1, gi.global_transform, w) and total and n is MeshInstance3D:
+				_note_build(n as MeshInstance3D, w)
 	elif (n is OmniLight3D or n is SpotLight3D) and (n as Light3D).visible:
 		_lights.append(n)
 	for c in n.get_children():
 		_walk(c, skip)
 
 
-func _note(n: GeometryInstance3D, i: int, org: Vector3, bb: AABB) -> void:
+## Bäume zählen als schlanke Stämme, sonst gelten sie als Felsen und bleiben stehen.
+static func _trunk(bb: AABB) -> AABB:
+	var s := Vector3(bb.size.x * 0.4, bb.size.y, bb.size.z * 0.4)
+	return AABB(bb.get_center() - s * 0.5, s)
+
+
+func _note(n: GeometryInstance3D, i: int, xf: Transform3D, bb: AABB, force: bool = false) -> bool:
 	var s := bb.size
 	var big := i < 0 and _is_huge(n.get_aabb().size * n.global_basis.get_scale().abs())
 	var longest := maxf(s.x, maxf(s.y, s.z))
 	if longest < 0.05 and not n is Label3D or longest > 15.0 or (s.y < 0.02 and longest > 0.3 and not n is Label3D):
-		return
+		return false
 	if s.y < 0.3 and minf(s.x, s.z) > 1.5:  # Platten und Matten, über die man fährt
-		return
-	if longest > 3.4 and not _is_tall(s) and not big and s.x * s.y * s.z > 16.0:
-		return
+		return false
+	if longest > 3.4 and not _is_tall(s) and not big and not force and s.x * s.y * s.z > 16.0:
+		return false
 	_node.append(n)
 	_num.append(i)
-	_org.append(org)
+	_xf.append(xf)
+	_org.append(xf.origin)
 	_mid.append(bb.get_center())
 	_dim.append(s)
 	_gone.append(0)
-	_big.append(1 if big else 0)
+	_big.append(1 if big or force else 0)
+	return true
+
+
+## Bauwerk, das beim Knall zerbricht: seine Dreiecke gleich beim Laden holen, das dauert von der Grafikkarte zu lange.
+func _note_build(n: MeshInstance3D, bb: AABB) -> void:
+	var mesh := n.mesh as ArrayMesh
+	var s := bb.size
+	var h := Maps.half()
+	var c := bb.get_center()
+	if mesh == null or absf(c.x) > h.x + 9.0 or absf(c.z) > h.y + 9.0 or maxf(s.x, maxf(s.y, s.z)) > 116.0:
+		return
+	if s.y < 1.7 and minf(s.x, s.z) > 1.5 and bb.position.y < Maps.floor_at(c.x, bb.position.y + 0.3, c.z) + 0.6:  # Boden, Rampen, Bahnsteig
+		return
+	var tris := 0
+	for i in mesh.get_surface_count():
+		if mesh.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES:
+			return
+		var k := mesh.surface_get_array_index_len(i)
+		tris += (k if k > 0 else mesh.surface_get_array_len(i)) / 3
+	if tris > 5000 and mesh.get_surface_count() == 1:  # gescannte Felsen
+		return
+	if tris > 15000:
+		if maxf(s.x, maxf(s.y, s.z)) < 14.0:
+			_note(n, -1, n.global_transform, bb, true)
+		return
+	var b := Shatter.Build.new()
+	b.node = n
+	b.xf = n.global_transform
+	b.box = bb
+	for i in mesh.get_surface_count():
+		b.surfs.append([mesh.surface_get_arrays(i), n.get_active_material(i)])
+	for p in n.get_property_list():
+		var key := str(p["name"])
+		if key.begins_with("instance_shader_parameters/"):
+			b.params[key.get_slice("/", 1)] = n.get(key)
+	var own := n.get_aabb().size * n.global_basis.get_scale().abs()
+	b.slim = minf(own.x, own.z) < 3.6 and own.y > 3.0 and maxf(own.x, own.z) < 21.0
+	var wood := 0
+	for i in b.surfs.size():
+		var k := _kind(b.surfs[i][1])
+		b.kinds.append(k)
+		if k == Shatter.Kind.PLANK or k == Shatter.Kind.SHINGLE:
+			wood += 1
+	b.house = wood >= 2 and minf(own.x, own.z) > 4.5 and own.y > 3.4 and not b.slim
+	if n.name == &"Church":
+		b.inner = _inner_mat("ziegel")
+		b.grain = Vector3(1.9, 1.5, 1.9)
+	elif b.house or wood > 0:
+		b.inner = _inner_mat("holz")
+		b.inner_stone = _inner_mat("ziegel")
+		b.grain = Vector3(2.7, 0.95, 2.7)  # längs der Bretter
+	elif b.slim or Maps.current == Maps.HALL or b.surfs[0][1] is ShaderMaterial or b.kinds.has(Shatter.Kind.METAL) and not b.kinds.has(Shatter.Kind.STONE):
+		b.sheet = true
+		b.inner = _inner_mat("stahl")
+		b.grain = Vector3(2.8, 2.3, 2.8)
+	else:
+		b.inner = _inner_mat("beton")
+	_builds.append(b)
+
+
+## Woraus eine Fläche besteht, nach ihrer Textur: Davon hängt ab, was als Kleinkram wegfliegt.
+static func _kind(m: Material) -> int:
+	if Maps.current == Maps.VILLAGE and m == LandKit.mat("snow"):
+		return Shatter.Kind.SNOW
+	if m is BaseMaterial3D and (m as BaseMaterial3D).albedo_texture != null:
+		var key := (m as BaseMaterial3D).albedo_texture.resource_path.get_base_dir().get_file()
+		if key in ["dpl", "mpl", "wpl", "raw", "log", "wbr", "wood", "boxw"]:
+			return Shatter.Kind.PLANK
+		if key == "shin":
+			return Shatter.Kind.SHINGLE
+		if key in ["brick", "brush", "stw", "plas", "conc", "cob", "cliff", "slab", "asph"]:
+			return Shatter.Kind.STONE
+		if key in ["corr", "rm2", "rm4", "cont", "boxp", "hang", "metal"]:
+			return Shatter.Kind.METAL
+	if m is BaseMaterial3D and (m as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+		return Shatter.Kind.GLASS
+	if m is ShaderMaterial and (m as ShaderMaterial).shader != null and (m as ShaderMaterial).shader.resource_path.contains("painted"):
+		return Shatter.Kind.METAL
+	return Shatter.Kind.NONE
+
+
+## Innenseite und Bruchkante der zerbrochenen Wände
+static func _inner_mat(kind: String) -> Material:
+	match kind:
+		"holz": return YardKit.pbr("raw", 0.7, Color(0.50, 0.38, 0.28), 1, 1.0, 0.0)
+		"ziegel": return YardKit.pbr("brick", 0.6, Color(0.8, 0.74, 0.7), 1, 1.0, 0.0)
+		"stahl": return YardKit.pbr("rm4", 0.6, Color(0.62, 0.56, 0.52), 1, 1.0, 0.4)
+	return YardKit.pbr("conc", 0.6, Color(0.62, 0.59, 0.56), 1, 1.0, 0.0)
+
+
+static func _body_box(b: StaticBody3D) -> AABB:
+	var bb := AABB()
+	var first := true
+	for c in b.get_children():
+		if not c is CollisionShape3D:
+			continue
+		var s := (c as CollisionShape3D).shape
+		var e := Vector3.ONE * 1000.0
+		var o := Vector3.ZERO
+		if s is BoxShape3D:
+			e = (s as BoxShape3D).size
+		elif s is CylinderShape3D:
+			e = Vector3((s as CylinderShape3D).radius * 2.0, (s as CylinderShape3D).height, (s as CylinderShape3D).radius * 2.0)
+		elif s is ConvexPolygonShape3D and not (s as ConvexPolygonShape3D).points.is_empty():
+			var pb := AABB((s as ConvexPolygonShape3D).points[0], Vector3.ZERO)
+			for p in (s as ConvexPolygonShape3D).points:
+				pb = pb.expand(p)
+			e = pb.size
+			o = pb.get_center()
+		var w := (c as CollisionShape3D).global_transform * AABB(o - e * 0.5, e)
+		bb = w if first else bb.merge(w)
+		first = false
+	return bb
 
 
 static func _is_tall(s: Vector3) -> bool:
@@ -123,6 +298,9 @@ static func _is_huge(s: Vector3) -> bool:
 
 ## own = meine eigene Bombe (volles Programm); sonst die eines Mitspielers.
 func blast(pos: Vector3, own: bool = true) -> void:
+	if total:
+		_blast_total(pos)
+		return
 	_pos = pos
 	_own = own
 	_t = 0.0
@@ -147,6 +325,8 @@ func blast(pos: Vector3, own: bool = true) -> void:
 		for r: Array in p.refs:
 			if r.size() > 3:
 				_gone[r[3]] = 1
+		p.org = pos
+		p.reach = TALL_REACH if p.tall else REACH
 		# die Druckwelle läuft mit derselben Kurve wie in Explosion._process
 		p.delay = 0.55 * (1.0 - sqrt(maxf(1.0 - p.dist / 34.0, 0.0)))
 	_wait.sort_custom(func(a: Piece, b: Piece) -> bool: return a.delay < b.delay)
@@ -162,8 +342,433 @@ func blast(pos: Vector3, own: bool = true) -> void:
 		print("[WRECK] %d Teile von %d in Reichweite (%d große), %d feste Körper, Suche %.1f ms, Rest %.1f ms" % [_wait.size(), all.size(), tall, _props.size(), (us1 - us) / 1000.0, (Time.get_ticks_usec() - us1) / 1000.0])
 
 
+# --- Einzelspieler: die halbe Karte ----------------------------------------------------------------
+
+## Zünder abgelaufen, gleich knallt es: Was fliegt und zerbricht wann?
+func arm(spot: Shatter.Spot) -> void:
+	_spot = spot
+	_step = 1
+	_task = WorkerThreadPool.add_task(_make_plan, true, "Trümmer")
+	set_process(true)
+
+
+static func _bit_cap() -> int:
+	return [120, 230, 460, 760][clampi(Settings.lvl("detail"), 0, 3)]
+
+
+func _make_plan() -> void:
+	var q := clampi(Settings.lvl("detail"), 0, 3)
+	var near: Array = []
+	for b in _builds:
+		var d := Shatter.gap(b.box, _spot)
+		if d > _spot.r * 1.1 or not is_instance_valid(b.node):
+			continue
+		b.delay = _spot.delay(d)
+		b.size = [1.7, 1.4, 1.12, 1.0][q]
+		var long := maxf(b.box.size.x, b.box.size.z)
+		if long > 30.0:
+			b.size *= 1.9
+			b.grow = 0.6
+			d = 0.0
+		elif long < 7.0:
+			b.size *= 0.8
+		near.append([d, b])
+	near.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	for e: Array in near.slice(0, [10, 18, 30, 48][q]):
+		_todo.append(e[1])
+	var cap: int = [110, 190, 320, 400][q]
+	var all := _collect(_spot.pos, _spot)
+	var first := all.filter(func(p: Piece) -> bool: return (p.tall or p.huge) and p.dist < _spot.r * 1.25)  # Laternen, Bäume, Container zuerst
+	for p: Piece in first.slice(0, cap / 3) + all.filter(func(p: Piece) -> bool: return not (p.tall or p.huge)):
+		for r: Array in p.refs:
+			if r.size() > 3:
+				_gone[r[3]] = 1
+		p.org = _spot.pos
+		p.reach = _spot.reach * (1.15 if p.tall else 1.0)
+		p.delay = _spot.delay(p.dist)
+		var c := p.box.get_center()
+		if _plan.size() < cap:
+			_plan.append(p)
+		elif p.box.position.y > Maps.floor_at(c.x, p.box.position.y, c.z) + 0.5 and Shatter.hit(c, _spot):
+			_vanish.append(p)
+	_plan.sort_custom(func(x: Piece, y: Piece) -> bool: return x.delay < y.delay)
+
+
+## Arbeitsfäden weiterreichen; fertige Bruchstücke nach und nach schon unsichtbar aufstellen.
+func _advance() -> void:
+	if _step == 1 and WorkerThreadPool.is_task_completed(_task):
+		_join()
+		_wait.append_array(_plan)
+		_wait.sort_custom(func(a: Piece, b: Piece) -> bool: return a.delay < b.delay)
+		_step = 2
+		_task = WorkerThreadPool.add_group_task(func(i: int) -> void: Shatter.cut(_todo[i], _spot), _todo.size(), clampi(OS.get_processor_count() / 2 - 1, 1, 8), true, "Bruchstücke") if not _todo.is_empty() else -1
+	elif _step == 2 and (_task < 0 or WorkerThreadPool.is_group_task_completed(_task)):
+		_join()
+		_step = 3
+		_sort_out()
+	if _step < 3:
+		return
+	var budget := 18
+	for b in _todo:
+		while b.made < b.bits.size() and budget > 0:
+			_stage(b, b.bits[b.made])
+			b.made += 1
+			budget -= 1
+		if budget <= 0:
+			break
+
+
+## Alles zerlegt: Was davon passt in die Physik? Kleinkram an die Grafikkarte übergeben.
+func _sort_out() -> void:
+	var left := _bit_cap()
+	var keep: Array[Shatter.Build] = []
+	var spray: Array[PackedFloat32Array] = []
+	for k in Shatter.Kind.size():
+		spray.append(PackedFloat32Array())
+	# Zu viele? Dann überall die kleinsten weglassen, unter den Trümmern fehlen sie niemandem
+	var sizes := PackedFloat32Array()
+	for b in _todo:
+		for bit in b.bits:
+			sizes.append((bit.hi - bit.lo).length() / (1.0 + bit.dist * 0.012))
+	var least := 0.0
+	if sizes.size() > left:
+		sizes.sort()
+		least = sizes[sizes.size() - left]
+	for b in _todo:
+		if least > 0.0:
+			b.bits = b.bits.filter(func(x: Shatter.Bit) -> bool: return (x.hi - x.lo).length() / (1.0 + x.dist * 0.012) >= least)
+		if b.bits.size() > left or b.rest.get_surface_count() > 0 and b.bits.is_empty() and b.spray.all(func(a: PackedFloat32Array) -> bool: return a.is_empty()):
+			continue
+		left -= b.bits.size()
+		keep.append(b)
+		for k in spray.size():
+			spray[k].append_array(b.spray[k])
+	if App.test_mode:
+		var by := _todo.duplicate()
+		by.sort_custom(func(x: Shatter.Build, y: Shatter.Build) -> bool: return x.took > y.took)
+		for b: Shatter.Build in by.slice(0, 4):
+			print("[WRECK]   %.0f ms %s für %s, %d Stücke, %s" % [b.took, Array(b.clock).map(func(x: int) -> int: return x / 1000), b.node.get_parent().name, b.bits.size(), b.box.size.round()])
+		print("[WRECK] %d von %d Bauwerken in %d Bruchstücken (von %d), %d lose Teile, %d verschwinden, Kleinkram %s, fertig bei %.2f s" % [keep.size(), _todo.size(), _bit_cap() - left, sizes.size(), _plan.size(), _vanish.size(), spray.map(func(a: PackedFloat32Array) -> int: return a.size() / 20), _t])
+	_todo = keep
+	for k in range(1, spray.size()):
+		_scatter(k, spray[k])
+
+
+## Bretter, Steine, Blech und Schindeln zu Hunderten: Flug und Liegenbleiben rechnet debris.gdshader.
+func _scatter(kind: int, buf: PackedFloat32Array) -> void:
+	var n := buf.size() / 20
+	if n == 0:
+		return
+	var top: int = [500, 1200, 2600, 4200][clampi(Settings.lvl("detail"), 0, 3)]
+	if n > top:  # gleichmäßig ausdünnen
+		var thin := PackedFloat32Array()
+		for i in top:
+			var j := int(float(i) * n / top) * 20
+			thin.append_array(buf.slice(j, j + 20))
+		buf = thin
+		n = top
+	var key: String = ["", "raw", "stw" if Maps.current == Maps.VILLAGE else "conc", "corr", "shin", "snow", "plas"][kind]
+	var mesh: ArrayMesh
+	if kind == Shatter.Kind.STONE or kind == Shatter.Kind.SNOW:
+		var r := RandomNumberGenerator.new()
+		r.seed = 4
+		mesh = _chunk_mesh(r, Vector3(0.26, 0.17, 0.2) * (1.15 if kind == Shatter.Kind.SNOW else 1.0))
+	else:
+		var g := Geo.new()
+		g.box(Vector3.ZERO, [Vector3.ZERO, Vector3(0.95, 0.035, 0.13), Vector3.ZERO, Vector3(0.55, 0.012, 0.34), Vector3(0.3, 0.018, 0.2), Vector3.ZERO, Vector3(0.24, 0.006, 0.15)][kind])
+		mesh = g.commit()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/debris.gdshader")
+	m.set_shader_parameter("tex_c", YardKit.tex(key, "c"))
+	m.set_shader_parameter("tex_n", YardKit.tex(key, "n"))
+	m.set_shader_parameter("tint", [Vector3.ONE, Vector3(0.50, 0.38, 0.29), Vector3(0.8, 0.72, 0.66) if Maps.current == Maps.VILLAGE else Vector3(2.5, 2.35, 2.2), Vector3(0.36, 0.35, 0.35), Vector3(0.55, 0.48, 0.43), Vector3(1.75, 1.95, 2.25), Vector3(1.3, 1.55, 1.6)][kind])
+	m.set_shader_parameter("uv_scale", [1.0, 0.8, 0.9, 1.0, 1.6, 0.6, 1.0][kind])
+	m.set_shader_parameter("metal", 0.5 if kind == Shatter.Kind.METAL else 0.0)
+	m.set_shader_parameter("rough", 0.55 if kind == Shatter.Kind.METAL else (0.08 if kind == Shatter.Kind.GLASS else 0.95))
+	m.set_shader_parameter("glow", 0.22 if kind == Shatter.Kind.SNOW else 0.0)
+	m.set_shader_parameter("age", _t)
+	_litter.append(m)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = n
+	mm.buffer = buf
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = m
+	mi.custom_aabb = AABB(Vector3(-90, -8, -80), Vector3(180, 70, 160))
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Settings.lvl("detail") >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _stage(b: Shatter.Build, bit: Shatter.Bit) -> void:
+	var rb := RigidBody3D.new()
+	rb.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	rb.freeze = true
+	rb.collision_layer = 0
+	rb.collision_mask = 0
+	rb.angular_damp = 0.6
+	var s := bit.hi - bit.lo
+	var bs := BoxShape3D.new()
+	bs.size = (s * 0.72).max(Vector3.ONE * 0.08)
+	var cs := CollisionShape3D.new()
+	cs.shape = bs
+	rb.add_child(cs)
+	rb.mass = clampf(s.x * s.y * s.z * 110.0, 4.0, 900.0)
+	var mid := (bit.lo + bit.hi) * 0.5
+	var mi := YardKit.inst(rb, bit.mesh, Transform3D(Basis.IDENTITY, -mid))
+	_dress(b, mi)
+	if s.length() < 2.0 or bit.shade != null:  # kleine Splitter ohne Schatten
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if s.length() >= 2.0 and bit.shade != null:
+		var sh := YardKit.inst(rb, bit.shade, mi.transform)
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		sh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	rb.visible = false
+	add_child(rb)
+	rb.global_transform = b.frame * Transform3D(bit.turn, mid)
+	rb.reset_physics_interpolation()
+	bit.body = rb
+
+
+func _dress(b: Shatter.Build, mi: MeshInstance3D) -> void:
+	mi.layers = b.node.layers
+	mi.cast_shadow = b.node.cast_shadow
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+	for k: String in b.params:
+		if b.params[k] != null:
+			mi.set_instance_shader_parameter(k, b.params[k])
+
+
+## Das heile Bauwerk gegen Rest und Bruchstücke tauschen.
+func _swap(b: Shatter.Build) -> void:
+	b.swapped = true
+	if not is_instance_valid(b.node):
+		return
+	b.node.visible = false
+	if b.rest.get_surface_count() > 0:
+		_dress(b, YardKit.inst(self, b.rest, b.frame))
+	for bit in b.bits:
+		bit.body.visible = true
+		_bits.append(bit)
+	_bits.sort_custom(func(x: Shatter.Bit, y: Shatter.Bit) -> bool: return x.delay < y.delay)
+	var zone := b.box.grow(0.6)
+	for o: Array in _statics:
+		var sb := o[0] as StaticBody3D
+		var bb: AABB = o[1]
+		if is_instance_valid(sb) and sb.collision_layer != 0 and zone.encloses(bb) and Shatter.gap(bb, _spot) < _spot.r * 1.05 * b.grow:
+			sb.collision_layer = 0
+
+
+## Losgelassen: Nah am Knall reißt es die Stücke weg, weiter draußen verlieren sie nur den Halt und stürzen ein.
+## Nachbarn bekommen fast dieselbe Bewegung, so bricht das Haus als Ganzes weg und zerfällt erst dabei.
+func _throw(bit: Shatter.Bit) -> void:
+	var rb := bit.body
+	var c := rb.global_position
+	var out := c - _spot.pos
+	var flat := Vector3(out.x, 0.0, out.z)
+	flat = flat.normalized() if flat.length() > 0.2 else Vector3.RIGHT
+	var f := clampf(1.0 - bit.dist / (_spot.r * 1.05), 0.0, 1.0)
+	var high := maxf(c.y - Maps.floor_at(c.x, _spot.pos.y, c.z), 0.0)
+	var wave := 1.0 + 0.32 * sin(c.x * 0.7 + c.y * 0.5) * sin(c.z * 0.63 - c.y * 0.4)
+	rb.freeze = false
+	rb.collision_layer = LAYER
+	rb.collision_mask = 1 | LAYER
+	var hard := pow(f, 1.9)
+	rb.linear_velocity = (flat * (26.0 * hard + high * 0.30 * f) + Vector3.UP * (11.0 * hard * (0.4 + 0.12 * high))) * wave * randf_range(0.92, 1.08)
+	rb.angular_velocity = Vector3.UP.cross(flat) * (0.08 + 1.5 * f * wave) + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * (0.12 + 3.2 * hard)
+
+
+func _blast_total(pos: Vector3) -> void:
+	_lit = true
+	_pos = pos
+	_t = 0.0
+	var q := clampi(Settings.lvl("detail"), 0, 3)
+	_props = _statics.filter(func(o: Array) -> bool:
+		var s := (o[1] as AABB).size
+		return is_instance_valid(o[0]) and (_is_tall(s) or _is_huge(Vector3(s.x, 2.5, s.z)) or maxf(s.x, maxf(s.y, s.z)) < 3.8))
+	_chunks(pos, [8, 14, 26, 40][q])
+	_crater(pos, 7.0)
+	_soot(pos, 22, 26.0, 10)
+	_blackout(pos, 60.0)
+	_late.clear()
+	_front(pos)
+	for i: int in [3, 5, 7, 9][q]:  # hier und da brennt es danach
+		var a := TAU * (i * 0.382 + randf() * 0.1)
+		var d := 4.0 + 24.0 * sqrt((i + 0.3) / 9.0)
+		var at := Vector3(pos.x + cos(a) * d, pos.y, pos.z + sin(a) * d)
+		at.y = Maps.floor_at(at.x, pos.y + 1.0, at.z)
+		if absf(at.x) < Maps.half().x - 1.0 and absf(at.z) < Maps.half().y - 1.0 and absf(at.y - pos.y) < 6.0:
+			_late.append([1.4 + d * 0.04 + randf(), _fire.bind(at, randf_range(0.6, 1.1), i % 4 == 0)])
+	_late.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	RenderingServer.global_shader_parameter_set("blast", Vector4(pos.x, pos.y, pos.z, 60.0))
+	get_tree().create_timer(0.03, false).timeout.connect(func() -> void: _plan_trails([2, 4, 6, 8][q]))
+	set_process(true)
+	set_physics_process(true)
+
+
+## Bodenfeuer mit Rauchsäule; light = mit flackerndem Schein.
+func _fire(at: Vector3, s: float, light: bool) -> void:
+	var hot := Fx.plume(26, 0.9, 0.55 * s, 1.35 * s, [[0.0, Color(1.8, 0.48, 0.07, 0.0)], [0.14, Color(1.8, 0.42, 0.05, 0.6)], [0.6, Color(1.0, 0.14, 0.01, 0.4)], [1.0, Color(0.1, 0.04, 0.03, 0.0)]], 2.1)
+	(hot.process_material as ParticleProcessMaterial).emission_sphere_radius = 0.75 * s
+	hot.draw_pass_1 = Explosion._fire_quad()
+	var smoke := Fx.plume(22, 6.5, 0.9 * s, 4.6 * s, [[0.0, Color(0.09, 0.085, 0.08, 0.0)], [0.1, Color(0.09, 0.085, 0.08, 0.55)], [0.5, Color(0.16, 0.155, 0.15, 0.3)], [1.0, Color(0.3, 0.29, 0.28, 0.0)]], 2.6)
+	for e: GPUParticles3D in [hot, smoke]:
+		add_child(e)
+		e.global_position = at + Vector3(0, 0.15, 0)
+	if light:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.5, 0.18)
+		l.omni_range = 11.0
+		l.light_specular = 0.2
+		l.position = at + Vector3(0, 1.3, 0)
+		add_child(l)
+		var tw := l.create_tween().set_loops(60)
+		for k in 6:
+			tw.tween_property(l, "light_energy", randf_range(2.0, 4.6), randf_range(0.05, 0.14))
+
+
+## Staubwalze, die mit der Druckwelle über den Boden nach außen rollt und sich dann langsam legt.
+func _front(pos: Vector3) -> void:
+	var p := GPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.94
+	p.amount = [50, 80, 130, 180][clampi(Settings.lvl("detail"), 0, 3)]
+	p.lifetime = 8.0
+	p.visibility_aabb = AABB(Vector3(-60, -6, -60), Vector3(120, 40, 120))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = 6.0
+	pm.emission_ring_inner_radius = 3.0
+	pm.emission_ring_height = 1.5
+	pm.direction = Vector3.UP
+	pm.spread = 40.0
+	pm.initial_velocity_min = 0.3
+	pm.initial_velocity_max = 2.6
+	pm.radial_velocity_min = 13.0
+	pm.radial_velocity_max = 42.0
+	pm.radial_velocity_curve = Fx.curve([Vector2(0, 1.0), Vector2(0.06, 0.6), Vector2(0.15, 0.2), Vector2(0.3, 0.05), Vector2(1, 0.01)])
+	pm.damping_min = 12.0
+	pm.damping_max = 20.0
+	pm.gravity = Vector3(0.12, 0.10, 0.0)
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.angular_velocity_min = -12.0
+	pm.angular_velocity_max = 12.0
+	pm.scale_min = 5.0
+	pm.scale_max = 10.5
+	pm.scale_curve = Fx.curve([Vector2(0, 0.22), Vector2(0.18, 0.7), Vector2(1, 1)])
+	pm.color_ramp = _dust_ramp(0.8)
+	pm.anim_offset_max = 1.0
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.material = Fx._shared_smoke()
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	p.global_position = pos + Vector3(0, 1.0, 0)
+	p.emitting = true
+
+
+static func _dust_ramp(a: float, white: bool = false) -> GradientTexture1D:
+	var c: Color = [Color(0.30, 0.27, 0.24), Color(0.30, 0.29, 0.28), Color(0.42, 0.32, 0.22), Color(0.27, 0.25, 0.25)][Maps.current]
+	if white:  # aufgewirbelter Schnee
+		c = Color(0.80, 0.86, 0.96)
+	return Fx.ramp([[0.0, Color(c.r, c.g, c.b, 0.0)], [0.02, Color(c.r, c.g, c.b, a)], [0.4, Color(c.r, c.g, c.b, a * 0.6)], [1.0, Color(c.r, c.g, c.b, 0.0)]])
+
+
+## Staubwolke, wenn ein Bauwerk zusammenfällt.
+func _dust(box: AABB, wait: float, amount: int, white: bool = false) -> void:
+	var p := GPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = amount
+	p.lifetime = 6.0
+	p.emitting = false
+	p.visibility_aabb = AABB(-box.size - Vector3.ONE * 8.0, box.size * 2.0 + Vector3.ONE * 20.0)
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(minf(box.size.x * 0.5, 9.0), minf(box.size.y * 0.3, 3.0), minf(box.size.z * 0.5, 9.0))
+	pm.direction = Vector3.UP
+	pm.spread = 85.0
+	pm.initial_velocity_min = 2.0
+	pm.initial_velocity_max = 8.0
+	pm.damping_min = 2.0
+	pm.damping_max = 4.0
+	pm.gravity = Vector3(0.15, 0.12, 0.0)
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.angular_velocity_min = -14.0
+	pm.angular_velocity_max = 14.0
+	pm.scale_min = 3.6
+	pm.scale_max = 7.4
+	pm.scale_curve = Fx.curve([Vector2(0, 0.4), Vector2(0.12, 0.7), Vector2(1, 1)])
+	pm.color_ramp = _dust_ramp(0.55 if white else 0.75, white)
+	pm.anim_offset_max = 1.0
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.material = Fx._shared_smoke()
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	var at := box.get_center()
+	p.global_position = Vector3(at.x, box.position.y + minf(box.size.y * 0.35, 3.0), at.z)
+	if box.size.x > 18.0 or box.size.z > 18.0:  # vom langen Dach nur das Stück am Knall
+		p.global_position = _pos.clamp(box.position, box.end)
+		p.global_position.y = maxf(p.global_position.y, box.position.y) + 1.0
+	if wait <= 0.0:
+		p.emitting = true
+	else:
+		get_tree().create_timer(wait, false).timeout.connect(func() -> void:
+			if is_instance_valid(p):
+				p.emitting = true)
+
+
+func _process_total(dt: float) -> void:
+	_advance()
+	if not _lit:
+		return
+	_t += dt
+	for m in _litter:
+		m.set_shader_parameter("age", _t)
+	while not _late.is_empty() and float(_late[0][0]) <= _t:
+		(_late.pop_front()[1] as Callable).call()
+	for r: Piece in _vanish:
+		for e: Array in r.refs:
+			if e[1] >= 0:
+				(e[0] as MultiMeshInstance3D).multimesh.set_instance_transform(e[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -50, 0)))
+			else:
+				(e[0] as Node3D).visible = false
+	_vanish.clear()
+	if _step == 3:
+		var clouds := 0
+		for b in _todo:
+			if not b.swapped and b.delay <= _t and b.made >= b.bits.size():
+				_swap(b)
+				clouds += 1
+				if b.box.size.y > 2.5 and clouds < 5 and b.bits.size() > 6:
+					_dust(b.box, 0.0, [10, 16, 28, 40][clampi(Settings.lvl("detail"), 0, 3)])
+					if b.snow > 20.0:
+						var top := b.box
+						top.position.y += top.size.y * 0.45
+						_dust(top, 0.0, [8, 14, 28, 40][clampi(Settings.lvl("detail"), 0, 3)], true)
+	var budget := 40
+	while not _bits.is_empty() and _bits[0].delay <= _t and budget > 0:
+		_throw(_bits.pop_front())
+		budget -= 1
+
+
 ## Alles in Reichweite einsammeln, Zusammengehöriges bündeln, nach Entfernung sortiert.
-func _collect(pos: Vector3) -> Array[Piece]:
+## Mit spot (Einzelspieler) gelten dessen Reichweiten; läuft dann im Arbeitsfaden.
+func _collect(pos: Vector3, spot: Shatter.Spot = null) -> Array[Piece]:
+	var far := spot.reach if spot != null else REACH
+	var far_tall := far * 1.15 if spot != null else TALL_REACH
+	var far_long := spot.r if spot != null else 8.5
+	var far_big := spot.r if spot != null else 11.0
 	var by: Dictionary = {}
 	var out: Array[Piece] = []
 	for i in _mid.size():
@@ -175,16 +780,14 @@ func _collect(pos: Vector3) -> Array[Piece]:
 		var d := pos.distance_to(Vector3(_mid[i].x, clampf(pos.y, _mid[i].y - s.y * 0.5, _mid[i].y + s.y * 0.5), _mid[i].z))
 		if big:
 			d = Vector2(pos.x - _mid[i].x, pos.z - _mid[i].z).length()  # der ganze Stapel kippt
-		if d > (TALL_REACH if tall else REACH):
+		if d > (far_tall if tall else far):
 			continue
-		if not tall and maxf(s.x, maxf(s.y, s.z)) > 3.4 and d > (11.0 if big else 8.5):
+		if not tall and maxf(s.x, maxf(s.y, s.z)) > 3.4 and d > (far_big if big else far_long):
 			continue
 		var n := _node[i]
 		if not is_instance_valid(n):
 			continue
-		var xf := n.global_transform
-		if _num[i] >= 0:
-			xf = xf * (n as MultiMeshInstance3D).multimesh.get_instance_transform(_num[i])
+		var xf := _xf[i]
 		var bb := AABB(_mid[i] - s * 0.5, s)
 		var ref := [n, _num[i], xf, i]
 		var key := Vector3i((_org[i] * 16.0).round())
@@ -212,6 +815,7 @@ func _collect(pos: Vector3) -> Array[Piece]:
 	# Was an einer Laterne oder einem Schild hängt, fällt mit um
 	var keep: Array[Piece] = []
 	var talls := out.filter(func(p: Piece) -> bool: return p.tall)
+	var huges := out.filter(func(p: Piece) -> bool: return p.huge)
 	for p in out:
 		if not p.tall:
 			var c := p.box.get_center()
@@ -225,7 +829,7 @@ func _collect(pos: Vector3) -> Array[Piece]:
 				host.refs.append_array(p.refs)
 				continue
 			if p.refs[0][0] is Label3D or maxf(p.box.size.x, maxf(p.box.size.y, p.box.size.z)) < 3.4:
-				for h: Piece in out:  # Aufschriften und Anbauteile gehen mit ihrem Schild oder Container mit
+				for h: Piece in (out if p.refs[0][0] is Label3D else huges):  # Aufschriften und Anbauteile gehen mit ihrem Schild oder Container mit
 					if h == p or h.refs[0][0] is Label3D:
 						continue
 					if p.refs[0][0] is Label3D and h.box.grow(0.25).has_point(c) or h.huge and h.box.grow(0.12).encloses(p.box):
@@ -235,9 +839,11 @@ func _collect(pos: Vector3) -> Array[Piece]:
 				host.refs.append_array(p.refs)
 				continue
 			if p.refs[0][0] is Label3D:
+				if spot != null and Shatter.hit(c, _spot):
+					_vanish.append(p)
 				continue
 			# zum Rand hin bleibt immer mehr stehen
-			if not p.huge and randf() < smoothstep(0.65, 1.1, p.dist / REACH):
+			if not p.huge and randf() < smoothstep(0.65, 1.1, p.dist / far) and (spot == null or p.dist > spot.r):
 				continue
 		keep.append(p)
 	keep.sort_custom(func(a: Piece, b: Piece) -> bool: return a.dist < b.dist)
@@ -329,11 +935,11 @@ func _launch(p: Piece) -> void:
 		if r[1] < 0:
 			g.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 
-	var away := c - _pos
+	var away := c - p.org
 	away.y = maxf(away.y, 0.0)
 	var flat := Vector3(away.x, 0.0, away.z)
 	flat = flat.normalized() if flat.length() > 0.1 else Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized()
-	var f := clampf(1.0 - p.dist / (TALL_REACH if p.tall else REACH), 0.0, 1.0)
+	var f := clampf(1.0 - p.dist / p.reach, 0.0, 1.0)
 	if p.tall:
 		# umknicken: Drehung um den Fuß, weg vom Knall
 		var w := 1.1 + 2.4 * f
@@ -347,9 +953,13 @@ func _launch(p: Piece) -> void:
 		rb.angular_damp = 0.1
 		rb.angular_velocity = ax * w + Vector3(0.0, randf_range(-0.5, 0.5), 0.0)
 		rb.linear_velocity = flat * w * s.y * 0.5 + Vector3.UP * (4.5 * f * f)
+		if total:
+			var hard := pow(clampf(1.0 - p.dist / 26.0, 0.0, 1.0), 1.6)
+			rb.linear_velocity += flat * 15.0 * hard + Vector3.UP * 7.0 * hard
+			rb.angular_velocity *= 1.0 + 0.8 * hard
 	elif p.huge:
 		# Container: werden angehoben und über die abgewandte Kante gekippt
-		f = clampf(1.0 - p.dist / 12.0, 0.0, 1.0)
+		f = clampf(1.0 - p.dist / (12.0 if not total else 36.0), 0.0, 1.0)
 		rb.linear_velocity = flat * (1.5 + 6.5 * f) + Vector3.UP * (1.5 + 6.0 * f)
 		rb.angular_velocity = Vector3.UP.cross(flat).normalized() * (0.4 + 1.9 * f) + Vector3(0.0, randf_range(-0.9, 0.9) * f, 0.0)
 	else:
@@ -391,8 +1001,13 @@ func _physics_process(_dt: float) -> void:
 
 
 func _process(dt: float) -> void:
-	_t += dt
-	var budget := 14  # nicht alle im selben Bild losreißen
+	if total:
+		_process_total(dt)
+		if not _lit:
+			return
+	else:
+		_t += dt
+	var budget := 14 if not total else 22  # nicht alle im selben Bild losreißen
 	while not _wait.is_empty() and _wait[0].delay <= _t and budget > 0:
 		_launch(_wait.pop_front())
 		budget -= 1
@@ -426,7 +1041,7 @@ func _process(dt: float) -> void:
 		var p: Piece = _bangs.pop_front()[1]
 		if p.body != null:
 			_second(p.body.global_position)
-	if _wait.is_empty() and _bangs.is_empty() and _t > 16.0 and (not moving or _t > 30.0):
+	if _wait.is_empty() and _bangs.is_empty() and _late.is_empty() and _bits.is_empty() and _t > 16.0 and (not moving or _t > 30.0):
 		for p in _fly:
 			p.body.queue_free()
 		for tr: Array in _trails:
@@ -493,14 +1108,18 @@ func _chunks(pos: Vector3, count: int) -> void:
 		p.refs.append([mi, -1, mi.global_transform])
 		p.box = mi.global_transform * mi.get_aabb()
 		p.dist = r.randf_range(0.5, 4.5)
+		p.org = pos
+		p.delay = _t if total else 0.0
 		_wait.append(p)
+	if total:
+		_wait.sort_custom(func(a: Piece, b: Piece) -> bool: return a.delay < b.delay)
 
 
 ## Brennende Trümmer mit Rauchfahne.
 func _plan_trails(count: int) -> void:
 	var from := _wait.filter(func(p: Piece) -> bool:
 		var l := p.box.get_longest_axis_size()
-		return l > 0.28 and l < 2.2 and p.dist < 9.0)
+		return l > 0.28 and l < 2.2 and p.dist < (9.0 if not total else 18.0))
 	from.shuffle()
 	for p: Piece in from.slice(0, count):
 		var hot := Fx.plume(18, 0.65, 0.32, 0.75, [[0.0, Color(1.7, 0.42, 0.05, 0.0)], [0.12, Color(1.7, 0.38, 0.04, 0.6)], [0.6, Color(0.9, 0.12, 0.01, 0.4)], [1.0, Color(0.1, 0.04, 0.03, 0.0)]], 1.5)
@@ -534,12 +1153,12 @@ func _second(at: Vector3) -> void:
 
 
 ## Lampen in der Nähe flackern und gehen aus.
-func _blackout(pos: Vector3) -> void:
+func _blackout(pos: Vector3, reach: float = 16.0) -> void:
 	for l in _lights:
 		if not is_instance_valid(l):
 			continue
 		var d := l.global_position.distance_to(pos)
-		if d > 16.0 or randf() < smoothstep(0.7, 1.0, d / 16.0):
+		if d > reach or randf() < smoothstep(0.7, 1.0, d / reach):
 			continue
 		var e := l.light_energy
 		var tw := l.create_tween()
@@ -553,12 +1172,12 @@ func _blackout(pos: Vector3) -> void:
 
 
 ## Aufgeworfener Krater: dunkle Mulde mit Wall und hochgeklappten Bodenplatten, folgt dem Gelände.
-func _crater(pos: Vector3) -> void:
+func _crater(pos: Vector3, big: float = 3.1) -> void:
 	var low := Maps.floor_at(pos.x, pos.y, pos.z)
-	if pos.y - low > 2.5:
+	if pos.y - low > 2.5 or total and absf(low - Maps.height_at(pos.x, pos.z)) > 0.6:  # auf der Brücke
 		return
 	var r := RandomNumberGenerator.new()
-	var big := 3.1
+	var lift := lerpf(1.0, big / 3.1, 0.7)
 	var rings := 11
 	var sides := 40
 	var no := FastNoiseLite.new()
@@ -578,7 +1197,7 @@ func _crater(pos: Vector3) -> void:
 			if absf(f - low) > 0.7:
 				f = low
 			var wall := smoothstep(0.30, 0.70, k) * (1.0 - smoothstep(0.72, 1.0, k))
-			var y := f - low + 0.02 + wall * (0.46 + 0.35 * rough) + 0.10 * no.get_noise_2d(x * 3.0 + 40.0, z * 3.0) * smoothstep(0.0, 0.3, k) * (1.0 - k) - 0.07 * smoothstep(0.9, 1.0, k)
+			var y := f - low + 0.02 + wall * (0.46 + 0.35 * rough) * lift + 0.10 * no.get_noise_2d(x * 3.0 + 40.0, z * 3.0) * smoothstep(0.0, 0.3, k) * (1.0 - k) - 0.07 * smoothstep(0.9, 1.0, k)
 			var dark := lerpf(0.10, 0.85, smoothstep(0.15, 0.75, k))
 			st.set_color(Color(dark, dark, dark))
 			st.set_uv(Vector2(x, z))
@@ -601,29 +1220,29 @@ func _crater(pos: Vector3) -> void:
 	var bowl := YardKit.inst(n, st.commit(), Transform3D.IDENTITY)
 	bowl.layers = 1 | 16
 	# aufgebrochene Platten, nach außen gekippt
-	for i in 20:
-		var a := TAU * (i + r.randf_range(-0.35, 0.35)) / 20.0
+	var slabs := roundi(6.5 * big)
+	for i in slabs:
+		var a := TAU * (i + r.randf_range(-0.35, 0.35)) / slabs
 		var rad := big * r.randf_range(0.62, 0.98)
-		var l := r.randf_range(0.45, 1.15)
+		var l := r.randf_range(0.45, 1.15) * lift
 		var mi := YardKit.inst(n, _chunk_mesh(r, Vector3(l, l * r.randf_range(0.14, 0.26), l * r.randf_range(0.6, 1.0))), Transform3D.IDENTITY)
 		var f := Maps.floor_at(pos.x + cos(a) * rad, low + 0.4, pos.z + sin(a) * rad)
 		if absf(f - low) > 0.7:
 			f = low
-		mi.transform = Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, r.randf_range(0.25, 0.95)) * Basis(Vector3.UP, r.randf_range(-0.5, 0.5)), Vector3(cos(a) * rad, f - low + r.randf_range(0.12, 0.34), sin(a) * rad))
+		mi.transform = Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, r.randf_range(0.25, 0.95)) * Basis(Vector3.UP, r.randf_range(-0.5, 0.5)), Vector3(cos(a) * rad, f - low + r.randf_range(0.12, 0.34) * lift, sin(a) * rad))
 		mi.layers = 1 | 16
 	n.scale = Vector3(0.3, 0.05, 0.3)
 	n.create_tween().tween_property(n, "scale", Vector3.ONE, 0.07)
 
 
 ## Ruß an Wänden und Regalen ringsum, im Dorf dazu Glassplitter.
-func _soot(pos: Vector3) -> void:
+func _soot(pos: Vector3, rays: int = 14, far: float = 9.0, left: int = 5) -> void:
 	var space := get_world_3d().direct_space_state
-	var left := 5
 	var turn := randf() * TAU
-	for i in 14:
-		var a := turn + TAU * i / 14.0
+	for i in rays:
+		var a := turn + TAU * i / float(rays)
 		var from := pos + Vector3(0, 0.9, 0)
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3(cos(a), 0.12, sin(a)) * 9.0, 1))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3(cos(a), 0.12, sin(a)) * far, 1))
 		if hit.is_empty() or absf((hit["normal"] as Vector3).y) > 0.4:
 			continue
 		if Maps.current == Maps.VILLAGE:
@@ -633,13 +1252,15 @@ func _soot(pos: Vector3) -> void:
 		for o: Array in _props:
 			if (o[1] as AABB).grow(0.2).has_point(at):
 				free = false  # fliegt gleich weg
+		if total and Shatter.hit(at, _spot, 0.95) and at.y > Maps.floor_at(at.x, at.y, at.z) + 0.6:
+			free = false  # bricht gleich weg
 		if not free or left <= 0:
 			continue
 		left -= 1
 		var up: Vector3 = hit["normal"]
 		var d := Decal.new()
 		d.texture_albedo = load("res://assets/t/yard/scorch.png")
-		d.size = Vector3(1.0, 0.0, 1.0) * lerpf(6.0, 3.0, at.distance_to(pos) / 9.0) + Vector3(0, 1.2, 0)
+		d.size = Vector3(1.0, 0.0, 1.0) * lerpf(6.0, 3.0, at.distance_to(pos) / far) + Vector3(0, 1.2, 0)
 		d.cull_mask = 1
 		d.albedo_mix = 0.9
 		add_child(d)
