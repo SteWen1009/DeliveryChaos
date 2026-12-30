@@ -208,7 +208,21 @@ func _find_floating(arena: Node, w: Wreck) -> void:
 			q.hit_from_inside = true
 			var hit := space.intersect_ray(q)
 			if b.global_position.y - (hit["position"].y if not hit.is_empty() else Maps.floor_at(b.global_position.x, b.global_position.y, b.global_position.z)) > 2.5:
+				# liegt es irgendwo auf (Förderband, Träger, andere Trümmer)?
+				var sq := PhysicsShapeQueryParameters3D.new()
+				var cs := b.get_child(0) as CollisionShape3D
+				if cs == null:
+					continue
+				sq.shape = cs.shape
+				sq.margin = 0.08
+				sq.transform = cs.global_transform
+				sq.collision_mask = 1 | 4 | Wreck.LAYER
+				sq.exclude = [b.get_rid()]
+				var at := space.intersect_shape(sq, 4)
+				if at.any(func(h: Dictionary) -> bool: return not dead.has(h["collider"])):
+					continue
 				stuck += 1
+				print("[LUFT]   frei in der Luft: %s bei %s, schläft=%s fest=%s" % [(cs.shape as BoxShape3D).size.snapped(Vector3.ONE * 0.1) if cs.shape is BoxShape3D else cs.shape, b.global_position.snapped(Vector3.ONE * 0.1), b.sleeping, b.freeze])
 	for k: String in found:
 		total += found[k][0]
 	print("[LUFT] fallen gelassen: noch %d unterwegs, %d warten" % [w._falling.size(), w._drops.size()])
