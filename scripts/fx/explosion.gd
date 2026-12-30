@@ -15,6 +15,15 @@ var _size: float = 7.0
 var _pushes: bool = true
 
 
+## Folgeexplosion: kleiner Ball, weniger Teilchen, wirft nichts um.
+func _minor() -> bool:
+	return _size < 3.0
+
+
+func _k() -> float:
+	return _size / 5.4
+
+
 ## Rauschvolumen schon beim Laden backen (läuft im Hintergrund).
 static func prepare() -> void:
 	if _vol != null:
@@ -78,17 +87,18 @@ func _build(dry: bool) -> void:
 
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.66, 0.34)
-	_light.omni_range = 46.0
-	_light.light_energy = 40.0
+	_light.omni_range = 46.0 * _k()
+	_light.light_energy = 40.0 * _k()
 	_light.light_size = 1.5
 	_light.light_specular = 0.0  # Pfützen spiegeln das Feuer schon per SSR; ein Punktlicht würde darin unendlich hell
-	_light.shadow_enabled = Settings.lvl("shadow") >= 1
+	_light.shadow_enabled = Settings.lvl("shadow") >= 1 and not _minor()
 	_light.position.y = 2.4
 	_light.light_volumetric_fog_energy = 0.35
 	add_child(_light)
 
-	_add_ring()
-	for a: Array in [[170 if q >= 2 else 80, 1.7, 21.0, 72.0], [90 if q >= 2 else 40, 2.6, 12.0, 80.0]]:
+	if not _minor():
+		_add_ring()
+	for a: Array in [[170 if q >= 2 else 80, 1.7, 21.0, 72.0], [90 if q >= 2 else 40, 2.6, 12.0, 80.0]] if not _minor() else [[60, 1.4, 15.0, 75.0]]:
 		var s := Fx.sparks(a[0], a[1], a[2], a[3])
 		s.position.y = 0.6
 		(s.process_material as ParticleProcessMaterial).scale_min = 1.0
@@ -99,17 +109,21 @@ func _build(dry: bool) -> void:
 		add_child(s)
 		s.emitting = true
 	_add_debris(q)
-	_add_smoke(q)
-	_add_floor_collision()
+	_add_smoke(q if not _minor() else 0)
+	if not _minor():
+		_add_floor_collision()
 	if not dry:
 		_add_scorch()
-	var fire := Fx.plume(30, 1.1, 0.7, 1.5, [[0.0, Color(2.2, 0.8, 0.16, 0.0)], [0.15, Color(2.2, 0.7, 0.10, 0.7)], [0.6, Color(1.0, 0.18, 0.02, 0.45)], [1.0, Color(0.1, 0.04, 0.03, 0.0)]], 2.2)
+	var fire := Fx.plume(30, 1.1, 0.7, 1.5, [[0.0, Color(2.0, 0.52, 0.08, 0.0)], [0.15, Color(2.0, 0.46, 0.05, 0.6)], [0.6, Color(1.0, 0.14, 0.01, 0.4)], [1.0, Color(0.1, 0.04, 0.03, 0.0)]], 2.2)
 	(fire.process_material as ParticleProcessMaterial).emission_sphere_radius = 1.3
 	fire.draw_pass_1 = _fire_quad()
 	fire.position.y = 0.2
 	add_child(fire)
-	_stop_at(fire, 6.5)
+	_stop_at(fire, 6.5 if not _minor() else 2.5)
 	if dry:
+		return
+	if _minor():
+		Audio.play_at("boom", global_position + Vector3.UP, 1.0, randf_range(1.35, 1.7), 24.0)
 		return
 
 	Audio.play_at("boom", global_position + Vector3.UP, 8.0, 0.9, 34.0)
@@ -165,7 +179,7 @@ func _add_ring() -> void:
 
 
 func _add_debris(q: int) -> void:
-	for k in 3:
+	for k in 3 if not _minor() else 1:
 		var p := GPUParticles3D.new()
 		p.one_shot = true
 		p.explosiveness = 1.0
@@ -232,7 +246,7 @@ func _add_floor_collision() -> void:
 func _add_scorch() -> void:
 	var d := Decal.new()
 	d.texture_albedo = load("res://assets/t/yard/scorch.png")
-	d.size = Vector3(_size * 1.7, 2.0, _size * 1.7)
+	d.size = Vector3(_size * 2.5, 2.0, _size * 2.5)
 	d.cull_mask = 16
 	d.rotation.y = randf() * TAU
 	get_parent().add_child(d)
@@ -253,7 +267,7 @@ func _push() -> void:
 			var d := rb.global_position - global_position
 			var f := clampf(1.0 - d.length() / 13.0, 0.0, 1.0)
 			d.y = maxf(d.y, 0.0) + 0.6 * maxf(d.length(), 1.0)
-			var v := d.normalized() * (3.0 + 17.0 * f * f)
+			var v := d.normalized() * (3.5 + 19.0 * f * f)
 			if rb is Cart:
 				(rb as Cart).blast(v, f)
 			else:
@@ -273,13 +287,13 @@ func _process(dt: float) -> void:
 			_ball = null
 	if _wave != null:
 		var f := _t / 0.55
-		_wave.scale = Vector3.ONE * lerpf(1.0, 34.0, 1.0 - pow(1.0 - minf(f, 1.0), 2.0))
+		_wave.scale = Vector3.ONE * lerpf(1.0, 34.0 * (_k() if not _minor() else 0.16), 1.0 - pow(1.0 - minf(f, 1.0), 2.0))
 		_wave_mat.set_shader_parameter("strength", 0.11 * (1.0 - minf(f, 1.0)))
 		if f >= 1.0:
 			_wave.queue_free()
 			_wave = null
 	var e := 40.0 * exp(-_t * 9.0) + 13.0 * exp(-_t * 1.9) + (1.6 if _t < 6.5 else maxf(0.0, 1.6 - (_t - 6.5)))
-	_light.light_energy = e * (0.88 + 0.12 * sin(_t * 41.0) * sin(_t * 23.0))
-	_light.omni_range = lerpf(46.0, 14.0, minf(_t / 3.0, 1.0))
+	_light.light_energy = _k() * e * (0.88 + 0.12 * sin(_t * 41.0) * sin(_t * 23.0))
+	_light.omni_range = _k() * lerpf(46.0, 14.0, minf(_t / 3.0, 1.0))
 	if _t > 26.0:
 		queue_free()

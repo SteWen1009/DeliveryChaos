@@ -71,6 +71,8 @@ var player_name: String = "Fahrer"
 ## false = erster Start: der Fahrername wird abgefragt (steht nie im Repo, nur in der lokalen Einstellungsdatei)
 var name_set: bool = false
 var color_index: int = 0
+var woman: bool = false  ## Figur: Mann oder Frau
+var hat: int = 0  ## getragene Kopfbedeckung (Hats.LIST), 0 = keine
 ## Gespeicherte Grafikstufen (Schlüssel aus GFX -> Stufe)
 var gfx: Dictionary = PRESETS[1].duplicate()
 ## Stufen, die gerade gerendert werden (Menü: mindestens Hoch für das Aussehen, Spiel: wie eingestellt).
@@ -111,6 +113,10 @@ func _ready() -> void:
 		map = clampi(int(OS.get_environment("DC_MAP")), 0, Maps.LIST.size() - 1)  # nur Test
 	if OS.get_environment("DC_CART") != "":
 		cart = clampi(int(OS.get_environment("DC_CART")), 0, Carts.LIST.size() - 1)  # nur Test
+	if App.test_mode and OS.get_environment("DC_HAT") != "":
+		hat = Hats.find(OS.get_environment("DC_HAT"))
+	if App.test_mode and OS.get_environment("DC_WOMAN") != "":
+		woman = true
 	apply_window()
 
 
@@ -121,6 +127,10 @@ func load_settings() -> void:
 	player_name = str(cf.get_value("player", "name", player_name)).substr(0, 14)
 	name_set = bool(cf.get_value("player", "name_set", false))
 	color_index = clampi(int(cf.get_value("player", "color", color_index)), 0, PlayerColors.COUNT - 1)
+	woman = bool(cf.get_value("player", "woman", woman))
+	hat = Hats.find(str(cf.get_value("player", "hat", "ohne")))
+	if not Progress.is_open(hat):
+		hat = 0
 	# Ältere Dateien kennen nur die eine Qualitätsstufe: daraus die Einzelwerte ableiten
 	apply_preset(clampi(int(cf.get_value("video", "quality", 1)), 0, 3))
 	for opt in GFX:
@@ -155,6 +165,8 @@ func save_settings() -> void:
 	cf.set_value("player", "name", player_name)
 	cf.set_value("player", "name_set", name_set)
 	cf.set_value("player", "color", color_index)
+	cf.set_value("player", "woman", woman)
+	cf.set_value("player", "hat", str(Hats.LIST[hat]["id"]))
 	cf.set_value("video", "quality", preset_index())
 	for opt in GFX:
 		cf.set_value("graphics", opt[0], gfx[opt[0]])

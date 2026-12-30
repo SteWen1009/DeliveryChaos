@@ -6,6 +6,13 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float energy = 2.6;
+global uniform vec4 blast; // letzte Explosion: Ort und Reichweite, in der Scheiben platzen
+
+varying vec3 wp;
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 
 void fragment() {
 	float seed_v = floor(UV.x);
@@ -30,4 +37,15 @@ void fragment() {
 	ROUGHNESS = 0.06;
 	SPECULAR = 0.6;
 	METALLIC = 0.0;
+	if (distance(wp, blast.xyz) < blast.w * (0.75 + 0.35 * fract(seed_v * 3.17))) {
+		// geborsten: Am Rahmen stehen noch Zacken, dahinter ist es dunkel
+		float a = atan(u.y - 0.5, u.x - 0.5) * 2.2 + seed_v;
+		float jag = 0.05 + 0.13 * abs(fract(a) - 0.5) * 2.0 * (0.5 + fract(floor(a) * 0.37 + seed_v * 0.71));
+		float rim = min(edge, min(u.y, 1.0 - u.y));
+		float hole = step(jag, rim);
+		ALBEDO = mix(vec3(0.10, 0.12, 0.13), vec3(0.006), hole);
+		EMISSION = col * energy * 0.012 * hole;
+		ROUGHNESS = mix(0.05, 1.0, hole);
+		SPECULAR = mix(0.8, 0.0, hole);
+	}
 }

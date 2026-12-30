@@ -112,11 +112,36 @@ Fotogescannte Assets von [polyhaven.com](https://polyhaven.com), Lizenz [CC0 1.0
 | `assets/t/fir` | [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | Rob Tuytel, Rico Cilliers |
 | `assets/hdr/sky_day.hdr` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest |
 | `assets/hdr/sky_dusk.hdr` | [Qwantani Dusk 2 (Pure Sky)](https://polyhaven.com/a/qwantani_dusk_2_puresky) | Greg Zaal, Jarod Guest |
+| `assets/m/hfish` | [Fishermans Hat](https://polyhaven.com/a/fishermans_hat) | PierreB3D |
+| `assets/m/hmask` | [Old Gas Mask](https://polyhaven.com/a/old_gas_mask) | Michał Wiśniewski |
+| `assets/m/hhorse` | [Horse Head](https://polyhaven.com/a/horse_head) | Tina |
+| `assets/m/hlion` | [Lion Head](https://polyhaven.com/a/lion_head) | Tina |
+| `assets/m/hduck` | [Rubber Duck Toy](https://polyhaven.com/a/rubber_duck_toy) | Plat251 |
+| `assets/m/hcake` | [Strawberry Chocolate Cake](https://polyhaven.com/a/strawberry_chocolate_cake) | Kuutti Siitonen |
+| `assets/m/hplant` | [Potted Plant 04](https://polyhaven.com/a/potted_plant_04) | James Ray Cock |
+| `assets/m/hrat` | [Street Rat](https://polyhaven.com/a/street_rat) | Sean Buckley |
+| `assets/m/hplung` | [Plunger](https://polyhaven.com/a/plunger) | James Ray Cock |
+| `assets/m/hpot` | [Pot Enamel 01](https://polyhaven.com/a/pot_enamel_01) | Kuutti Siitonen |
+| `assets/m/hbuck` | [Wooden Bucket 01](https://polyhaven.com/a/wooden_bucket_01) | James Ray Cock |
+| `assets/m/hcat` | [Concrete Cat Statue](https://polyhaven.com/a/concrete_cat_statue) | Rico Cilliers, Riley Queen |
+| `assets/t/knit` | [Knitted Fleece](https://polyhaven.com/a/knitted_fleece) | colormass, Rico Cilliers |
+| `assets/t/terry` | [Terry Cloth](https://polyhaven.com/a/terry_cloth) | colormass, Rico Cilliers |
+| `assets/t/velvet` | [Velour Velvet](https://polyhaven.com/a/velour_velvet) | colormass, Rico Cilliers |
+| `assets/t/leather` | [Brown Leather](https://polyhaven.com/a/brown_leather) | Rob Tuytel |
+| `assets/t/cotton` | [Cotton Jersey](https://polyhaven.com/a/cotton_jersey) | colormass, Rico Cilliers |
+| `assets/t/suede` | [Scuba Suede](https://polyhaven.com/a/scuba_suede) | colormass, Rico Cilliers |
+| `assets/t/hess` | [Hessian 230](https://polyhaven.com/a/hessian_230) | colormass, Rico Cilliers |
 
-## Figur – Microsoft Rocketbox (MIT)
-Körper, Texturen (`Construction_Male_07`) und Bewegungen (Motion Capture: Stehen, Gehen, Laufen, Sprinten) stammen aus der
-[Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), MIT-Lizenz: `assets/rider/LICENSE.md`.
+## Figuren – Microsoft Rocketbox (MIT)
+Körper und Texturen (Mann `Construction_Male_07`, Frau `Construction_Female_01`) und Bewegungen (Motion Capture: Stehen, Gehen, Laufen, Sprinten) stammen aus der
+[Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), MIT-Lizenz: `assets/rider/LICENSE.md` (gilt auch für `assets/rider_f`).
+Die Schutzhelme der Vorlagen sind entfernt, auf der Stirn des Mannes ist der aufgemalte Helmschatten ausgebessert.
 Die Bewegungen sind in `assets/rider/moves.res` zusammengefasst; Greifen, Vorlage, Aufspringen und Blinzeln rechnet `scripts/cart/rider.gd` dazu.
+
+## Kopfbedeckungen – Khronos glTF Sample Assets (CC0)
+- `assets/m/hfly`: [Flight Helmet](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/FlightHelmet), `assets/m/hsci`: [Sci Fi Helmet](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SciFiHelmet).
+- Die Tiere und Gegenstände (Fischerhut, Gasmaske, Pferd, Löwe, Ente, Torte, Pflanze, Ratte, Pömpel, Topf, Eimer, Katze) sind Modelle von Poly Haven (oben).
+- Alle übrigen Kopfbedeckungen (Helm, Mützen, Hüte, Krone, Tüte, Kürbis, Goldfischglas, Discokugel, Hai, Elefant, Bombe) baut `scripts/cart/hats.gd` im Code, Tüte und Kürbis bemalt `tools/bake_hats.py`.
 
 ## Texturen – ambientCG (CC0)
 Von [ambientCG.com](https://ambientcg.com), Lizenz CC0 1.0, unter `assets/textures/`:

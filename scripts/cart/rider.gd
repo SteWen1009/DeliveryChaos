@@ -1,6 +1,7 @@
 class_name Rider
 extends Node3D
-## Der Bombenkurier: fotogescannter Arbeiter (Microsoft Rocketbox, MIT-Lizenz) mit Helm und Warnweste in Spielerfarbe.
+## Der Bombenkurier, als Mann oder Frau: fotogescannte Arbeiter (Microsoft Rocketbox, MIT-Lizenz) mit Warnweste in
+## Spielerfarbe und auf Wunsch einer Kopfbedeckung (Hats).
 ## Gehen, Laufen und Sprinten sind echte Bewegungsaufnahmen (Mocap), überblendet nach Tempo. Dazu kommen Rumpfneigung,
 ## Arme per Knochen-IK am Griff, und in der Luft oder bei Höchsttempo springt er hinten auf den Wagen auf und fährt mit.
 ## Blickrichtung = -Z. Alles wird im lokalen Raum der Figur gerechnet.
@@ -15,12 +16,12 @@ const RIDE_IN := 14.0  ## ab diesem Tempo (m/s) springt er auf
 const RIDE_OUT := 12.0
 const FOOT_Y := 0.088  ## Knöchelhöhe beim Stehen
 
-static var _body_mesh: ArrayMesh
-static var _head_mesh: ArrayMesh
-static var _skin: Skin
-static var _scene: PackedScene
+const FILES: Array = [["res://assets/rider/", "man.fbx"], ["res://assets/rider_f/", "woman.fbx"]]
+## Sitz der Kopfbedeckung in Ruhehaltung (Raum des Skeletts): Ursprung mitten im Kopf auf Höhe der Augenlider, y oben, z zum Gesicht
+const HAT_SEAT: Array = [[Vector3(0.0, 1.648342, 0.033651), 1.0], [Vector3(0.0, 1.577326, -0.037877), 1.043]]
+
+static var _kit: Array[Dictionary] = [{}, {}]  ## je Mann/Frau: scene, skin, body, head, head_mat
 static var _lib: AnimationLibrary
-static var _head_mat: Material
 
 var model: Vehicle  ## liefert Griffpunkte und Standplatz zum Mitfahren
 var head: Node3D  ## Kopfposition und -richtung (Ego-Kamera)
@@ -31,10 +32,14 @@ var climb: float = 0.0  ## senkrechtes Tempo (m/s)
 var gas: float = 0.0  ## Gas -1 .. 1
 var boosting: bool = false
 
+var _who: int = 0  ## 0 = Mann, 1 = Frau
 var _sk: Skeleton3D
 var _mat: ShaderMaterial
-var _helmet: ShaderMaterial
+var _hat: Hat
+var _hat_id: int = 0
+var _hat_rest := Transform3D.IDENTITY  ## vom Kopfknochen zum Sitz der Kopfbedeckung
 var _head_mi: MeshInstance3D
+var _head_shown: bool = true
 var _color := Color(0.14, 0.4, 0.9)
 var _b: Dictionary = {}  ## Name ohne "Bip01 " -> Knochennummer
 var _rest: Dictionary = {}
@@ -68,14 +73,16 @@ var _blink_t: float = 2.0
 var _riding: bool = false
 
 
-func _init() -> void:
+func _init(woman: bool = false) -> void:
 	name = "Rider"
-	_load_shared()
+	_who = 1 if woman else 0
+	_load_shared(_who)
+	var kit := _kit[_who]
 	_off = randf() * 8.0
 	var man := Node3D.new()  # Die Vorlage schaut nach +Z, das Spiel nach -Z
 	man.rotation.y = PI
 	add_child(man)
-	var src := _scene.instantiate()
+	var src := (kit["scene"] as PackedScene).instantiate()
 	_sk = src.find_children("*", "Skeleton3D", true, false)[0]
 	_sk.get_parent().remove_child(_sk)
 	_sk.owner = null
@@ -87,13 +94,10 @@ func _init() -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/rider.gdshader")
 	for k: Array in [["alb", "body_c"], ["nrm", "body_n"], ["spc", "body_s"]]:
-		_mat.set_shader_parameter(k[0], load("res://assets/rider/%s.jpg" % k[1]))
-	_helmet = _mat.duplicate()
-	_helmet.set_shader_parameter("helmet", true)
-	for k: Array in [["alb", "helmet_c"], ["nrm", "helmet_n"], ["spc", "helmet_s"]]:
-		_helmet.set_shader_parameter(k[0], load("res://assets/rider/%s.jpg" % k[1]))
-	_add_mesh(_body_mesh, [_mat])
-	_head_mi = _add_mesh(_head_mesh, [_head_mat, _helmet])
+		_mat.set_shader_parameter(k[0], load("%s%s.jpg" % [FILES[_who][0], k[1]]))
+	_mat.set_shader_parameter("gloves", woman)
+	_add_mesh(kit["body"], [_mat])
+	_head_mi = _add_mesh(kit["head"], [kit["head_mat"]])
 	for i in _sk.get_bone_count():
 		var n := _sk.get_bone_name(i).trim_prefix("Bip01 ")
 		_b[n] = i
@@ -109,9 +113,11 @@ func _init() -> void:
 		var list: Array = []
 		for t in an.get_track_count():
 			var bi := _sk.find_bone(str(an.track_get_path(t).get_concatenated_subnames()))
-			if bi >= 0:
+			if bi >= 0 and (bi == 0 or an.track_get_type(t) == Animation.TYPE_ROTATION_3D):
 				list.append([t, bi, an.track_get_type(t) == Animation.TYPE_ROTATION_3D])
 		_tracks[clip] = list
+	var seat: Array = HAT_SEAT[_who]
+	_hat_rest = _sk.get_bone_global_rest(_b["Head"]).affine_inverse() * Transform3D(Basis.from_scale(Vector3.ONE * float(seat[1])), seat[0])
 	head = Node3D.new()
 	head.name = "Head"
 	head.position = Vector3(0.0, 1.66, -0.05)
@@ -120,27 +126,28 @@ func _init() -> void:
 	set_color(_color)
 
 
-static func _load_shared() -> void:
-	if _scene != null:
+static func _load_shared(who: int) -> void:
+	var kit := _kit[who]
+	if not kit.is_empty():
 		return
-	_scene = load("res://assets/rider/man.fbx")
+	var dir: String = FILES[who][0]
+	kit["scene"] = load(dir + str(FILES[who][1]))
 	_lib = load(MOVES)
-	var n := _scene.instantiate()
+	var n := (kit["scene"] as PackedScene).instantiate()
 	var mi: MeshInstance3D
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		mi = m
-	_skin = mi.skin
-	# Kopf und Helm getrennt vom Körper: In der Ego-Ansicht werfen sie nur Schatten
-	_body_mesh = ArrayMesh.new()
-	_head_mesh = ArrayMesh.new()
-	for s in mi.mesh.get_surface_count():
-		var target := _body_mesh if s == 0 else _head_mesh
-		target.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mi.mesh.surface_get_arrays(s))
+	kit["skin"] = mi.skin
+	# Kopf getrennt vom Körper: In der Ego-Ansicht wirft er nur Schatten. Der Helm der Vorlage (Netz 2) ist eine Kopfbedeckung wie jede andere.
+	for s in 2:
+		var part := ArrayMesh.new()
+		part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mi.mesh.surface_get_arrays(s))
+		kit["body" if s == 0 else "head"] = part
 	n.free()
 	var h := StandardMaterial3D.new()
-	h.albedo_texture = load("res://assets/rider/head_c.jpg")
+	h.albedo_texture = load(dir + "head_c.jpg")
 	h.normal_enabled = true
-	h.normal_texture = load("res://assets/rider/head_n.jpg")
+	h.normal_texture = load(dir + "head_n.jpg")
 	h.roughness = 0.52
 	h.metallic_specular = 0.42
 	h.subsurf_scatter_enabled = Settings.lvl("shadow") >= 2
@@ -148,13 +155,13 @@ static func _load_shared() -> void:
 	h.subsurf_scatter_skin_mode = true
 	h.rim_enabled = true
 	h.rim = 0.12
-	_head_mat = h
+	kit["head_mat"] = h
 
 
 func _add_mesh(mesh: Mesh, mats: Array) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.skin = _skin
+	mi.skin = _kit[_who]["skin"]
 	for i in mats.size():
 		mi.set_surface_override_material(i, mats[i])
 	mi.extra_cull_margin = 0.6
@@ -166,7 +173,8 @@ func _add_mesh(mesh: Mesh, mats: Array) -> MeshInstance3D:
 func set_color(c: Color) -> void:
 	_color = c
 	_mat.set_shader_parameter("tint", c)
-	_helmet.set_shader_parameter("tint", c)
+	if _hat != null:
+		_hat.set_color(c)
 
 
 func get_color() -> Color:
@@ -175,8 +183,36 @@ func get_color() -> Color:
 
 ## Kopf in der Ego-Ansicht unsichtbar machen (wirft weiter Schatten).
 func set_head_visible(v: bool) -> void:
+	_head_shown = v
 	_head_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if v \
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	if _hat != null:
+		_hat.visible = v
+
+
+## Kopfbedeckung aufsetzen (Nummer aus Hats.LIST, 0 = keine).
+func set_hat(id: int) -> void:
+	if id == _hat_id and (_hat != null or id == 0):
+		return
+	_hat_id = id
+	if _hat != null:
+		_hat.queue_free()
+		_hat = null
+	# Unter Löwenkopf, Discokugel und Co. schrumpft der Kopf in den Kragen, der Hals bleibt
+	_sk.set_bone_pose_scale(_b["Head"], Vector3.ONE * (0.42 if Hats.hides_head(id) else 1.0))
+	if id == 0:
+		return
+	_hat = Hats.make(id)
+	_hat.set_color(_color)
+	_hat.visible = _head_shown
+	_sk.add_child(_hat)
+	_place_hat()
+
+
+func _place_hat() -> void:
+	if _hat != null:
+		var h := _sk.get_bone_global_pose(_b["Head"])
+		_hat.transform = Transform3D(h.basis.orthonormalized(), h.origin) * _hat_rest
 
 
 func eye_node() -> Node3D:
@@ -407,6 +443,7 @@ func update_pose(dt: float, fwd_speed: float, on_ground: bool, steer_in: float =
 			pole = pole.lerp(Vector3(sx * (0.35 + 0.5 * maxf(into * sx, 0.0)), 0.1 - 0.8 * rise, 1.0), ride)
 		_leg(i, p, q, pole)
 	_arms()
+	_place_hat()
 	var hx := _sk.get_bone_global_pose(_b["Head"])
 	var m := Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 	head.position = m * (hx.origin + Vector3(0.0, 0.085, 0.06))

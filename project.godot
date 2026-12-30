@@ -54,3 +54,10 @@ common/physics_interpolation=true
 
 rendering_device/driver.windows="d3d12"
 environment/defaults/default_clear_color=Color(0.035, 0.04, 0.05, 1)
+
+[shader_globals]
+
+blast={
+"type": "vec4",
+"value": Vector4(0, -1000, 0, 0)
+}

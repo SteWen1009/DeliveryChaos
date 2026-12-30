@@ -60,6 +60,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false  # erst quit_game() räumt auf
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Godot rechnet nur ausgewählte Körper zwischen den Physikschritten weich weiter (Wagen, lose Teile, Roboter);
 	# alles andere bewegt sich ohnehin mit jedem Bild.
@@ -191,6 +192,7 @@ func change_scene(path: String, fade_time: float = 0.28) -> void:
 		_show_loading()
 		for i in 3:
 			await get_tree().process_frame
+	await _scene_done()
 	get_tree().change_scene_to_file(path)
 	# zwei Bilder warten, damit die neue Szene fertig aufgebaut ist
 	await get_tree().process_frame
@@ -245,4 +247,18 @@ func _hide_loading() -> void:
 
 
 func quit_game() -> void:
+	await _scene_done()
 	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()
+
+
+## Das Menü baut im Hintergrund die nächste Karte: vor dem Wechsel kurz darauf warten.
+func _scene_done() -> void:
+	var t0 := Time.get_ticks_msec()
+	var sc := get_tree().current_scene
+	while is_instance_valid(sc) and sc.has_method("still_building") and sc.call("still_building") and Time.get_ticks_msec() - t0 < 15000:
+		await get_tree().process_frame

@@ -21,6 +21,9 @@ var _rows: Dictionary = {}  ## "f<id>" bzw. "i<lobby>" -> Button
 var _map: ChoiceRow
 var _pic: TextureRect
 var _cart: ChoiceRow
+var _figure: ChoiceRow
+var _hat: ChoiceRow
+var _hats: Array[int] = []  ## nur die freigeschalteten
 var _color: ChoiceRow
 var _start: Button
 var _sent: Dictionary = {}  ## schon eingeladen
@@ -177,7 +180,7 @@ func _build_lobby(v: VBoxContainer) -> void:
 	_slots.add_theme_constant_override("separation", 5)
 	v.add_child(_slots)
 	_pic = TextureRect.new()
-	_pic.custom_minimum_size = Vector2(0.0, 132.0)
+	_pic.custom_minimum_size = Vector2(0.0, 74.0)
 	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_pic.clip_contents = true
@@ -188,6 +191,16 @@ func _build_lobby(v: VBoxContainer) -> void:
 	_cart = ChoiceRow.new().setup("Dein Wagen", Carts.LIST.map(func(c: Dictionary) -> String: return str(c["name"])), Settings.cart)
 	_cart.value_changed.connect(func(i: int) -> void: Net.pick_cart(i))
 	v.add_child(_cart)
+	_figure = ChoiceRow.new().setup("Deine Figur", ["MANN", "FRAU"], int(Settings.woman))
+	_figure.value_changed.connect(func(i: int) -> void: Net.pick_figure(i == 1))
+	v.add_child(_figure)
+	_hats.clear()
+	for i in Hats.LIST.size():
+		if Progress.is_open(i):
+			_hats.append(i)
+	_hat = ChoiceRow.new().setup("Kopfbedeckung", _hats.map(func(i: int) -> String: return str(Hats.LIST[i]["name"])), _hats.find(Settings.hat))
+	_hat.value_changed.connect(func(i: int) -> void: Net.pick_hat(_hats[i]))
+	v.add_child(_hat)
 	_color = ChoiceRow.new().setup("Deine Farbe", Array(PlayerColors.NAMES), Net.my_color)
 	_color.value_changed.connect(func(i: int) -> void:
 		Net.pick_color(1 if posmod(i - Net.my_color, PlayerColors.COUNT) <= PlayerColors.COUNT / 2 else -1)
@@ -257,6 +270,13 @@ func _slot(p: Dictionary) -> Control:
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n.clip_text = true
 	h.add_child(n)
+	if p["hat"] > 0:
+		var ht := TextureRect.new()
+		ht.custom_minimum_size = Vector2(38.0, 38.0)
+		ht.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ht.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ht.texture = HatScreen.thumb(p["hat"])
+		h.add_child(ht)
 	h.add_child(UiKit.label(str(Carts.LIST[p["cart"]]["name"]) + ("   ·   Gastgeber" if p["owner"] else ""), 17, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
 	return panel
 
@@ -400,7 +420,7 @@ func _wire() -> void:
 	if _in:
 		if Net.is_owner():
 			left.append(_map)
-		left.append_array([_cart, _color])
+		left.append_array([_cart, _figure, _hat, _color])
 		if not _start.disabled:
 			left.append(_start)
 	else:

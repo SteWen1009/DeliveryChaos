@@ -6,6 +6,7 @@ var cart: Cart
 var game: DeliveryGame
 var hud: GameHud
 var rig: CameraRig
+var wreck: Wreck
 var info: Dictionary = {}
 var others: Dictionary = {}  ## Mitspieler: id -> RemoteCart
 var watching: int = 0  ## wem ich nach dem Ausscheiden zuschaue
@@ -23,9 +24,14 @@ func _ready() -> void:
 	add_child(env)
 	add_child(EnvKit.make_sun())
 	info = Maps.build(self)
+	wreck = Wreck.new()
+	add_child(wreck)
+	wreck.index(self)
 
 	cart = Cart.new()
 	cart.kind = Settings.cart
+	cart.woman = Settings.woman
+	cart.hat = Settings.hat
 	cart.name = "Cart"
 	add_child(cart)
 	cart.set_color_index(Net.my_color if versus else Settings.color_index)
@@ -62,7 +68,10 @@ func _ready() -> void:
 	_hook_rumble()
 	game.bomb_exploding.connect(func(b: Bomb) -> void: rig.cinematic(b.global_position))
 	game.bomb_exploded.connect(_on_exploded)
-	game.bomb_delivered.connect(func(_st, _p, close: bool, _o) -> void: cart.rider.cheer(close))
+	game.bomb_delivered.connect(func(_st, _p, close: bool, _o) -> void:
+		cart.rider.cheer(close)
+		for h in Progress.add():
+			hud.show_unlock(h))
 	if not App.headless():
 		await Warmup.run(self, rig.camera, game.stations)
 		if not is_inside_tree():
@@ -72,8 +81,21 @@ func _ready() -> void:
 
 
 ## Zeitlupe kurz nach dem Knall, dann weich zurück.
-func _on_exploded(_pos: Vector3) -> void:
+func _on_exploded(pos: Vector3) -> void:
 	rig.cinematic_boom()
+	if not versus:
+		wreck.index(game, false)  # auch die Schilder der Stationen
+	wreck.blast(pos)
+	# Bomben, die zu nah liegen, gehen gleich mit hoch
+	var wait := 0.30
+	for b: Bomb in game.bombs.values():
+		var at := b.global_position
+		if not versus and b.visible and at.distance_to(pos) < 17.0:
+			wait += 0.22
+			get_tree().create_timer(wait, false).timeout.connect(func() -> void:
+				if is_instance_valid(b) and is_inside_tree():
+					b.visible = false
+					Explosion.spawn(self, at + Vector3(0, 0.35, 0), 4.2))
 	Engine.time_scale = 0.22
 	var tw := create_tween().set_ignore_time_scale(true)
 	tw.tween_interval(0.75)
@@ -134,6 +156,8 @@ func _add_others() -> void:
 		var c := RemoteCart.new()
 		c.player = id
 		c.kind = p["cart"]
+		c.woman = p["woman"]
+		c.hat = p["hat"]
 		c.name = "Mitspieler%d" % int(p["slot"])
 		add_child(c)
 		c.set_color_index(p["color"])
@@ -172,6 +196,7 @@ func _on_other_out(id: int, at: Vector3) -> void:
 		return
 	if at.is_finite() and at.length() < 400.0:
 		Explosion.spawn(self, at + Vector3(0, 0.35, 0), 5.4, false, false)
+		wreck.blast(at + Vector3(0, 0.35, 0), false)
 		rig.shake(clampf(1.3 - rig.camera.global_position.distance_to(at) / 40.0, 0.0, 1.0))
 	await get_tree().create_timer(0.15, false).timeout
 	if is_inside_tree():

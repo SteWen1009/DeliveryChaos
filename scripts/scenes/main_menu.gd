@@ -25,7 +25,25 @@ var _net_button: Button
 var _lobby: Control
 var _board: Control
 var _settings_overlay: Control
+var _hats: Control
+var _gender: GenderRow
+var _hat_button: Button
 var _menu_time := 0.0
+var _angle := 0.85  ## Stand des Drohnenflugs
+var _orbit := 1.0  ## 0 = Kamera steht
+var _zoom := 0.0  ## 1 = nah am Kopf (Kopfbedeckungen)
+
+const MAP_TIME := 13.0  ## so lange steht die Figur in einer Karte, dazu kommen gut zwei Sekunden Übergang
+var _world: WorldEnvironment
+var _stage: Node3D
+var _stages: Dictionary = {}  ## fertig gebaute Karten: Nummer -> {root, env}
+var _thread: Thread
+var _building := 0
+var _stay := 0.0
+var _switching := false
+var _space: RID
+var _leaving := false
+var _todo: Dictionary = {}  ## aufgehobene Änderungen: was -> Aufruf
 
 ## Standplatz von Figur und Wagen je Karte
 const SHOW_AT: Array[Vector3] = [Vector3(3.0, 0.0, 14.0), Vector3(3.0, 0.0, 14.0), Vector3(13.5, 0.0, 16.0), Vector3(5.6, 0.0, 14.4)]
@@ -48,22 +66,17 @@ func _show_at() -> Vector3:
 
 func _build_world() -> void:
 	EnvKit.apply_viewport(get_viewport())
-
-	var environment := WorldEnvironment.new()
-	environment.environment = EnvKit.make_environment()
-	add_child(environment)
-	add_child(EnvKit.make_sun())
-
-	Maps.build(self, {"full": false})
+	_space = get_viewport().world_3d.space
+	_world = WorldEnvironment.new()
+	add_child(_world)
+	_stages[Maps.current] = _make_stage(Maps.current)
+	_enter_stage(Maps.current)
 
 	_showcase = Node3D.new()
 	_showcase.name = "MenuCartShowcase"
 	_showcase.position = _show_at()
 	add_child(_showcase)
-	_rider = Rider.new()
-	_rider.position = Vector3(0.0, 0.0, Vehicle.STANCE_Z)
-	_rider.set_color(_accent)
-	_showcase.add_child(_rider)
+	_make_rider()
 	_place_bombs()
 	_show_cart()
 
@@ -79,12 +92,25 @@ func _build_world() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "MenuCamera"
 	_camera.current = true
-	_camera.fov = 44.0
 	_camera.near = 0.03
 	_camera.far = 700.0
 	_camera.attributes = EnvKit.make_camera_attributes(true)
-	_pivot.add_child(_camera)
+	add_child(_camera)
 	_update_camera(0.0)
+
+
+## Figur (Mann oder Frau) mit Farbe und Kopfbedeckung neu aufstellen.
+func _make_rider() -> void:
+	var old := _rider
+	_rider = Rider.new(Settings.woman)
+	_rider.position = Vector3(0.0, 0.0, Vehicle.STANCE_Z)
+	_rider.set_color(_accent)
+	_rider.set_hat(Settings.hat)
+	_rider.model = _cart_model
+	_showcase.add_child(_rider)
+	if is_instance_valid(old):
+		old.queue_free()
+		_rider.cheer()
 
 
 ## Den gewählten Wagen vor die Figur stellen, mit dem C4-Paket als Ladung.
@@ -93,7 +119,7 @@ func _show_cart() -> void:
 		_cart_model.queue_free()
 	var cart := Carts.make(Settings.cart)
 	cart.set_color(_accent)
-	cart.set_flag_visible(true)
+	cart.set_flag_visible(not is_instance_valid(_hats))
 	_showcase.add_child(cart)
 	_cart_model = cart
 	_rider.model = cart
@@ -144,21 +170,190 @@ func _process(delta: float) -> void:
 		if b.left < 30.0:
 			b.left = 99.0  # im Menü geht nichts hoch
 	_update_camera(delta)
+	_run_stages(delta)
 
 
 ## Langsamer Drohnenflug im Kreis um Figur und Wagen (eine Runde dauert gut eine Minute).
+## Beim Aussuchen einer Kopfbedeckung fährt die Kamera nah an den Kopf und pendelt davor.
 const ORBIT_SPEED := 0.095
 
 
-func _update_camera(_delta: float) -> void:
+func _update_camera(delta: float) -> void:
 	if not is_instance_valid(_camera) or _pivot == null:
 		return
-	_pivot.rotation.y = 0.85 + _menu_time * ORBIT_SPEED
-	var radius := 5.3 + sin(_menu_time * 0.17) * 0.5
-	var height := 1.25 + sin(_menu_time * 0.23 + 1.0) * 0.32
-	_camera.position = Vector3(0.0, height, radius)
-	_camera.look_at(_pivot.global_position + Vector3(0.0, 0.05, 0.0), Vector3.UP)
-	_camera.h_offset = -1.2  # Figur etwas nach rechts schieben, links ist das Menü
+	_orbit = move_toward(_orbit, 0.0 if _switching else 1.0, delta * 1.6)
+	_angle += delta * ORBIT_SPEED * _orbit * (1.0 - _zoom)
+	_zoom = move_toward(_zoom, 1.0 if is_instance_valid(_hats) else 0.0, delta * 1.25)
+	_pivot.rotation.y = _angle
+	var radius := 5.3 + sin(_angle * 1.8) * 0.5
+	var height := 1.25 + sin(_angle * 2.4 + 1.0) * 0.32
+	var mid := _pivot.position + Vector3(0.0, 0.05, 0.0)
+	var from := _pivot.position + Basis(Vector3.UP, _angle) * Vector3(0.0, height, radius)
+	var far := Transform3D(Basis.looking_at(mid - from), from)
+	far.origin += far.basis.x * -0.10  # zwischen den beiden Feldern links und rechts
+	var k := smoothstep(0.0, 1.0, _zoom)
+	if k > 0.0:
+		var head := _showcase.position + Vector3(0.0, 1.66 if not Settings.woman else 1.60, Vehicle.STANCE_Z - 0.02)
+		var a := PI + 0.25 + 0.75 * sin(_menu_time * 0.42)
+		var at := head + Basis(Vector3.UP, a) * Vector3(0.0, 0.10, 2.15)
+		var near := Transform3D(Basis.looking_at(head - at), at)
+		near.origin += near.basis.x * -0.66 + near.basis.y * 0.04  # rechts neben den Kacheln
+		far = Transform3D(far.basis.slerp(near.basis, k), far.origin.lerp(near.origin, k))
+	_key_light.global_position = (_pivot.global_transform * Vector3(-0.8, 1.2, 4.4)).lerp(far.origin + far.basis * Vector3(-0.5, 0.6, 0.0), k)
+	_camera.fov = lerpf(44.0, 34.0, k)
+	_camera.transform = far
+
+
+# --- Kartenwechsel ---------------------------------------------------------------
+
+## Karte samt Sonne und Umgebungslicht bauen, noch außerhalb des Szenenbaums. Läuft auch in einem Nebenfaden.
+func _make_stage(map: int) -> Dictionary:
+	var before := [Maps.current, Maps.info, Maps.solids]
+	Maps.current = map
+	var root := Node3D.new()
+	root.name = "Stage%d" % map
+	var env := EnvKit.make_environment()
+	root.add_child(EnvKit.make_sun())
+	Maps.build(root, {"full": false})
+	Maps.current = before[0]
+	Maps.info = before[1]
+	Maps.solids = before[2]
+	return {"root": root, "env": env}
+
+
+func _enter_stage(map: int) -> void:
+	Maps.current = map
+	_stage = _stages[map]["root"]
+	_world.environment = _stages[map]["env"]
+	add_child(_stage)
+	move_child(_stage, 0)
+
+
+func _next_map() -> int:
+	return (Maps.current + 1) % Maps.LIST.size()
+
+
+## Hintergrund: rechtzeitig vor dem Wechsel die nächste Karte bauen, alle MAP_TIME Sekunden wechseln.
+func _run_stages(delta: float) -> void:
+	if _thread != null and not _thread.is_alive():
+		_take_stage()
+	if _switching or _leaving or not _ui.visible:
+		return
+	_stay += delta
+	var next := _next_map()
+	if not _stages.has(next):
+		if _thread == null and _stay > 3.0:
+			_building = next
+			_thread = Thread.new()
+			_thread.start(_make_stage.bind(next), Thread.PRIORITY_LOW)
+	elif _stay >= MAP_TIME:
+		_switch_to(next)
+
+
+## App fragt vor jedem Szenenwechsel: Wird noch gebaut? Dann erst fertig werden lassen (Blockieren könnte beide Fäden verklemmen).
+func still_building() -> bool:
+	_leaving = true
+	return _thread != null
+
+
+func _take_stage() -> void:
+	_stages[_building] = _thread.wait_to_finish()
+	_thread = null
+	var jobs := _todo.values()
+	_todo.clear()
+	for j: Callable in jobs:
+		j.call()
+
+
+## Figur, Wagen und Hüte benutzen dieselben Zwischenspeicher wie der Kartenbau im Nebenfaden: solange der läuft, kurz aufheben.
+func _do(what: String, job: Callable) -> void:
+	if _thread == null:
+		job.call()
+	else:
+		_todo[what] = job
+
+
+## Vor allem, was selbst Netze und Materialien baut: warten, bis der Nebenfaden fertig ist (beide nutzen dieselben Zwischenspeicher).
+func _settle() -> void:
+	while _thread != null and _thread.is_alive():
+		# Der Nebenfaden wartet manchmal auf eine Antwort von Grafik oder Physik, und die gibt es nur, wenn der Hauptfaden sie abholt
+		RenderingServer.force_sync()
+		PhysicsServer3D.space_is_active(_space)
+		OS.delay_msec(1)
+	if _thread != null:
+		_take_stage()
+
+
+func _switch_to(map: int) -> void:
+	_switching = true
+	_stay = 0.0
+	while _orbit > 0.0:  # die Kamera kommt weich zum Stehen
+		await get_tree().process_frame
+	# Standbild ohne Menü aufnehmen; der Bildschirm bekommt davon nichts mit
+	var hidden: Array[CanvasLayer] = []
+	for c in get_children():
+		if c is CanvasLayer and (c as CanvasLayer).visible:
+			hidden.append(c)
+			(c as CanvasLayer).visible = false
+	RenderingServer.force_draw(false)
+	var still := get_viewport().get_texture().get_image()
+	for c in hidden:
+		c.visible = true
+	var layer := CanvasLayer.new()
+	layer.layer = 2
+	add_child(layer)
+	var pic := TextureRect.new()
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.texture = ImageTexture.create_from_image(still)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/map_wipe.gdshader")
+	m.set_shader_parameter("glow", _accent.lerp(Color(1.0, 0.72, 0.4), 0.5))
+	var size := get_viewport().get_visible_rect().size
+	m.set_shader_parameter("center", _camera.unproject_position(_pivot.position) / size)
+	pic.material = m
+	layer.add_child(pic)
+
+	var old := Maps.current
+	remove_child(_stage)
+	_enter_stage(map)
+	_showcase.position = _show_at()
+	_pivot.position = _show_at() + Vector3(0.0, 1.0, 0.25)
+	_update_camera(0.0)
+	if not _keep_all():
+		(_stages[old]["root"] as Node).queue_free()
+		_stages.erase(old)
+	# Umgebungslicht neu einschwingen lassen, solange noch das Standbild zu sehen ist
+	var env := _world.environment
+	var gi := env.sdfgi_enabled
+	env.sdfgi_enabled = false
+	await get_tree().process_frame
+	env.sdfgi_enabled = gi
+	for i in 24:
+		await get_tree().process_frame
+	_studio_label.text = "KAMPFMITTELRÄUMDIENST  •  %s" % Maps.map_name()
+	var tw := create_tween()
+	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, 1.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	layer.queue_free()
+	_switching = false
+
+
+## Alle Karten im Speicher behalten? Nur wenn der PC auch sonst mit großen Texturen zurechtkommt.
+func _keep_all() -> bool:
+	return int(Settings.gfx["tex"]) >= 2
+
+
+func _exit_tree() -> void:
+	_todo.clear()
+	_settle()
+	for k: int in _stages:
+		var r: Node = _stages[k]["root"]
+		if is_instance_valid(r) and not r.is_inside_tree():
+			r.free()
+	_stages.clear()
 
 
 func _build_interface() -> void:
@@ -213,7 +408,7 @@ func _build_interface() -> void:
 	_cart_pick.picked.connect(func(kind: int) -> void:
 		Settings.cart = kind
 		Settings.save_settings()
-		_show_cart())
+		_do("wagen", _show_cart))
 	menu.add_child(_cart_pick)
 	_board_button = _menu_button("BESTENLISTE", "Eine für jede Karte", _open_leaderboard)
 	menu.add_child(_board_button)
@@ -222,12 +417,46 @@ func _build_interface() -> void:
 	var quit := _menu_button("BEENDEN", "Spiel schließen", _quit_game)
 	menu.add_child(quit)
 
-	var you := _panel(column)
+	var right := VBoxContainer.new()
+	right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	right.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	right.position = Vector2(-62.0, -52.0)
+	_ui.add_child(right)
+	var you := _panel(right)
+	you.add_child(UiKit.label("DEIN KURIER", 15, UiKit.MUTED))
 	_name_button = _menu_button("", "Name ändern", _open_name_dialog.bind(false))
 	you.add_child(_name_button)
+	_gender = GenderRow.new(Settings.woman)
+	_gender.picked.connect(func(w: bool) -> void:
+		Settings.woman = w
+		Settings.save_settings()
+		_do("figur", _make_rider))
+	you.add_child(_gender)
 	_build_swatches(you)
+	_hat_button = _menu_button("KOPFBEDECKUNG", "", _open_hats)
+	var pic := TextureRect.new()
+	pic.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	pic.offset_left = -78.0
+	pic.offset_right = -14.0
+	pic.offset_top = 4.0
+	pic.offset_bottom = -4.0
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hat_button.add_child(pic)
+	_hat_button.set_meta("pic", pic)
+	you.add_child(_hat_button)
 	_update_name()
-	UiNav.ring([_first_button, _net_button, _cart_pick, _board_button, _settings_button, quit, _name_button, _swatch_row])
+	_update_hat_button()
+	UiNav.ring([_first_button, _net_button, _cart_pick, _board_button, _settings_button, quit, _name_button, _gender, _swatch_row, _hat_button])
+	# mit links/rechts zwischen den beiden Feldern springen
+	for b: Button in [_first_button, _net_button, _board_button, _settings_button, quit]:
+		b.focus_neighbor_right = b.get_path_to(_name_button if b in [_first_button, _net_button] else _hat_button)
+		b.focus_neighbor_left = b.focus_neighbor_right
+	for b: Button in [_name_button, _hat_button]:
+		b.focus_neighbor_left = b.get_path_to(_first_button if b == _name_button else quit)
+		b.focus_neighbor_right = b.focus_neighbor_left
 
 
 func _panel(parent: Control) -> VBoxContainer:
@@ -256,6 +485,7 @@ func _menu_button(title: String, detail: String, action: Callable) -> Button:
 	v.add_child(t)
 	v.add_child(d)
 	b.set_meta("title", t)
+	b.set_meta("detail", d)
 	UiNav.on_mark(b, func(on: bool) -> void:
 		for l: Label in [t, d]:
 			l.add_theme_color_override("font_color", UiKit.on_accent() if on else (UiKit.PAPER if l == t else UiKit.MUTED))
@@ -277,6 +507,7 @@ func _apply_color_visual(i: int) -> void:
 		_studio_label.add_theme_color_override("font_color", _accent)
 	UiKit.restyle(self)
 	_cart_pick.refresh()
+	_gender.refresh()
 	_update_swatches()
 
 
@@ -317,9 +548,11 @@ func _open_maps() -> void:
 func open_lobby() -> void:
 	if is_instance_valid(_lobby) or is_instance_valid(_name_dialog):
 		return
-	for other: Control in [_maps, _board, _settings_overlay]:
+	for other: Control in [_maps, _board, _settings_overlay, _hats]:
 		if is_instance_valid(other):
 			other.get_parent().queue_free()
+	_hats = null
+	_cart_model.set_flag_visible(true)
 	_maps = null
 	_board = null
 	_settings_overlay = null
@@ -330,8 +563,33 @@ func open_lobby() -> void:
 		_lobby = null
 		_cart_pick.kind = Settings.cart
 		_cart_pick.refresh()
-		_show_cart()
+		_gender.woman = Settings.woman
+		_gender.refresh()
+		_do("wagen", _show_cart)
+		_do("figur", _make_rider)
+		_update_hat_button()
 		_close(screen, _net_button))
+
+
+func _open_hats() -> void:
+	if is_instance_valid(_hats):
+		return
+	_cart_model.set_flag_visible(false)  # die Stange steht sonst vor dem Gesicht
+	var screen := HatScreen.new()
+	_hats = screen
+	screen.shown.connect(func(hat: int) -> void: _do("hut", func() -> void: _rider.set_hat(hat)))
+	_open(screen)
+	screen.closed.connect(func() -> void:
+		_hats = null
+		_cart_model.set_flag_visible(true)
+		_update_hat_button()
+		_close(screen, _hat_button))
+
+
+func _update_hat_button() -> void:
+	(_hat_button.get_meta("detail") as Label).text = "%s  ·  %d von %d frei" % [
+		str(Hats.LIST[Settings.hat]["name"]).capitalize() if Settings.hat > 0 else "Keine", Progress.open_count(), Hats.LIST.size() - 1]
+	(_hat_button.get_meta("pic") as TextureRect).texture = HatScreen.thumb(Settings.hat)
 
 
 func _open_leaderboard() -> void:

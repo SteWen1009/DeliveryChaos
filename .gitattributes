@@ -12,5 +12,8 @@
 /tools/zip_bauen.sh export-ignore
 /tools/lobby_test.py export-ignore
 /tools/goldberg.py export-ignore
+/tools/bake_hats.py export-ignore
+/tools/hut_bilder.gd export-ignore
+/tools/hut_bilder.gd.uid export-ignore
 /tools/goldberg.gd export-ignore
 /tools/goldberg.gd.uid export-ignore

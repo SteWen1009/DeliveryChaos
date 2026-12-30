@@ -35,6 +35,116 @@ func _shot(shot_name: String) -> void:
 	print("[WH] screenshot ", shot_name)
 
 
+## Verwüstung: Bombe am dichtesten (oder am angegebenen) Platz zünden, Bilder vom Ablauf. DC_WRECK = Platznummer in der Rangliste.
+func _wreck_test() -> void:
+	App.goto_arena()
+	await get_tree().create_timer(1.0).timeout
+	while not (get_tree().current_scene.get("ready_to_show") as bool):
+		await get_tree().process_frame
+	var arena := get_tree().current_scene
+	var game: DeliveryGame = arena.game
+	while game.state != DeliveryGame.State.RUNNING:
+		await get_tree().process_frame
+	var w: Wreck = arena.wreck
+	var spots: PackedVector3Array = arena.info["spots"]
+	var rank: Array = []
+	for s in spots:
+		var n := 0
+		for m in w._mid:
+			if m.distance_to(s) < 9.0:
+				n += 1
+		rank.append([n, s])
+	rank.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var at: Vector3 = rank[int(OS.get_environment("DC_WRECK")) * rank.size() / 10][1]
+	if OS.get_environment("DC_AT") != "":
+		var xz := OS.get_environment("DC_AT").split_floats(",")
+		at = Vector3(xz[0], Maps.floor_at(xz[0], 1.0, xz[1]) + 0.3, xz[1])
+	arena.cart.teleport(at + Vector3(2.4, 0.0, 1.2), 0.4)
+	for b: Bomb in game.bombs.values():
+		b.global_position = at
+		b.left = 0.4
+		break
+	await get_tree().create_timer(0.3).timeout
+	arena.hud.visible = false
+	while game.state != DeliveryGame.State.BOOM:
+		await get_tree().process_frame
+	await _shot("w_0")
+	var t0 := Time.get_ticks_msec()
+	var worst := 0.0
+	var last := Time.get_ticks_usec()
+	var k := 0
+	var when := [0.62, 0.85, 1.2, 1.7, 2.3, 3.2, 4.4, 6.0, 11.0]
+	var slow: Array = []
+	while k < when.size():
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxf(worst, (now - last) / 1000.0)
+		if now - last > 20000:
+			slow.append("%.2fs:%.0f(p%.0f ph%.0f z%d)" % [(Time.get_ticks_msec() - t0) / 1000.0, (now - last) / 1000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, game.state])
+		last = now
+		if (Time.get_ticks_msec() - t0) / 1000.0 > when[k]:
+			arena.hud.visible = false
+			await _shot("w_%d" % (k + 1))
+			last = Time.get_ticks_usec()
+			k += 1
+	# Trümmerfeld von schräg oben, ohne Rauch
+	for e in get_tree().current_scene.find_children("*", "GPUParticles3D", true, false):
+		(e as Node3D).visible = false
+	for e in arena.get_children():
+		if e is Explosion:
+			e.visible = false
+	var cam := Camera3D.new()
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	cam.attributes = EnvKit.make_camera_attributes(false)
+	arena.add_child(cam)
+	cam.look_at_from_position(at + Vector3(9.0, 9.0, 11.0), at)
+	cam.make_current()
+	await get_tree().create_timer(0.8).timeout
+	await _shot("w_x")
+	print("[WRECK] Bildzeiten über 20 ms: ", slow)
+	print("[WRECK] %s bei %s, längstes Bild %.0f ms, fliegend %d" % [Maps.map_name(), at.snapped(Vector3.ONE * 0.1), worst, w._fly.size()])
+
+
+## Kartenwechsel im Menü: Bilder von jedem Übergang und die längsten Bildpausen.
+func _map_changes(m: Node) -> void:
+	for n in 4:
+		var t0 := Time.get_ticks_msec()
+		var worst := 0.0
+		var last := Time.get_ticks_usec()
+		while not m._switching:
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			if now - last > 60000:
+				print("[WECHSEL] Bild mit %.0f ms bei %.1f s, Faden %s" % [(now - last) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, m._thread != null])
+			worst = maxf(worst, (now - last) / 1000.0)
+			last = now
+			if Time.get_ticks_msec() - t0 > 40000:
+				print("[WECHSEL] kam nicht")
+				return
+		var to := (Maps.current + 1) % 4
+		print("[WECHSEL] nach %.1f s zu %s, längstes Bild davor %.0f ms" % [(Time.get_ticks_msec() - t0) / 1000.0, Maps.map_name(to), worst])
+		var k := 0
+		worst = 0.0
+		last = Time.get_ticks_usec()
+		t0 = Time.get_ticks_msec()
+		while m._switching:
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			worst = maxf(worst, (now - last) / 1000.0)
+			last = now
+			var layer := 0.0
+			for c in m.get_children():
+				if c is CanvasLayer and (c as CanvasLayer).layer == 2:
+					layer = float(((c.get_child(0) as TextureRect).material as ShaderMaterial).get_shader_parameter("progress") if ((c.get_child(0) as TextureRect).material as ShaderMaterial).get_shader_parameter("progress") != null else 0.0)
+			if k < 4 and layer > [0.12, 0.32, 0.55, 0.8][k]:
+				await _shot("wechsel_%d_%d" % [n, k])
+				last = Time.get_ticks_usec()
+				k += 1
+		print("[WECHSEL] fertig in %.1f s, längstes Bild %.0f ms" % [(Time.get_ticks_msec() - t0) / 1000.0, worst])
+		await get_tree().create_timer(1.0).timeout
+		await _shot("wechsel_%d_9" % n)
+
+
 func _perf() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	App.goto_arena()
@@ -1070,6 +1180,74 @@ func _run() -> void:
 		await _pad_tap(JOY_BUTTON_B)
 		await get_tree().create_timer(0.6).timeout
 		print("[PAD] B -> zu (Menue wird neu geladen, weil sich die Grafik geaendert hat): ", not is_instance_valid(scr))
+		get_tree().quit(0)
+		return
+	if OS.get_environment("DC_WRECK") != "":
+		await _wreck_test()
+		get_tree().quit(0)
+		return
+	if OS.get_environment("DC_HATS") != "":  # Kopfbedeckungen, Figur und Kartenwechsel im Menü
+		var hm := get_tree().current_scene
+		if OS.get_environment("DC_NAME") != "":  # Bilder für die Anleitung ohne echten Namen
+			Settings.player_name = OS.get_environment("DC_NAME")
+			if hm._name_button != null:
+				hm._update_name()
+		if OS.get_environment("DC_HATS") == "schnell":  # mitten im Bauen der nächsten Karte weiterklicken
+			for step in 2:
+				var t2 := Time.get_ticks_msec()
+				while hm._thread == null:
+					await get_tree().process_frame
+					if Time.get_ticks_msec() - t2 > 2000:
+						t2 = Time.get_ticks_msec()
+						print("[SCHNELL] warte: karte=%d wechsel=%s steht=%.1f fertig=%s kreis=%.2f bilder=%d" % [Maps.current, hm._switching, hm._stay, hm._stages.keys(), hm._orbit, Engine.get_frames_per_second()])
+				await get_tree().create_timer(0.25).timeout
+				var t1 := Time.get_ticks_msec()
+				if step == 0:
+					hm._gender.picked.emit(not Settings.woman)
+					print("[SCHNELL] Figur gewechselt nach %d ms, Faden noch da: %s" % [Time.get_ticks_msec() - t1, hm._thread != null])
+					hm._stay = 99.0
+					while hm._stages.has(hm._next_map()):
+						await get_tree().process_frame
+				else:
+					App.goto_arena()
+					while not (get_tree().current_scene != null and get_tree().current_scene.get("ready_to_show") == true):
+						await get_tree().process_frame
+					print("[SCHNELL] in der Runde auf %s nach %d ms" % [Maps.map_name(), Time.get_ticks_msec() - t1])
+					await get_tree().create_timer(1.5).timeout
+					await _shot("schnell")
+			get_tree().quit(0)
+			return
+		if OS.get_environment("DC_HATS") == "wechsel":
+			await _map_changes(hm)
+			get_tree().quit(0)
+			return
+		await get_tree().create_timer(2.0).timeout
+		await _shot("hut_0_menu")
+		await _pad_tap(JOY_BUTTON_DPAD_UP)
+		hm._gender.grab_focus()
+		await _pad_tap(JOY_BUTTON_DPAD_RIGHT)
+		print("[HUT] Frau: ", Settings.woman)
+		await get_tree().create_timer(0.6).timeout
+		await _shot("hut_1_frau")
+		hm._hat_button.grab_focus()
+		await _pad_tap(JOY_BUTTON_A)
+		await get_tree().create_timer(1.4).timeout
+		await _shot("hut_2_auswahl")
+		for step: Array in [[JOY_BUTTON_DPAD_DOWN, 4], [JOY_BUTTON_DPAD_LEFT, 2]]:
+			for i in int(step[1]):
+				await _pad_tap(step[0])
+		await get_tree().create_timer(0.5).timeout
+		print("[HUT] markiert: ", (hm._hats as HatScreen)._at, " ", (hm._hats as HatScreen)._name.text)
+		await _pad_tap(JOY_BUTTON_A)
+		print("[HUT] getragen: ", Hats.LIST[Settings.hat]["name"])
+		await _shot("hut_3_gewaehlt")
+		await _pad_tap(JOY_BUTTON_A)
+		print("[HUT] noch mal A: ", Hats.LIST[Settings.hat]["name"])
+		await _pad_tap(JOY_BUTTON_A)
+		await _pad_tap(JOY_BUTTON_B)
+		await get_tree().create_timer(1.3).timeout
+		print("[HUT] zu: ", not is_instance_valid(hm._hats), " Fokus: ", _focus_name())
+		await _shot("hut_4_zurueck")
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_MENU") != "":

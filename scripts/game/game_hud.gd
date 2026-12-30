@@ -415,6 +415,44 @@ func _on_delivered(_st: Station, pts: int, close: bool, in_order: bool) -> void:
 	tw.chain().tween_callback(pop.queue_free)
 
 
+## Neue Kopfbedeckung verdient: Bild und Name schieben sich von unten herein.
+func show_unlock(hat: int) -> void:
+	var p := UiKit.panel(Color(0.02, 0.035, 0.055, 0.88), 12, Color(1.0, 0.82, 0.3, 0.8))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	p.add_child(row)
+	var pic := TextureRect.new()
+	pic.custom_minimum_size = Vector2(96.0, 96.0)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.texture = HatScreen.thumb(hat)
+	row.add_child(pic)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(v)
+	v.add_child(UiKit.label("NEUE KOPFBEDECKUNG FREI", 17, Color(1.0, 0.82, 0.3)))
+	v.add_child(UiKit.label(str(Hats.LIST[hat]["name"]), 34))
+	v.add_child(UiKit.label("Im Hauptmenü aufsetzen", 15, UiKit.MUTED, false))
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 1.0
+	p.anchor_bottom = 1.0
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_top = 40.0
+	p.offset_bottom = 160.0
+	p.modulate.a = 0.0
+	_root.add_child(p)
+	Audio.ui_confirm()
+	var tw := p.create_tween().set_ignore_time_scale(true)
+	tw.tween_property(p, "modulate:a", 1.0, 0.25)
+	tw.parallel().tween_property(p, "position:y", -160.0, 0.5).as_relative().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.tween_interval(3.8)
+	tw.tween_property(p, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(p.queue_free)
+
+
 func _on_countdown(n: int) -> void:
 	_countdown_label.visible = true
 	_countdown_label.text = str(n) if n > 0 else "LOS!"

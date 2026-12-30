@@ -2,7 +2,7 @@
 
 **Bombenkurier.** Auf der Karte liegen immer drei scharfe Bomben. Lade sie auf deinen Wagen und bring jede zur Station mit
 der passenden Zahl – die mit der kürzesten Zündzeit zuerst. Es gibt keine Rundenzeit: Gezählt wird, **wie viele Bomben du
-schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, eine Bestenliste je Karte – und ein Mehrspieler über Steam für bis zu fünf Leute.
+schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, zwei Figuren, 34 Kopfbedeckungen zum Freischalten, eine Bestenliste je Karte – und ein Mehrspieler über Steam für bis zu fünf Leute.
 
 | | |
 |---|---|
@@ -11,6 +11,8 @@ schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, eine Bestenliste je Kar
 | ![Explosion](docs/explosion.jpg) | ![Ego-Ansicht](docs/ego.jpg) |
 
 ![Die fünf Wagen](docs/wagen.jpg)
+
+![Kopfbedeckungen](docs/kopfbedeckungen.jpg)
 
 ![Mehrspieler](docs/mehrspieler.jpg)
 
@@ -21,7 +23,7 @@ schaffst, bis eine hochgeht**. Vier Karten, fünf Wagen, eine Bestenliste je Kar
 - Beim allerersten Start und nach jedem Update richtet das Spiel sich selbst ein (1–3 Minuten, Modelle und Texturen werden umgewandelt),
   danach startet es sofort.
 - Beim **ersten Start** fragt das Spiel nach deinem **Fahrernamen** (Pflicht, mit Bildschirmtastatur für den Controller). Damit stehst du in der Online-Bestenliste, jeder Name
-  ist nur einmal vergeben. Er steht nie im Repo und ist später im Hauptmenü über deinen Namen unten links änderbar.
+  ist nur einmal vergeben. Er steht nie im Repo und ist später im Hauptmenü unter **Dein Kurier** (unten rechts) änderbar.
 - Das Spiel startet im **Vollbild**. Auf Fenster umstellen: **Einstellungen → Anzeige → Anzeigemodus**.
 - Ohne Internet: `Godot_v4.7.2-stable_win64.exe` von godotengine.org selbst in den Ordner `godot\` legen.
 
@@ -61,6 +63,8 @@ Im Menü werden Texturen, Schatten und Kantenglättung immer mindestens auf *Hoc
   **Zünder** und eine **Zielstation (1–8)**. Oben im Bild laufen ihre Uhren, dazu gibt es Marker in der Welt und auf der Minikarte – welche als nächste platzt, musst du selbst im Blick behalten.
 - **Drüberfahren** lädt die Bombe ein, auf das Feld der Station fahren entschärft sie in der Sprengkammer. Danach erscheint sofort eine neue.
 - Läuft **ein** Zünder ab, ist die Runde vorbei. Der Zünder läuft auch im Wagen weiter.
+- Die **Explosion verwüstet die Umgebung**: Kisten, Fässer, Laternen, Bäume, Schilder und auf dem Industriehof ganze Container fliegen weg oder kippen um, Fenster bersten,
+  Lampen fallen aus, zurück bleibt ein Krater. Bomben in der Nähe gehen gleich mit hoch (`scripts/fx/wreck.gd`, `explosion.gd`).
 - Jede neue Bombe hat **weniger Zündzeit**: Am Anfang sind es rund 95 Sekunden, am Ende nur noch 26. In Goldmine und Bergdorf
   brennen sie wegen der Umwege etwas länger (22 % und 12 %, `Maps.detour()`).
 - **Punkte:** 1 pro Bombe, +1 für jede dritte in richtiger Reihenfolge am Stück, +1 bei Lieferung in den letzten 5 Sekunden.
@@ -110,6 +114,17 @@ Im Hauptmenü mit ◀ ▶ (Klick, Pfeiltasten oder Steuerkreuz) aussuchen. Alle 
 
 Die Werte stehen in `scripts/cart/carts.gd`, die Modelle daneben (`cart_model.gd`, `pallet_jack.gd`, `wheelbarrow.gd`, `hand_truck.gd`, `wagon.gd`).
 
+## Figur und Kopfbedeckungen
+Im Hauptmenü unten rechts unter **Dein Kurier**: Name, **♂ Mann / ♀ Frau**, Farbe und **Kopfbedeckung**. Dahinter wechselt alle 15 Sekunden die Karte, in der die Figur steht.
+
+- Am Anfang trägt man nichts auf dem Kopf. **Jede abgelieferte Bombe zählt**, auf allen Karten und auch im Mehrspieler, und schaltet nach und nach **34 Kopfbedeckungen** frei:
+  vom Bauhelm (2 Bomben) über Kochmütze, Krone, Papiertüte und Quietscheente bis zu Hai, Elefantenhut und Bombenkopf (600).
+- Beim Durchblättern probiert die Figur alles gleich an. Noch mal drücken legt die Kopfbedeckung wieder ab.
+- Der Stand liegt nur auf dem eigenen PC (`user://fortschritt.cfg`), im ZIP zum Weitergeben ist nichts freigeschaltet.
+
+Technik: `scripts/cart/rider.gd` (Figuren), `hats.gd` (Liste, Schwellen und Bau), `hat.gd` (Wackeln), `scripts/core/progress.gd` (Zähler), `scripts/ui/hat_screen.gd`, `gender_row.gd`.
+Vorschaubilder nach Änderungen neu rendern: `tools/hut_bilder.gd`.
+
 ## Bestenliste
 Hauptmenü → **Bestenliste**, für **jede Karte eine eigene** (LB/RB wechselt). **Jeder Fahrername ist eine eigene Person** und steht
 mit seinem besten Ergebnis drin (mehr Bomben, bei Gleichstand mehr Punkte). Wer sich verbessert, rückt nach oben; nach jeder Runde
@@ -148,6 +163,8 @@ DC_GFX="gi=2,fog=1" Godot_console.exe --path . -- --test-shots <Ordner> --look  
 ```
 `DC_PLAY=<Sekunden>` lässt dabei einen Autopiloten eine Runde spielen, `DC_MAP=0…3` wählt die Karte, `DC_CART=0…4` den Wagen, `DC_SIDE=1` filmt
 von der Seite. `DC_SIM=1` misst mit `--headless --fixed-fps 60` ohne Bilder, wie weit der Autopilot kommt. Tests ändern nie deine Einstellungen.
+`DC_WRECK=<0–9>` zündet eine Bombe an einem Platz mit viel (0) oder wenig (9) Kram ringsum, `DC_HATS=1` prüft Figur und Kopfbedeckungen, `DC_HATS=wechsel` den Kartenwechsel im Menü,
+`DC_TOTAL=<Zahl>` tut so, als wären so viele Bomben abgeliefert, `DC_HAT=<Kürzel>` und `DC_WOMAN=1` wählen das Aussehen.
 Mehrspieler ohne Steam testen: `python tools/lobby_test.py 8800` starten, dann mehrere Spiele mit `DC_LOBBY=host:2` bzw. `DC_LOBBY=join` und `-- --test-shots <Ordner> --relay 8800 --relay-id <1, 2, …>`.
 **Nach neuen oder geänderten Assets die Nummer in `version.txt` erhöhen** – dann
 richtet `DeliveryChaos.bat` das Projekt beim nächsten Start neu ein.

@@ -66,6 +66,8 @@ var is_braking: bool = false
 var slick: float = 0.0  ## 1 = blankes Eis unter den Rädern
 
 var kind: int = 0  ## Art des Wagens (Carts.LIST), vor dem Einfügen in den Baum setzen
+var woman: bool = false  ## Figur und Kopfbedeckung, ebenfalls vor dem Einfügen setzen
+var hat: int = 0
 var model: Vehicle
 var rider: Rider
 var visual: Node3D  ## Wagen mit Kurvenlage und Federn
@@ -142,7 +144,8 @@ func _ready() -> void:
 	add_child(visual)
 	model = Carts.make(kind)
 	visual.add_child(model)
-	rider = Rider.new()
+	rider = Rider.new(woman)
+	rider.set_hat(hat)
 	rider.position = Vector3(0.0, 0.0, Vehicle.STANCE_Z)
 	rider.model = model
 	rider_root = Node3D.new()

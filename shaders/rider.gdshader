@@ -9,6 +9,7 @@ uniform sampler2D nrm : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D spc : filter_linear_mipmap_anisotropic;
 uniform vec4 tint : source_color = vec4(0.1, 0.35, 0.9, 1.0);
 uniform bool helmet = false;
+uniform bool gloves = false;  // die Frau trägt echte Handschuhe mit farbigem Rücken
 
 void fragment() {
 	vec3 c = texture(alb, UV).rgb;
@@ -40,9 +41,10 @@ void fragment() {
 		float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		EMISSION = vec3(0.75, 0.8, 0.85) * strip * pow(ndv, 3.0) * 0.12;
 		// Handschuhe
-		float hand = step(0.828, UV.y) * (step(UV.x, 0.235) + step(0.765, UV.x));
+		float hand = step(gloves ? 0.795 : 0.828, UV.y) * (step(UV.x, 0.235) + step(0.765, UV.x));
 		float l = dot(c, vec3(0.33));
-		col = mix(col, vec3(0.085, 0.078, 0.070) * (0.35 + 1.6 * l), hand);
+		vec3 glove = gloves ? mix(c * 0.55, tint.rgb * 0.40 * (0.15 + hi), smoothstep(0.45, 0.7, sat) * step(c.b, c.r)) : vec3(0.085, 0.078, 0.070) * (0.35 + 1.6 * l);
+		col = mix(col, glove, hand);
 		rough = mix(rough, 0.62, hand);
 	}
 	ALBEDO = col;

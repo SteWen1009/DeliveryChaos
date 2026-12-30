@@ -25,7 +25,7 @@ signal round_result(res: Dictionary)
 enum Msg { START, LOADED, GO, CART, STAT, RESULT }
 enum Life { RUN, OUT, DONE, LEFT }  ## fährt, geplatzt, Zeit um, hat aufgegeben oder die Verbindung verloren
 
-const PROTOCOL := "4"  ## bei Änderungen an den Nachrichten erhöhen: Verschiedene Versionen können nicht zusammen spielen
+const PROTOCOL := "5"  ## bei Änderungen an den Nachrichten erhöhen: Verschiedene Versionen können nicht zusammen spielen
 const MAX_PLAYERS := 5
 const MIN_PLAYERS := 2
 const COUNTDOWN := 3.0
@@ -40,7 +40,7 @@ var my_color: int = 0
 var round_id: int = 0
 var round_seed: int = 0
 var in_round: bool = false  ## ich fahre (oder schaue) gerade mit
-var players: Dictionary = {}  ## id -> {name, color, cart, delivered, points, life, time, loaded, slot}
+var players: Dictionary = {}  ## id -> {name, color, cart, woman, hat, delivered, points, life, time, loaded, slot}
 var result: Dictionary = {}
 var last_trouble: String = ""  ## Grund, der im Mehrspieler-Bildschirm stehen soll
 var invites: Dictionary = {}  ## offene Einladungen: Lobby -> Name
@@ -156,7 +156,7 @@ func _forget_round() -> void:
 	_go_ms = -1
 
 
-## Alle in der Lobby, der Gastgeber zuerst: {id, name, color, cart, me, owner}
+## Alle in der Lobby, der Gastgeber zuerst: {id, name, color, cart, woman, hat, me, owner}
 func people() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var own := link.owner_id()
@@ -174,7 +174,8 @@ func _profile(id: int) -> Dictionary:
 	var d: Variant = JSON.parse_string(raw) if raw != "" and raw.length() < 400 else null
 	var q: Dictionary = d if d is Dictionary else {}
 	return {"id": id, "name": clean(str(q.get("n", "")), NameDialog.MAX_LEN), "known": not q.is_empty(),
-		"color": clampi(int(q.get("c", 0)), 0, PlayerColors.COUNT - 1), "cart": clampi(int(q.get("k", 0)), 0, Carts.LIST.size() - 1)}
+		"color": clampi(int(q.get("c", 0)), 0, PlayerColors.COUNT - 1), "cart": clampi(int(q.get("k", 0)), 0, Carts.LIST.size() - 1),
+		"woman": int(q.get("g", 0)) == 1, "hat": clampi(int(q.get("h", 0)), 0, Hats.LIST.size() - 1)}
 
 
 ## Text von anderen: ohne Steuerzeichen und nicht länger als erlaubt.
@@ -188,7 +189,7 @@ static func clean(s: String, longest: int) -> String:
 
 
 func _publish() -> void:
-	var p := JSON.stringify({"n": Settings.player_name, "c": my_color, "k": Settings.cart})
+	var p := JSON.stringify({"n": Settings.player_name, "c": my_color, "k": Settings.cart, "g": int(Settings.woman), "h": Settings.hat})
 	if in_lobby() and p != _sent_profile:
 		_sent_profile = p
 		link.set_mine("p", p)
@@ -209,6 +210,20 @@ func pick_color(step: int) -> void:
 
 func pick_cart(kind: int) -> void:
 	Settings.cart = kind
+	Settings.save_settings()
+	_publish()
+	lobby_changed.emit()
+
+
+func pick_figure(woman: bool) -> void:
+	Settings.woman = woman
+	Settings.save_settings()
+	_publish()
+	lobby_changed.emit()
+
+
+func pick_hat(hat: int) -> void:
+	Settings.hat = hat
 	Settings.save_settings()
 	_publish()
 	lobby_changed.emit()
