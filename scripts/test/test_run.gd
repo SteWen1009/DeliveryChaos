@@ -179,7 +179,7 @@ func _map_changes(m: Node) -> void:
 			for c in m.get_children():
 				if c is CanvasLayer and (c as CanvasLayer).layer == 2:
 					layer = float(((c.get_child(0) as TextureRect).material as ShaderMaterial).get_shader_parameter("progress") if ((c.get_child(0) as TextureRect).material as ShaderMaterial).get_shader_parameter("progress") != null else 0.0)
-			if k < 4 and layer > [0.12, 0.32, 0.55, 0.8][k]:
+			if OS.get_environment("DC_SHOTS") != "0" and k < 4 and layer > [0.12, 0.32, 0.55, 0.8][k]:
 				await _shot("wechsel_%d_%d" % [n, k])
 				last = Time.get_ticks_usec()
 				k += 1
