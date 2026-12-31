@@ -1847,6 +1847,7 @@ func _run() -> void:
 		return
 	if OS.get_environment("DC_UPDATE") != "":  # Update der .exe-Fassung über einen eigenen Server (DC_UPDATE_URL)
 		var t := 0.0
+		print("[UPD] Steam-Erweiterung: ", ClassDB.class_exists("Steam"))
 		print("[UPD] Version ", Updater.current(), " ", OS.get_executable_path().get_file())
 		while Updater.state != Updater.State.FOUND and t < 18.0:
 			await _wait(0.25)
