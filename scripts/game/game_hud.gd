@@ -38,6 +38,7 @@ var _time_title: Label
 var _time_panel: PanelContainer
 var _map_panel: PanelContainer
 var _versus: VersusHud  ## nur im Mehrspieler
+var spot_cards: bool = false  ## Einführung: die Uhren oben hervorheben
 
 
 func setup(g: DeliveryGame, c: Cart, r: CameraRig, info: Dictionary) -> void:
@@ -238,6 +239,24 @@ func _build_bottom(info: Dictionary) -> void:
 	sp.add_child(UiKit.label("KM/H", 16, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
 
 
+	var fx := EffectsBar.new()
+	fx.game = game
+	fx.anchor_left = 0.5
+	fx.anchor_right = 0.5
+	fx.anchor_top = 1.0
+	fx.anchor_bottom = 1.0
+	fx.offset_left = -350.0
+	fx.offset_right = 350.0
+	fx.offset_top = -122.0
+	fx.offset_bottom = -30.0
+	_root.add_child(fx)
+
+
+## Karte der Einführung, liegt über der Spielanzeige.
+func add_coach(c: Coach) -> void:
+	_root.add_child(c)
+
+
 func _build_center() -> void:
 	_msg_box = VBoxContainer.new()
 	_msg_box.anchor_left = 0.5
@@ -273,6 +292,8 @@ func _process(delta: float) -> void:
 	_level_label.text = "ZÜNDZEIT  ~%d s" % roundi(game.fuse_for(game.delivered) * 0.9)
 	_speed_label.text = "%d" % roundi(absf(cart.forward_speed) * 3.6)
 	_update_cards()
+	_cards.modulate = Color.WHITE * (1.25 + 0.35 * sin(Time.get_ticks_msec() * 0.008)) if spot_cards else Color.WHITE
+	_cards.modulate.a = 1.0
 	_update_danger(delta)
 
 	for m in _messages.duplicate():
@@ -751,6 +772,15 @@ class Markers extends Control:
 				var dd := Vector2.from_angle(PI / 3.0 * i + PI / 6.0) * 9.0
 				draw_line(kp - dd, kp + dd, kc, 2.0, true)
 			_text(kp + Vector2(0, 32), "%d m" % roundi(me.distance_to(game.cooler.position)), 14, kc)
+		for x in game.extras:
+			if not x.active:
+				continue
+			var xp: Vector2 = _place(x.position + Vector3(0, 1.6, 0))[0]
+			var xc := Extra.COLORS[x.kind]
+			draw_circle(xp, 16.0, Color(0.02, 0.05, 0.08, 0.8), true, -1.0, true)
+			draw_arc(xp, 16.0, 0.0, TAU, 28, xc, 2.0, true)
+			Extra.draw_icon(self, xp, 12.0, x.kind)
+			_text(xp + Vector2(0, 33), "%d m" % roundi(me.distance_to(x.position)), 14, xc)
 		var list: Array = game.live_bombs()
 		list.sort_custom(func(a: Bomb, b: Bomb) -> bool: return a.left > b.left)
 		var used := PackedVector2Array()
@@ -935,6 +965,11 @@ class MiniMap extends Control:
 			var km := _w2m(game.cooler.position.x, game.cooler.position.z)
 			draw_circle(km, 5.0, Color(0.4, 0.8, 1.0))
 			draw_arc(km, 5.0, 0.0, TAU, 14, Color.WHITE, 1.2)
+		for x in game.extras:
+			if x.active:
+				var xm := _w2m(x.position.x, x.position.z)
+				draw_circle(xm, 5.0, Extra.COLORS[x.kind])
+				draw_arc(xm, 5.0, 0.0, TAU, 14, Color.WHITE, 1.2)
 		for id: int in others:
 			var rc: RemoteCart = others[id]
 			if rc == cart:
@@ -971,7 +1006,7 @@ class MiniMap extends Control:
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("bomb_drop") and not event.is_echo() and _pause == null and _result == null:
 		game.request_drop()
-	if event.is_action_pressed("map_toggle") and not event.is_echo() and _pause == null:
+	if event.is_action_pressed("map_toggle") and not event.is_echo() and _pause == null and not game.training:
 		Settings.map_rotate = not Settings.map_rotate
 		Settings.save_settings()
 		_add_message("Karte: Pfeil immer oben (Karte dreht sich)" if Settings.map_rotate else "Karte: Norden oben", Color(0.8, 0.92, 1.0))

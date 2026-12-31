@@ -7,6 +7,8 @@ const GROUNDED := 1
 const BRAKING := 2
 const SLIDING := 4
 const BOOSTING := 8
+const TURBO := 16
+const OILED := 32
 
 var player: int = 0
 var tag: Label3D
@@ -61,7 +63,7 @@ static func pack(c: Cart) -> PackedFloat32Array:
 	var p := c.global_position
 	var q := c.global_basis.get_rotation_quaternion()
 	var v := c.linear_velocity
-	var f := (GROUNDED if c.grounded_count >= 2 else 0) | (BRAKING if c.is_braking else 0) | (SLIDING if c.sliding else 0) | (BOOSTING if c.boost_left > 0.0 else 0)
+	var f := (GROUNDED if c.grounded_count >= 2 else 0) | (BRAKING if c.is_braking else 0) | (SLIDING if c.sliding else 0) | (BOOSTING if c.boost_left > 0.0 else 0) | (TURBO if c.turbo_t > 0.0 else 0) | (OILED if c.oil_t > 0.0 else 0)
 	return PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, c.steer_smooth, c.yaw_rate, c.throttle, float(f)])
 
 
@@ -104,7 +106,11 @@ func _physics_process(dt: float) -> void:
 	air_time = 0.0 if ground else air_time + dt
 	is_braking = (_flags & BRAKING) != 0
 	slick = 1.0 - smoothstep(0.06, 0.30, Maps.grip_at(global_position.x, global_position.z)) if ground else 0.0
+	if (_flags & OILED) != 0 and ground:
+		slick = 1.0
 	sliding = (_flags & SLIDING) != 0
+	turbo_t = 0.5 if (_flags & TURBO) != 0 else 0.0
+	iced_t = maxf(iced_t - dt, 0.0)
 	boost_left = 0.5 if (_flags & BOOSTING) != 0 else 0.0
 	var l := RIDE_H - WHEEL_R if ground else SPRING_LEN
 	_target_len = [l, l, l, l]
@@ -119,6 +125,14 @@ func blast(_v2: Vector3, _f: float) -> void:
 
 
 func boost(_strength: float = 3.5) -> void:
+	pass
+
+
+func ice(sec: float) -> void:
+	iced_t = sec  # nur der Eisblock, stehen bleibt er durch seine eigenen Meldungen
+
+
+func oil(_sec: float) -> void:
 	pass
 
 

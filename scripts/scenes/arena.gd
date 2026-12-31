@@ -75,6 +75,8 @@ func _ready() -> void:
 	game.bomb_exploded.connect(_on_exploded)
 	game.bomb_delivered.connect(func(_st, _p, close: bool, _o) -> void:
 		cart.rider.cheer(close)
+		if game.training:
+			return
 		for h in Progress.add():
 			hud.show_unlock(h))
 	if not App.headless():
@@ -82,6 +84,20 @@ func _ready() -> void:
 		if not is_inside_tree():
 			return
 	ready_to_show = true
+	if not versus and (OS.get_environment("DC_INTRO") != "" if App.test_mode else not Settings.intro_done):
+		var coach := Coach.new()
+		hud.add_coach(coach)
+		coach.setup(game, hud)
+		coach.finished.connect(_after_intro)
+	game.start_round()
+
+
+## Einführung vorbei: zurück zum Start, ab jetzt zählt es.
+func _after_intro() -> void:
+	game.training = false
+	game.hold_fuses = false
+	cart.teleport(info["spawn"], float(info.get("spawn_yaw", 0.0)))
+	rig.snap()
 	game.start_round()
 
 
@@ -119,6 +135,10 @@ func _hook_rumble() -> void:
 	game.bomb_exploded.connect(func(pos: Vector3) -> void:
 		var f := clampf(1.0 - rig.camera.global_position.distance_to(pos) / 70.0, 0.15, 1.0)
 		Rumble.pulse(f, f, 0.9))
+	game.extra_taken.connect(func(_k: int) -> void: Rumble.pulse(0.4, 0.4, 0.18))
+	game.shielded.connect(func(pos: Vector3) -> void:
+		rig.shake(clampf(1.0 - rig.camera.global_position.distance_to(pos) / 45.0, 0.2, 0.8))
+		Rumble.pulse(0.9, 0.8, 0.5))
 	game.bomb_dropped.connect(func() -> void: Rumble.pulse(0.2, 0.8, 0.35))
 	game.countdown.connect(func(n: int) -> void:
 		Rumble.pulse(0.4 if n == 0 else 0.0, 0.8 if n == 0 else 0.3, 0.14 if n == 0 else 0.08))
@@ -179,6 +199,12 @@ func _hook_net() -> void:
 		if others.has(id):
 			(others[id] as RemoteCart).apply(s))
 	Net.player_out.connect(_on_other_out)
+	Net.tricked.connect(func(_from: int, kind: int, target: int, _at: Vector3) -> void:
+		if kind == Extra.FREEZE and others.has(target):
+			(others[target] as RemoteCart).ice(Extra.ICE_SEC))
+	(game as VersusGame).hit.connect(func(_k: int, _by: String) -> void:
+		rig.shake(0.35)
+		Rumble.pulse(0.7, 0.7, 0.35))
 	Net.player_left.connect(func(id: int) -> void: _remove(id))
 	Net.lobby_closed.connect(func(why: String) -> void:
 		if why != "":
@@ -193,6 +219,8 @@ func _hook_net() -> void:
 			b.visible = false
 			b.process_mode = Node.PROCESS_MODE_DISABLED
 		game.cooler.visible = false
+		for x in game.extras:
+			x.hide_it()
 		watch_next(1))
 
 

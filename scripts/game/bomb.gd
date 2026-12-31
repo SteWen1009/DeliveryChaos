@@ -42,7 +42,7 @@ var _t: float = 0.0
 
 
 static func kind_name(k: int) -> String:
-	return NAMES[posmod(k, COUNT)]
+	return L.t(NAMES[posmod(k, COUNT)])
 
 
 func setup(num: int, k: int, fuse_s: float, flare: bool = true) -> void:

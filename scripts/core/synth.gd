@@ -24,6 +24,8 @@ static func get_sound(sound_name: String) -> AudioStreamWAV:
 			"step": w = _make_step()
 			"roll": w = _make_roll()
 			"rattle": w = _make_rattle()
+			"power": w = _make_power()
+			"glass": w = _make_glass()
 			_: w = _make_tick()
 		_cache[sound_name] = w
 	return _cache[sound_name]
@@ -135,6 +137,31 @@ static func _make_boost() -> AudioStreamWAV:
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * a
 		var env := minf(t * 12.0, 1.0) * exp(-maxf(t - 0.25, 0.0) * 3.2)
 		s[i] = lp * env * 0.9
+	return _wav(s)
+
+
+## Extra eingesammelt: aufsteigender Klang mit etwas Knistern.
+static func _make_power() -> AudioStreamWAV:
+	var s := _buf(0.75)
+	var ph := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		ph += TAU * (180.0 + 620.0 * pow(minf(t / 0.32, 1.0), 1.6)) / RATE
+		var env := minf(t * 60.0, 1.0) * exp(-maxf(t - 0.22, 0.0) * 7.0)
+		s[i] = (sin(ph) + 0.45 * sin(ph * 2.01) + 0.2 * sin(ph * 3.02)) * env * 0.30
+	_bell(s, 0.24, 1174.7, 0.5, 0.20)
+	return _wav(s)
+
+
+## Eis zerspringt: viele kurze, helle Splitterklänge.
+static func _make_glass() -> AudioStreamWAV:
+	var s := _buf(0.9)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	for k in 26:
+		_bell(s, pow(rng.randf(), 2.0) * 0.45, rng.randf_range(1900.0, 6200.0), 0.22, rng.randf_range(0.04, 0.13))
+	for i in 1800:
+		s[i] += rng.randf_range(-1.0, 1.0) * exp(-i / 420.0) * 0.45
 	return _wav(s)
 
 

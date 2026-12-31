@@ -107,6 +107,9 @@ func use_arena_audio(cart: Cart, game: DeliveryGame = null) -> void:
 		game.bomb_dropped.connect(func():
 			sfx_file("canFall", -6.0, 0.8, Settings.vol_sfx)
 			sfx_file("canBounce", -10.0, randf_range(0.8, 0.95), Settings.vol_sfx))
+		game.extra_taken.connect(func(kind: int):
+			sfx_synth("power", -4.0, [1.0, 0.8, 0.9, 1.25][kind], Settings.vol_sfx))
+		game.shielded.connect(func(_p): sfx_file("clang", -3.0, 0.7, Settings.vol_sfx))
 		game.timers_frozen.connect(func(_s): sfx_file("freeze", -3.0, 1.0, Settings.vol_sfx))
 		game.bomb_exploding.connect(func(b: Bomb):
 			for i in 4:

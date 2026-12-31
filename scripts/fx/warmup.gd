@@ -3,7 +3,7 @@ extends Node3D
 ## Baut beim Laden (hinter dem Ladebild) einmal alles auf, was später mitten im Spiel zum ersten Mal erscheint:
 ## alle Bombenarten, Explosion, Kühlspray, Funken, Klänge. So bleibt das Bild beim ersten Abliefern oder beim Knall nicht hängen.
 
-const SOUNDS: PackedStringArray = ["deliver", "express", "pickup", "tick", "go", "boost", "fanfare", "step", "ui_click"]
+const SOUNDS: PackedStringArray = ["deliver", "express", "pickup", "tick", "go", "boost", "fanfare", "step", "ui_click", "power", "glass"]
 const FILES: PackedStringArray = ["jump", "bump", "can", "canFall", "canBounce", "freeze", "beep", "heart", "breath", "boom", "boom_low", "clang", "thump"]
 
 
@@ -23,6 +23,17 @@ static func run(parent: Node3D, cam: Camera3D, stations: Array) -> void:
 	var c := Cooler.new()
 	w.add_child(c)
 	c.show_at(at)
+	for k in Extra.CRATE + (1 if Net.in_round else 0):
+		var x := Extra.new(k)
+		w.add_child(x)
+		x.show_at(at + cam.global_basis.x * (k - 1.5) * 1.3)
+	if Net.in_round:
+		OilSlick.spawn(w, at, 0, 0.0)
+	var gear := CartGear.new(parent.get("cart"))
+	w.add_child(gear)
+	gear.global_position = at
+	gear.process_mode = Node.PROCESS_MODE_DISABLED
+	gear.warm()
 	var fx := CartFx.new()
 	w.add_child(fx)
 	fx.global_position = at

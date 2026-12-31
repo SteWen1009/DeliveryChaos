@@ -15,6 +15,8 @@ signal bomb_dropped
 signal bomb_exploding(b: Bomb)  ## Zünder abgelaufen; der Knall folgt nach BOOM_DELAY
 signal bomb_exploded(pos: Vector3)
 signal timers_frozen(sec: float)
+signal extra_taken(kind: int)
+signal shielded(pos: Vector3)  ## der Schutzschild hat eine Explosion geschluckt
 signal countdown(n: int)
 signal round_over(result: Dictionary)
 
@@ -38,10 +40,13 @@ var me: PlayerState
 var bombs: Dictionary = {}  # id -> Bomb
 var stations: Array[Station] = []
 var cooler: Cooler
+var extras: Array[Extra] = []  ## höchstens eines je Sorte, sichtbar ist immer nur eines (im Mehrspieler dazu die Kiste)
 var new_record: bool = false
 var board_result: Dictionary = {}  ## Ergebnis der Bestenliste
 var last_result: Dictionary = {}
 var test_fuse: float = 0.0  ## nur Tests: feste Zündzeit
+var training: bool = false  ## Einführung (Coach): nichts zählt, nichts explodiert
+var hold_fuses: bool = false  ## Zünder stehen still, solange der Coach erklärt
 
 # Kurzform für HUD und Ton
 var delivered: int:
@@ -64,6 +69,10 @@ var _next_id: int = 1
 var _end_t: float = -1.0
 var _cooler_t: float = 25.0
 var _killer: Dictionary = {}
+var _extra_t: float = 12.0
+var _extra_bag: Array[int] = []
+var _pulled: Bomb  ## fliegt gerade zum Magneten
+var _pull_v: float = 0.0
 
 
 func setup(info: Dictionary, cart: Cart, fuse_override: float = 0.0) -> void:
@@ -75,6 +84,10 @@ func setup(info: Dictionary, cart: Cart, fuse_override: float = 0.0) -> void:
 	Explosion.prepare()
 	cooler = Cooler.new()
 	_root.add_child(cooler)
+	for k in _extra_kinds():
+		var x := Extra.new(k)
+		_root.add_child(x)
+		extras.append(x)
 	me = PlayerState.new()
 	me.player_name = Settings.player_name
 	me.cart = cart
@@ -128,6 +141,13 @@ func _reset_round() -> void:
 	_killer = {}
 	cooler.hide_it()
 	_cooler_t = 25.0
+	for x in extras:
+		x.hide_it()
+	_extra_t = 12.0
+	_pulled = null
+	me.cart.turbo_t = 0.0
+	me.cart.gear.shield = false
+	me.cart.gear.magnet = false
 	# Startbomben: deutlich verschiedene Restzeiten, damit die Reihenfolge von Anfang an zählt
 	for f: float in [0.62, 0.84, 1.06]:
 		_spawn(f)
@@ -177,7 +197,13 @@ func _mark_station() -> void:
 func _update_running(dt: float) -> void:
 	run_time += dt
 	me.freeze_t = maxf(me.freeze_t - dt, 0.0)
+	_magnet_step(dt)
 	_pickup_deliver_step()
+	_extras_step(dt)
+	if training:
+		for b: Bomb in live_bombs():
+			b.frozen = hold_fuses or me.freeze_t > 0.0 or b.left < 9.0
+		return
 	if cooler.active and cooler.position.distance_to(me.world_pos()) < 2.2:
 		_use_cooler()
 	if not cooler.active:
@@ -189,8 +215,150 @@ func _update_running(dt: float) -> void:
 		var b: Bomb = bombs[bid]
 		b.frozen = me.freeze_t > 0.0
 		if b.left <= 0.0 and not b.exploded:
+			if me.shield:
+				_absorb(b)
+				continue
 			_blow(b)
 			return
+
+
+# --- Extras -----------------------------------------------------------------------------------------
+
+func _extra_kinds() -> Array[int]:
+	return [Extra.TURBO, Extra.MAGNET, Extra.SHIELD]
+
+
+func _extras_step(dt: float) -> void:
+	var help := false
+	for x in extras:
+		if not x.active:
+			continue
+		if x.kind != Extra.CRATE:
+			help = true
+		if x.position.distance_to(me.world_pos()) < 2.2 and _can_take(x.kind):
+			x.hide_it()
+			_take(x.kind)
+	if not help and not training:
+		_extra_t -= dt
+		if _extra_t <= 0.0:
+			_extra_t = _rng.randf_range(14.0, 24.0)
+			if _extra_bag.is_empty():  # der Schild ist seltener als die anderen
+				_extra_bag = [Extra.TURBO, Extra.MAGNET, Extra.TURBO, Extra.SHIELD, Extra.MAGNET]
+				for i in range(_extra_bag.size() - 1, 0, -1):
+					var j := _rng.randi() % (i + 1)
+					var t := _extra_bag[i]
+					_extra_bag[i] = _extra_bag[j]
+					_extra_bag[j] = t
+			show_extra(_extra_bag.pop_back())
+
+
+func _can_take(kind: int) -> bool:
+	return kind != Extra.SHIELD or not me.shield
+
+
+func spots() -> PackedVector3Array:
+	return _info["spots"]
+
+
+## Liegt dort schon eine Bombe?
+func taken(p: Vector3) -> bool:
+	return _near_other(p)
+
+
+## Freier Platz, nicht direkt beim Fahrer und nicht auf einer Bombe.
+func _extra_spot() -> Vector3:
+	var spots: PackedVector3Array = _info["spots"]
+	var best := spots[_rng.randi() % spots.size()]
+	for i in 24:
+		var s := spots[_rng.randi() % spots.size()]
+		var busy := cooler.active and cooler.position.distance_to(s) < 4.0
+		for x in extras:
+			busy = busy or x.active and x.position.distance_to(s) < 4.0
+		if not busy and s.distance_to(me.world_pos()) > 12.0 and not _near_other(s):
+			return s
+	return best
+
+
+func show_extra(kind: int, at := Vector3.INF) -> void:
+	for x in extras:
+		if x.kind == kind:
+			x.show_at(_extra_spot() if at == Vector3.INF else at)
+
+
+func _take(kind: int) -> void:
+	match kind:
+		Extra.TURBO:
+			me.cart.ignite(Extra.TURBO_SEC)
+			message.emit(L.t("TURBO: %d Sekunden Vollgas!") % int(Extra.TURBO_SEC), Extra.COLORS[kind])
+		Extra.MAGNET:
+			me.magnet_t = Extra.MAGNET_SEC
+			me.cart.gear.magnet = true
+			message.emit(L.t("MAGNET: Bomben in der Nähe fliegen dir zu!"), Extra.COLORS[kind])
+		Extra.SHIELD:
+			me.shield = true
+			me.cart.gear.shield = true
+			message.emit(L.t("SCHUTZSCHILD: Die nächste Explosion kann dir nichts anhaben!"), Extra.COLORS[kind])
+	extra_taken.emit(kind)
+	changed.emit()
+
+
+## Der Magnet holt die dringendste Bombe in Reichweite, sobald der Wagen leer ist.
+func _magnet_step(dt: float) -> void:
+	if me.magnet_t > 0.0:
+		me.magnet_t -= dt
+		if me.magnet_t <= 0.0:
+			me.magnet_t = 0.0
+			me.cart.gear.magnet = false
+	if _pulled != null and (not is_instance_valid(_pulled) or _pulled.exploded or _pulled.carried):
+		_pulled = null
+	var cp := me.world_pos()
+	if _pulled == null:
+		if me.magnet_t <= 0.0 or me.carrying != null:
+			return
+		for b: Bomb in live_bombs():
+			if not b.carried and b.lock_t <= 0.0 and b.global_position.distance_to(cp) < Extra.MAGNET_R and (_pulled == null or b.left < _pulled.left):
+				_pulled = b
+		if _pulled == null:
+			return
+		_pull_v = 2.0
+	if me.carrying != null:
+		_pulled = null
+		return
+	# in flachem Bogen zum Korb, immer schneller
+	_pull_v += dt * 38.0
+	var goal := me.cart.model.basket_anchor.global_position
+	var to := goal - _pulled.global_position
+	var flat := Vector2(to.x, to.z).length()
+	var step := (_pull_v + me.cart.linear_velocity.length()) * dt
+	if flat < maxf(1.1, step):
+		var b := _pulled
+		_pulled = null
+		_pick_up(b)
+		return
+	var dir := Vector3(to.x, 0.0, to.z) / flat
+	_pulled.global_position += dir * step
+	var high := goal.y + 0.25 + minf(flat * 0.16, 1.5)
+	_pulled.global_position.y = move_toward(_pulled.global_position.y, high, dt * (3.0 + _pull_v))
+	_pulled.rotate_y(dt * 5.0)
+
+
+## Eine Bombe geht hoch, aber der Schild fängt sie ab: dumpfer Knall, nichts passiert, eine neue Bombe kommt.
+func _absorb(b: Bomb) -> void:
+	var pos := b.global_position
+	b.exploded = true
+	me.shield = false
+	me.streak = 0
+	me.cart.gear.shield = false
+	me.cart.gear.absorb()
+	if me.carrying == b:
+		me.carrying = null
+	Explosion.spawn(_root, pos + Vector3(0, 0.35, 0), 2.9, false, false)
+	bombs.erase(b.id)
+	b.queue_free()
+	message.emit(L.t("SCHILD WEG! Er hat den Knall geschluckt."), Extra.COLORS[Extra.SHIELD])
+	shielded.emit(pos)
+	_spawn(_rng.randf_range(0.80, 1.10))
+	changed.emit()
 
 
 func _use_cooler() -> void:
@@ -198,7 +366,7 @@ func _use_cooler() -> void:
 	_cooler_t = _rng.randf_range(24.0, 38.0)
 	me.freeze_t = FREEZE_SEC
 	me.points += 1
-	message.emit("KÜHLSPRAY: alle Zünder eingefroren!", Color(0.55, 0.88, 1.0))
+	message.emit(L.t("KÜHLSPRAY: alle Zünder eingefroren!"), Color(0.55, 0.88, 1.0))
 	timers_frozen.emit(FREEZE_SEC)
 	changed.emit()
 
@@ -207,7 +375,7 @@ func _pickup_deliver_step() -> void:
 	var cp := me.world_pos()
 	if me.carrying == null:
 		for b: Bomb in live_bombs():
-			if b.carried or b.lock_t > 0.0:
+			if b.carried or b.lock_t > 0.0 or b == _pulled:
 				continue
 			var d := Vector2(cp.x - b.global_position.x, cp.z - b.global_position.z).length()
 			if d < PICKUP_R and absf(cp.y - b.global_position.y) < 1.7:
@@ -233,7 +401,7 @@ func _pick_up(b: Bomb) -> void:
 	tw.tween_property(b, "rotation:x", 0.0, 0.22)
 	b.set_carried(true)
 	me.carrying = b
-	message.emit("%s geladen – ab zu Station %d!" % [Bomb.kind_name(b.kind), b.number], Station.station_color(b.number).lightened(0.25))
+	message.emit(L.t("%s geladen – ab zu Station %d!") % [Bomb.kind_name(b.kind), b.number], Station.station_color(b.number).lightened(0.25))
 	bomb_picked.emit(b)
 	changed.emit()
 
@@ -252,13 +420,13 @@ func _deliver(st: Station) -> void:
 	bombs.erase(b.id)
 	_throw_in(b, st)
 	if close:
-		message.emit("DAS WAR KNAPP!  +%d" % pts, Color(1.0, 0.62, 0.3))
+		message.emit(L.t("DAS WAR KNAPP!  +%d") % pts, Color(1.0, 0.62, 0.3))
 	elif not in_order:
-		message.emit("Entschärft! Aber eine andere war dringender ...", Color(1.0, 0.85, 0.45))
+		message.emit(L.t("Entschärft! Aber eine andere war dringender ..."), Color(1.0, 0.85, 0.45))
 	elif bonus:
-		message.emit("Perfekte Reihenfolge x%d:  +%d" % [me.streak, pts], Color(1.0, 0.82, 0.2))
+		message.emit(L.t("Perfekte Reihenfolge x%d:  +%d") % [me.streak, pts], Color(1.0, 0.82, 0.2))
 	else:
-		message.emit("Entschärft!  +%d" % pts, Color(0.55, 1.0, 0.65))
+		message.emit(L.t("Entschärft!  +%d") % pts, Color(0.55, 1.0, 0.65))
 	bomb_delivered.emit(st, pts, close, in_order)
 	_spawn(_rng.randf_range(0.70, 1.10))
 	changed.emit()
@@ -281,6 +449,8 @@ func request_drop() -> void:
 func on_impact(strength: float) -> void:
 	if state != State.RUNNING or strength < me.cart.hold or me.carrying == null:
 		return
+	if me.magnet_t > 0.0 and strength < DROP_BY_HAND:
+		return  # der Magnet hält sie fest
 	var b := me.carrying
 	me.carrying = null
 	var f := me.cart.get_forward()
@@ -298,7 +468,7 @@ func on_impact(strength: float) -> void:
 	tw.tween_property(b, "position:y", Maps.floor_at(at.x, cp.y, at.z), 0.38).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	if strength < DROP_BY_HAND:
 		me.streak = 0
-		message.emit("%s verloren! Sie tickt weiter ..." % Bomb.kind_name(b.kind), Color.html("ff8066"))
+		message.emit(L.t("%s verloren! Sie tickt weiter ...") % Bomb.kind_name(b.kind), Color.html("ff8066"))
 	bomb_dropped.emit()
 	changed.emit()
 

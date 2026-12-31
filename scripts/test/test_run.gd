@@ -1071,6 +1071,9 @@ func _play() -> void:
 		for i in 3:
 			await get_tree().create_timer(0.5).timeout
 			await _shot("cool_%d" % (i + 1))
+	if OS.get_environment("DC_EXTRAS") != "":
+		await _extras(arena, cart, game, bot)
+		return
 	var side: Camera3D = null
 	if OS.get_environment("DC_SIDE") != "":  # Kamera schräg neben dem Wagen, um die Bewegungen zu prüfen
 		side = Camera3D.new()
@@ -1114,6 +1117,95 @@ func _play() -> void:
 	await get_tree().create_timer(1.2).timeout
 	await _shot("result")
 	print("[PLAY] ergebnis ", game.last_result)
+	get_tree().quit(0)
+
+
+## Extras der Reihe nach vor den Wagen stellen, ansehen, einsammeln und die Wirkung prüfen.
+func _extras(arena: Node, cart: Cart, game: DeliveryGame, bot: Node) -> void:
+	bot.process_mode = Node.PROCESS_MODE_DISABLED
+	cart.set_physics_process(false)
+	var ahead := cart.global_position + cart.get_forward() * 4.2 + Vector3(0, -Cart.RIDE_H, 0)
+	var right := cart.global_basis.x
+	for i in 3:
+		game.extras[i].show_at(ahead + right * (i - 1) * 1.6)
+	await _wait(1.2)
+	await _shot("extra_teller")
+	var near := Camera3D.new()
+	near.fov = 40.0
+	near.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	arena.add_child(near)
+	arena.hud.visible = false
+	near.global_position = ahead - cart.get_forward() * 4.6 + Vector3(0, 1.5, 0)
+	near.look_at(ahead + Vector3(0, 0.55, 0))
+	near.make_current()
+	await _shot("extra_nah")
+	for i in 3:
+		game.extras[i].visible = false
+	var kiste := Extra.new(Extra.CRATE)
+	arena.add_child(kiste)
+	kiste.show_at(ahead - right * 1.5)
+	OilSlick.spawn(arena, ahead + right * 1.0, 1, 0.3)
+	await _wait(1.0)
+	await _shot("extra_kiste")
+	kiste.queue_free()
+	near.queue_free()
+	arena.rig.make_current()
+	arena.hud.visible = true
+	for i in 3:
+		game.extras[i].hide_it()
+	cart.set_physics_process(true)
+	# Magnet: Bombe in 9 m Abstand kommt angeflogen
+	var b := game.most_urgent()
+	b.global_position = ahead + cart.get_forward() * 5.0
+	game.show_extra(Extra.MAGNET, cart.global_position)
+	for i in 60:
+		await get_tree().process_frame
+		if b.carried:
+			break
+		if i == 14:
+			await _shot("extra_magnet")
+	print("[EXTRA] Magnet: getragen=%s" % b.carried)
+	# Schild
+	game.show_extra(Extra.SHIELD, cart.global_position)
+	await _wait(1.0)
+	await _shot("extra_schild")
+	var n := game.delivered
+	b.left = 0.05
+	await _wait(0.45)
+	await _shot("extra_schild_knall")
+	await _wait(0.6)
+	print("[EXTRA] Schild: zustand=%d bomben=%d getragen=%s schild=%s geliefert=%d/%d" % [game.state, game.live_bombs().size(), game.carrying, game.me.shield, game.delivered, n])
+	bot.process_mode = Node.PROCESS_MODE_INHERIT
+	await _wait(1.0)
+	game.show_extra(Extra.TURBO, cart.global_position)
+	var top := 0.0
+	var t := 0.0
+	var shot := false
+	while t < 6.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		top = maxf(top, cart.forward_speed)
+		if t > 1.6 and not shot:
+			shot = true
+			await _shot("extra_turbo")
+	print("[EXTRA] Turbo: Spitze %.1f m/s (normal %.1f)" % [top, cart.max_speed])
+	cart.ice(3.0)
+	await _wait(1.0)
+	await _shot("extra_eis")
+	print("[EXTRA] Eis: Tempo %.2f" % cart.linear_velocity.length())
+	await _wait(2.25)
+	await _shot("extra_eis_weg")
+	bot.process_mode = Node.PROCESS_MODE_DISABLED
+	cart.throttle = 1.0
+	cart.steer = 0.0
+	await _wait(1.5)
+	cart.oil(1.7)
+	var turned := 0.0
+	var v0 := cart.linear_velocity.length()
+	for i in 100:
+		await get_tree().physics_frame
+		turned += absf(cart.yaw_rate) / 120.0
+	print("[EXTRA] Oel: %.1f m/s -> %.1f m/s, gedreht %d Grad" % [v0, cart.linear_velocity.length(), rad_to_deg(turned)])
 	get_tree().quit(0)
 
 
@@ -1272,6 +1364,11 @@ func _lobby_round(r: int, pics: bool) -> void:
 	arena.add_child(bot)
 	bot.setup(arena.cart, game, Maps.nav())
 	bot.skill = float(OS.get_environment("DC_SKILL")) if OS.get_environment("DC_SKILL") != "" else 0.8
+	game.hit.connect(func(kind: int, by: String) -> void:
+		print("[MP] %.1f GETROFFEN %s von %s, Uhren %s" % [Net.clock(), Extra.TRICK_NAMES[kind], by, game.live_bombs().map(func(b: Bomb) -> int: return int(b.left))])
+		if pics:
+			await _wait(0.5)
+			await _shot("mp_treffer%d" % kind))
 	print("[MP] los auf %s, andere=%d, uhr=%.2f" % [Maps.map_name(), arena.others.size(), Net.clock()])
 	var acts := Array(OS.get_environment("DC_ACTS").split(",", false))
 	var next := 3.0
@@ -1295,6 +1392,14 @@ func _lobby_round(r: int, pics: bool) -> void:
 			match what:
 				"boom":
 					game.most_urgent().left = 0.05
+				"oel", "eis", "dieb":
+					game.me.trick = ["oel", "eis", "dieb"].find(what)
+					if pics:
+						await _shot("mp_%s_fach" % what)
+					game.use_trick()
+					await _wait(0.8)
+					if pics:
+						await _shot("mp_%s" % what)
 				"leave":
 					Net.back_to_lobby()
 					App.goto_menu()

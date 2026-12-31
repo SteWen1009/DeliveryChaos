@@ -70,6 +70,7 @@ const VERSION := 2  ## Stand der Einstellungsdatei
 var player_name: String = "Fahrer"
 ## false = erster Start: der Fahrername wird abgefragt (steht nie im Repo, nur in der lokalen Einstellungsdatei)
 var name_set: bool = false
+var intro_done: bool = false  ## Einführung (Coach) gesehen oder übersprungen
 var color_index: int = 0
 var woman: bool = false  ## Figur: Mann oder Frau
 var skin: int = SkinTone.DEFAULT  ## Hautfarbe (SkinTone)
@@ -129,6 +130,7 @@ func load_settings() -> void:
 		return
 	player_name = str(cf.get_value("player", "name", player_name)).substr(0, 14)
 	name_set = bool(cf.get_value("player", "name_set", false))
+	intro_done = bool(cf.get_value("player", "intro_done", Progress.delivered() > 0 or int(cf.get_value("record", "deliveries", 0)) > 0))  # wer schon gespielt hat, braucht sie nicht
 	color_index = clampi(int(cf.get_value("player", "color", color_index)), 0, PlayerColors.COUNT - 1)
 	woman = bool(cf.get_value("player", "woman", woman))
 	skin = clampi(int(cf.get_value("player", "skin", skin)), 0, SkinTone.COUNT - 1)
@@ -168,6 +170,7 @@ func save_settings() -> void:
 	cf.set_value("meta", "version", VERSION)
 	cf.set_value("player", "name", player_name)
 	cf.set_value("player", "name_set", name_set)
+	cf.set_value("player", "intro_done", intro_done)
 	cf.set_value("player", "color", color_index)
 	cf.set_value("player", "woman", woman)
 	cf.set_value("player", "skin", skin)
@@ -226,6 +229,8 @@ func _setup_input() -> void:
 	_action("cart_jump", [KEY_SPACE], [JOY_BUTTON_A], [])
 	_action("cart_reset", [KEY_R], [JOY_BUTTON_X], [])
 	_action("bomb_drop", [KEY_E, KEY_Q], [JOY_BUTTON_B], [])
+	_action("skip_intro", [KEY_TAB], [JOY_BUTTON_BACK], [])
+	_action("use_trick", [KEY_F], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	_action("cam_toggle", [KEY_C], [JOY_BUTTON_Y], [])
 	_action("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
 	_action("map_toggle", [KEY_N], [JOY_BUTTON_BACK], [])

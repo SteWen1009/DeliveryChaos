@@ -10,6 +10,9 @@ var points: int = 0
 var streak: int = 0
 var best_streak: int = 0
 var freeze_t: float = 0.0  ## Restzeit des Kühlsprays (Zünder stehen still)
+var magnet_t: float = 0.0  ## Restzeit des Magneten
+var shield: bool = false  ## fängt die nächste Explosion ab
+var trick: int = -1  ## Gemeinheit im Fach (Extra.OIL ...), nur im Mehrspieler
 
 
 func reset() -> void:
@@ -19,6 +22,9 @@ func reset() -> void:
 	streak = 0
 	best_streak = 0
 	freeze_t = 0.0
+	magnet_t = 0.0
+	shield = false
+	trick = -1
 
 
 func world_pos() -> Vector3:

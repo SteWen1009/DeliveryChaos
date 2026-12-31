@@ -64,6 +64,9 @@ var knocked: float = 0.0  ## Restzeit, in der der Wagen nach einer Explosion hil
 var lean: float = 0.0
 var is_braking: bool = false
 var slick: float = 0.0  ## 1 = blankes Eis unter den Rädern
+var turbo_t: float = 0.0  ## Restzeit des Turbos (Extra)
+var iced_t: float = 0.0  ## Restzeit im Eisblock (Gemeinheit im Mehrspieler)
+var oil_t: float = 0.0  ## Restzeit auf der Ölspur
 
 var kind: int = 0  ## Art des Wagens (Carts.LIST), vor dem Einfügen in den Baum setzen
 var woman: bool = false  ## Figur und Kopfbedeckung, ebenfalls vor dem Einfügen setzen
@@ -74,6 +77,7 @@ var rider: Rider
 var visual: Node3D  ## Wagen mit Kurvenlage und Federn
 var rider_root: Node3D  ## Standplatz der Figur
 var fx: CartFx
+var gear: CartGear  ## Schild, Turboflammen, Magnetfeld, Eisblock
 
 var _spring_k: float
 var _bump_k: float = 26000.0
@@ -159,6 +163,10 @@ func _ready() -> void:
 	fx = CartFx.new()
 	fx.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(fx)
+	gear = CartGear.new(self)
+	gear.position = Vector3(0.0, -RIDE_H, 0.0)
+	gear.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(gear)
 	var shade := ContactShadow.new()
 	add_child(shade)
 	shade.setup(self)
@@ -231,6 +239,24 @@ func boost(strength: float = 3.5) -> void:
 	_prev_hvel = Vector3(linear_velocity.x, 0.0, linear_velocity.z)  # kein Aufprall melden
 	boost_left = boost_duration
 	boosted.emit()
+
+
+## Turbo gezündet: kräftiger Schub, danach einige Sekunden deutlich schneller.
+func ignite(sec: float) -> void:
+	turbo_t = sec
+	boost(5.0)
+
+
+## In Eis gepackt: Der Wagen bleibt stehen und nimmt keine Eingaben an.
+func ice(sec: float) -> void:
+	iced_t = sec
+	turbo_t = 0.0
+
+
+## Auf Öl geraten: keine Haftung mehr, und der Wagen dreht sich.
+func oil(sec: float) -> void:
+	oil_t = sec
+	angular_velocity.y += 6.5 if yaw_rate >= 0.0 else -6.5
 
 
 ## Von einer Explosion getroffen: Wagen wird weggeschleudert und überschlägt sich, solange knocked > 0.
@@ -309,6 +335,18 @@ func _physics_process(dt: float) -> void:
 			teleport(Vector3(gp.x, maxf(gp.y - RIDE_H, Maps.floor_at(gp.x, gp.y, gp.z)) + 0.3, gp.z), atan2(-fk.x, -fk.z))
 		return
 	_gather_input()
+	turbo_t = maxf(turbo_t - dt, 0.0)
+	oil_t = maxf(oil_t - dt, 0.0)
+	if iced_t > 0.0:
+		iced_t = maxf(iced_t - dt, 0.0)
+		throttle = 0.0
+		steer = 0.0
+		want_jump = false
+		want_reset = false
+		var stop := exp(-dt * 5.0)
+		linear_velocity = Vector3(linear_velocity.x * stop, linear_velocity.y, linear_velocity.z * stop)
+		_prev_hvel = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+		_expected_dv = Vector3.ZERO
 	if Maps.current >= Maps.MINE:  # durch das Gelände gerutscht? Dann zurück nach oben
 		var low := Maps.height_at(global_position.x, global_position.z)
 		if global_position.y < low - 1.0:
@@ -377,7 +415,8 @@ func _physics_process(dt: float) -> void:
 	_thr_smooth = move_toward(_thr_smooth, thr, dt * (3.2 if absf(thr) > absf(_thr_smooth) else 7.0))
 	boost_left = maxf(boost_left - dt, 0.0)
 	var boost_k := smoothstep(0.0, 1.0, boost_left / boost_duration)
-	var vmax_eff := max_speed * (1.0 + 0.12 * boost_k)
+	var turbo := smoothstep(0.0, 0.8, turbo_t)
+	var vmax_eff := max_speed * (1.0 + 0.12 * boost_k + 0.42 * turbo)
 	var f_long := 0.0
 	is_braking = false
 	if thr > 0.05:
@@ -387,7 +426,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			var r := clampf(v_f / vmax_eff, 0.0, 1.0)
 			var launch := lerpf(launch_floor, 1.0, smoothstep(0.0, 6.0, v_f))
-			f_long = engine_force * maxf(_thr_smooth, 0.0) * launch * (1.0 - r * r)
+			f_long = engine_force * (1.0 + 0.9 * turbo) * maxf(_thr_smooth, 0.0) * launch * (1.0 - r * r)
 	elif thr < -0.05:
 		if v_f > 0.5:
 			f_long = -brake_decel * mass * -thr
@@ -407,6 +446,8 @@ func _physics_process(dt: float) -> void:
 	var grip := Maps.grip_at(global_position.x, global_position.z)
 	if grip < 0.3 and grounded > 0:  # am schrägen Ufer liegt Schnee auf dem Eis: Dort kommt man wieder heraus
 		grip = lerpf(0.65, grip, smoothstep(0.972, 0.992, ground_n.y))
+	if oil_t > 0.0:
+		grip = minf(grip, 0.05)
 	slick = (1.0 - smoothstep(0.06, 0.30, grip)) if grounded > 0 else move_toward(slick, 0.0, dt * 2.0)
 	if slick > 0.0:
 		var push := absf(thr) > 0.05 and not is_braking
@@ -600,7 +641,7 @@ func _update_visuals(dt: float) -> void:
 	rider.side_speed = v_lat
 	rider.climb = linear_velocity.y
 	rider.gas = throttle
-	rider.boosting = boost_left > 0.0
+	rider.boosting = boost_left > 0.0 or turbo_t > 0.0
 	rider.slip = slick
 	rider.update_pose(dt, v_f, on_ground or air_time < 0.08, steer_smooth, is_braking)
 	fx.update(dt, self)

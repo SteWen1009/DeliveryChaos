@@ -21,17 +21,19 @@ signal stats_changed
 signal player_out(id: int, at: Vector3)  ## bei jemandem ist eine Bombe hochgegangen
 signal player_left(id: int)
 signal round_result(res: Dictionary)
+signal tricked(from: int, kind: int, target: int, at: Vector3)  ## Gemeinheit: Ölfleck, Eisbombe oder Zeitdieb (Extra)
 
-enum Msg { START, LOADED, GO, CART, STAT, RESULT }
+enum Msg { START, LOADED, GO, CART, STAT, RESULT, TRICK }
 enum Life { RUN, OUT, DONE, LEFT }  ## fährt, geplatzt, Zeit um, hat aufgegeben oder die Verbindung verloren
 
-const PROTOCOL := "5"  ## bei Änderungen an den Nachrichten erhöhen: Verschiedene Versionen können nicht zusammen spielen
+const PROTOCOL := "6"  ## bei Änderungen an den Nachrichten erhöhen: Verschiedene Versionen können nicht zusammen spielen
 const MAX_PLAYERS := 5
 const MIN_PLAYERS := 2
 const COUNTDOWN := 3.0
 const LOAD_LIMIT := 60.0  ## so lange wird auf langsame Computer gewartet
 const SEND_EVERY := 1.0 / 30.0
 const STATE_SIZE := 14
+const TRICK_PAUSE := 4000  ## so oft (ms) darf derselbe Fahrer höchstens eine Gemeinheit schicken
 
 var link: NetLink
 var round_sec: float = 300.0
@@ -52,6 +54,7 @@ var _judged: bool = false
 var _want_color: int = 0
 var _sent_profile: String = ""
 var _send_t: float = 0.0
+var _trick_ms: Dictionary = {}  ## id -> wann zuletzt
 
 
 func _ready() -> void:
@@ -302,6 +305,7 @@ func _begin(m: Array) -> void:
 	_go_ms = -1
 	_last_ms = -1
 	_judged = false
+	_trick_ms = {}
 	_start_ms = Time.get_ticks_msec()
 	for i in mini(ids.size(), MAX_PLAYERS):
 		var p := _profile(int(ids[i]))
@@ -356,6 +360,34 @@ func report_out(at: Vector3) -> void:
 
 func report_done() -> void:
 	_set_mine(Life.DONE, -1, -1, Vector3.INF)
+
+
+## Gemeinheit einsetzen. target = 0: trifft, wer hineinfährt (Öl). Jeder rechnet selbst aus, was sie bei ihm bewirkt.
+func send_trick(kind: int, target: int, at: Vector3) -> void:
+	if in_round:
+		_send_all([Msg.TRICK, round_id, kind, target, at])
+		tricked.emit(link.my_id(), kind, target, at)
+
+
+## Wen es trifft: den Besten der anderen, die noch fahren (0 = keiner mehr da).
+func victim() -> int:
+	for r: Dictionary in ranking():
+		if r["id"] != link.my_id() and r["life"] == Life.RUN:
+			return r["id"]
+	return 0
+
+
+func _on_trick(from: int, m: Array) -> void:
+	if m.size() != 5 or not players.has(from) or not m[2] is int or not m[3] is int or not m[4] is Vector3:
+		return
+	var at: Vector3 = m[4]
+	var now := Time.get_ticks_msec()
+	if (players[from] as Dictionary)["life"] != Life.RUN or m[2] < 0 or m[2] > 2 or m[3] != 0 and not players.has(m[3]) or not at.is_finite() or at.length() > 400.0:
+		return
+	if now - int(_trick_ms.get(from, -TRICK_PAUSE)) < TRICK_PAUSE:
+		return
+	_trick_ms[from] = now
+	tricked.emit(from, m[2], m[3], at)
 
 
 ## Runde verlassen, die anderen fahren weiter.
@@ -419,6 +451,8 @@ func _on_packet(from: int, data: PackedByteArray) -> void:
 				moved.emit(from, m[2])
 		Msg.STAT:
 			_on_stat(from, m)
+		Msg.TRICK:
+			_on_trick(from, m)
 		Msg.RESULT:
 			if m.size() == 4 and m[2] is String and m[3] is Array:
 				_finish(m[2], m[3])
