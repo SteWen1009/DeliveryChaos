@@ -41,7 +41,7 @@ bring jede zur Station mit der passenden Zahl, die mit der kürzesten Zündzeit 
 Empfohlen ist Windows 10 oder 11 (64 Bit) mit eigener Grafikkarte. Schwächere PCs können eine niedrigere Grafikstufe einstellen.
 
 ### Möglichkeit 1: die .exe mit automatischen Updates (empfohlen)
-1. **[DeliveryChaos-Windows.zip](https://github.com/SteWen1009/DeliveryChaos/releases/latest/download/DeliveryChaos-Windows.zip)** herunterladen (rund 600 MB).
+1. **[DeliveryChaos-Windows.zip](https://github.com/SteWen1009/DeliveryChaos/releases/latest/download/DeliveryChaos-Windows.zip)** herunterladen (rund 610 MB).
 2. **Das ganze ZIP entpacken**, in einen eigenen Ordner, zum Beispiel auf dem Desktop (nicht unter `Programme`).
 3. `DeliveryChaos.exe` doppelklicken.
 
@@ -51,7 +51,7 @@ Gibt es eine neue Version, zeigt das Hauptmenü einen **Update-Knopf**. Das Spie
 > Klick auf **Weitere Informationen → Trotzdem ausführen**. Die Prüfsummen stehen bei jeder Version in `SHA256SUMS.txt`.
 
 ### Möglichkeit 2: die Ordner-Version ohne Updates
-1. **[DeliveryChaos-Folder.zip](https://github.com/SteWen1009/DeliveryChaos/releases/latest/download/DeliveryChaos-Folder.zip)** herunterladen (rund 380 MB) und entpacken.
+1. **[DeliveryChaos-Folder.zip](https://github.com/SteWen1009/DeliveryChaos/releases/latest/download/DeliveryChaos-Folder.zip)** herunterladen (rund 400 MB) und entpacken.
 2. `DeliveryChaos.bat` doppelklicken.
 
 Das ist das komplette Godot-Projekt. Fehlt Godot 4.7.2, lädt die Datei es einmalig aus der offiziellen Quelle und prüft es.

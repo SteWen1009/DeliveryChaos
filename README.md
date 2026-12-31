@@ -41,7 +41,7 @@ take each one to the station with the matching number, the shortest fuse first. 
 Windows 10 or 11 (64-bit) with a dedicated graphics card is recommended. Weaker PCs can pick a lower graphics preset.
 
 ### Option 1: the .exe with automatic updates (recommended)
-1. Download **[DeliveryChaos-Windows.zip](https://github.com/SteWen1009/DeliveryChaos/releases/latest/download/DeliveryChaos-Windows.zip)** (about 600 MB).
+1. Download **[DeliveryChaos-Windows.zip](https://github.com/SteWen1009/DeliveryChaos/releases/latest/download/DeliveryChaos-Windows.zip)** (about 610 MB).
 2. **Extract the whole ZIP** to a folder of your own, for example on the desktop (not `Program Files`).
 3. Double-click `DeliveryChaos.exe`.
 
@@ -51,7 +51,7 @@ When a new version is out, the main menu shows an **update button**. The game do
 > Every release lists its checksums in `SHA256SUMS.txt`.
 
 ### Option 2: the folder version without updates
-1. Download **[DeliveryChaos-Folder.zip](https://github.com/SteWen1009/DeliveryChaos/releases/latest/download/DeliveryChaos-Folder.zip)** (about 380 MB) and extract it.
+1. Download **[DeliveryChaos-Folder.zip](https://github.com/SteWen1009/DeliveryChaos/releases/latest/download/DeliveryChaos-Folder.zip)** (about 400 MB) and extract it.
 2. Double-click `DeliveryChaos.bat`.
 
 This is the complete Godot project. If Godot 4.7.2 is missing, the file downloads it once from the official source and checks it.
