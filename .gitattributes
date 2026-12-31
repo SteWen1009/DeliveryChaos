@@ -2,14 +2,12 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 
-# gehört nicht in das ZIP zum Weitergeben
-/ANGABE.md export-ignore
+# gehÃ¶rt nicht in das ZIP zum Weitergeben
 /docs export-ignore
 /server export-ignore
 /.gitattributes export-ignore
 /.gitignore export-ignore
 /.editorconfig export-ignore
-/tools/zip_bauen.sh export-ignore
 /tools/lobby_test.py export-ignore
 /tools/goldberg.py export-ignore
 /tools/bake_hats.py export-ignore
@@ -20,3 +18,10 @@
 /tools/hut_bilder.gd.uid export-ignore
 /tools/goldberg.gd export-ignore
 /tools/goldberg.gd.uid export-ignore
+/tools/release_bauen.py export-ignore
+/tools/release_hochladen.sh export-ignore
+/tools/pakete.gd export-ignore
+/tools/pakete.gd.uid export-ignore
+/tools/texte_pruefen.py export-ignore
+/tools/neuigkeiten.json export-ignore
+/export_presets.cfg export-ignore

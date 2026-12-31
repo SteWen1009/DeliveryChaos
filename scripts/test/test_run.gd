@@ -1040,6 +1040,34 @@ func _play() -> void:
 			for i in 5:
 				await get_tree().create_timer(0.16).timeout
 				await _shot("deliver_%d_%d" % [game.delivered, i]), CONNECT_ONE_SHOT)
+	if OS.get_environment("DC_INTRO") in ["ganz", "tab", "pad"]:  # Einführung bis zum Ende oder überspringen: Beginnt danach die richtige Runde?
+		var coach: Coach = arena.find_children("*", "Coach", true, false)[0]
+		var was := -1
+		var t0 := 0.0
+		while is_instance_valid(coach) and t0 < 150.0:
+			if coach.step != was:
+				was = coach.step
+				print("[INTRO] %.1fs Schritt %d" % [t0, was])
+			if t0 > 4.0 and OS.get_environment("DC_INTRO") != "ganz":
+				if OS.get_environment("DC_INTRO") == "pad":
+					await _pad_tap(JOY_BUTTON_BACK)
+				else:
+					for down: bool in [true, false]:
+						var ev := InputEventKey.new()
+						ev.physical_keycode = KEY_TAB
+						ev.keycode = KEY_TAB
+						ev.pressed = down
+						Input.parse_input_event(ev)
+						await get_tree().process_frame
+						await get_tree().process_frame
+				t0 += 1.0
+			t0 += get_process_delta_time()
+			await get_tree().process_frame
+		print("[INTRO] %.1fs vorbei=%s" % [t0, not is_instance_valid(coach)])
+		await get_tree().create_timer(6.0).timeout
+		print("[INTRO] Runde: zustand=%d uebung=%s halt=%s zeit=%.1f geliefert=%d punkte=%d bomben=%s" % [game.state, game.training, game.hold_fuses, game.run_time, game.delivered, game.points, game.bombs.values().map(func(b: Bomb) -> String: return "%.0f" % b.left)])
+		get_tree().quit(0)
+		return
 	if OS.get_environment("DC_SIM") != "":
 		# Schwierigkeit messen: ohne Bilder bis zur Explosion durchspielen (schnell mit --headless --fixed-fps 60)
 		var last := cart.global_position
@@ -1837,6 +1865,19 @@ func _run() -> void:
 			await get_tree().process_frame
 		print("[UPD] Fehler: ", Updater.trouble)
 		await _shot("upd_fehler")
+		get_tree().quit(0)
+		return
+	if OS.get_environment("DC_HERO") != "":  # Titelbilder ohne Menü
+		await _wait(3.0)
+		var hero := get_tree().current_scene
+		hero._ui.visible = false
+		Settings.hat = 0
+		hero._make_rider()
+		await _wait(2.5)
+		for i in 9:
+			hero._angle = 0.35 + 0.7 * i
+			await _wait(0.4)
+			await _shot("hero_%d" % i)
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_TOUR") != "":

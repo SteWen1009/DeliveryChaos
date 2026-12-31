@@ -38,6 +38,9 @@ echo  ===================================================
 echo   Godot %GODOT_VER% wurde nicht gefunden.
 echo   Es wird jetzt EINMALIG heruntergeladen und im
 echo   Ordner "godot" neben dieser Datei gespeichert.
+echo.
+echo   Godot %GODOT_VER% was not found. It is now downloaded
+echo   ONCE into the "godot" folder next to this file.
 echo  ===================================================
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%tools\install_godot.ps1" -Version %GODOT_VER% -Dest "%GODOT_DIR%"
@@ -58,6 +61,9 @@ if "%DC_VER%"=="%DC_HAVE%" goto :launch
 echo.
 echo  Das Spiel wird eingerichtet - das passiert nur beim ersten Start
 echo  und nach einem Update und dauert ein bis drei Minuten ...
+echo.
+echo  Setting up the game. This happens only on the first start
+echo  and after an update and takes one to three minutes ...
 "%GODOT%" --headless --path "%PROJECT_ARG%" --import >nul 2>nul
 if exist "%PROJECT_DIR%.godot\global_script_class_cache.cfg" copy /y "%PROJECT_DIR%version.txt" "%PROJECT_DIR%.godot\dc_version.txt" >nul
 
@@ -77,6 +83,11 @@ echo  Bitte pruefe die Internetverbindung und starte DeliveryChaos.bat erneut,
 echo  oder lade Godot %GODOT_VER% (Windows, 64 Bit) selbst von
 echo  https://godotengine.org/download und lege die Datei
 echo  Godot_v%GODOT_VER%-stable_win64.exe in den Ordner "godot" neben DeliveryChaos.bat.
+echo.
+echo  Godot could not be installed. Please check your internet connection and
+echo  start DeliveryChaos.bat again, or download Godot %GODOT_VER% [Windows, 64-bit] from
+echo  https://godotengine.org/download and put the file
+echo  Godot_v%GODOT_VER%-stable_win64.exe into the "godot" folder next to DeliveryChaos.bat.
 echo.
 pause
 exit /b 1

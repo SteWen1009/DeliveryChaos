@@ -1,5 +1,7 @@
 # Delivery Chaos – Angabe (Godot-Neubau)
 
+> Ursprüngliche Vorgabe vom Anfang des Projekts, teilweise überholt. Aktuell ist die [README](../README.de.md).
+
 Dieses Dokument beschreibt **alles**, was das Spiel können und wie es aussehen soll. Es ist die Grundlage für den Neubau in **Godot 4.7.2** (Projektordner `delivery-chaos-godot`). Die Unity-Version (Ordner `Delivery Chaos`) bleibt als Vorlage und Sicherung bestehen.
 
 Stand: 23.10.2026. Alles, was mit **[OFFEN]** markiert ist, muss noch entschieden werden (Liste am Ende).
@@ -45,7 +47,6 @@ Leitsatz: *Simple Regeln, super Fahrgefühl, jede Runde ein Lacher.*
 | Physik | **Jolt Physics** (ist im Projekt schon eingestellt). |
 | Grafikkarte der Entwicklung | Intel Iris Xe (integriert) – Optik und Leistung müssen darauf **spielbar** bleiben (siehe Abschnitt 13). |
 | Zielbildrate | mindestens **60 FPS** auf mittlerer Qualität, 144 FPS+ auf niedriger. |
-| Ordner | `C:\Users\User\OneDrive - htl-grieskirchen.at\GD - Game Development (Medienprogrammierung und Computeranimationen)\5.Klasse\delivery-chaos-godot` |
 | Versionsverwaltung | Git, privates Repo bei GitHub (`SteWen1009`). Das `.git`-Verzeichnis **außerhalb von OneDrive** ablegen (OneDrive sperrt sonst Dateien). |
 | Assets | Nur **freie Lizenzen** (CC0 bevorzugt): Poly Haven, ambientCG, Kenney, Quaternius u. ä. Quelle und Lizenz in `CREDITS.md` festhalten. **Musik nicht ins Repo** (Rechte unklar). |
 | Sprache im Spiel | **Deutsch** (Oberfläche, Meldungen). Code-Kommentare ebenfalls deutsch, kurz. |
