@@ -133,7 +133,7 @@ func _on_opened() -> void:
 	if link.get_data("dc") != PROTOCOL:
 		var other := link.get_data("dc") == ""
 		link.leave()
-		last_trouble = "Das ist keine Runde von Delivery Chaos." if other else "Ihr habt verschiedene Versionen von Delivery Chaos. Nehmt alle das neueste ZIP."
+		last_trouble = "Das ist keine Runde von Delivery Chaos." if other else "Ihr habt verschiedene Versionen von Delivery Chaos. Nehmt alle die neueste."
 		trouble.emit(last_trouble)
 		return
 	_forget_round()

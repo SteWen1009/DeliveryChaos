@@ -33,6 +33,9 @@ const TIPS: PackedStringArray = [
 	"Leuchtende Felder am Boden schieben dich an.",
 	"Bei Vollgas springt der Kurier hinten auf und fährt mit.",
 	"Zu harte Aufpralle werfen die Bombe vom Wagen.",
+	"Der Schutzschild fängt genau eine Explosion ab. Danach ist er weg.",
+	"Mit dem Magnet fliegen dir Bomben in der Nähe von selbst auf den Wagen.",
+	"Im Mehrspieler steckt in den lila Kisten eine Gemeinheit. {RB} oder F setzt sie ein.",
 ]
 
 
@@ -154,7 +157,7 @@ func hook_net() -> void:
 		if get_tree().current_scene == null or get_tree().current_scene.scene_file_path != SCENE_MENU:
 			_go_when_free(SCENE_MENU))  # das Menü öffnet die Lobby dann selbst
 	Net.invited.connect(func(_lobby: int, who: String) -> void:
-		toast("%s lädt dich zu einer Runde ein!   Hauptmenü  >  MEHRSPIELER  >  BEITRETEN" % who))
+		toast(L.t("%s lädt dich zu einer Runde ein!   Hauptmenü  >  MEHRSPIELER  >  BEITRETEN") % who))
 
 
 func _on_net_round() -> void:
@@ -237,7 +240,7 @@ func _show_loading() -> void:
 	_loading.add_child(v)
 	v.add_child(UiKit.label("WIRD GELADEN ...", 22, UiKit.accent(), true))
 	v.add_child(UiKit.label(str(m["name"]), 84, UiKit.PAPER, true))
-	v.add_child(UiKit.label("Tipp: " + TIPS[randi() % TIPS.size()].replace("{B}", Pads.label("B")), 24, UiKit.PAPER))
+	v.add_child(UiKit.label(L.t("Tipp: ") + L.t(TIPS[randi() % TIPS.size()]).replace("{B}", Pads.label("B")).replace("{RB}", Pads.label("RB")), 24, UiKit.PAPER))
 
 
 func _hide_loading() -> void:

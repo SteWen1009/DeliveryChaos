@@ -20,7 +20,7 @@ func _ready() -> void:
 		_tcp.poll()
 		OS.delay_msec(2)
 	_tcp.set_no_delay(true)
-	_put({"t": "hello", "id": id, "name": "Freund %d" % id})
+	_put({"t": "hello", "id": id, "name": L.t("Freund %d") % id})
 
 
 func _put(d: Dictionary) -> void:

@@ -95,9 +95,9 @@ func _card(i: int) -> Control:
 	var best := "Noch keine Runde gefahren"
 	if not list.is_empty():
 		var top: Dictionary = list[0]
-		best = "Rekord: %d Bomben von %s" % [int(top["deliveries"]), str(top["name"])]
+		best = L.t("Rekord: %d Bomben von %s") % [int(top["deliveries"]), str(top["name"])]
 		if not mine.is_empty():
-			best = "Dein Bestwert: %d Bomben  ·  Platz %d" % [int(mine["deliveries"]), Leaderboard.rank_of(i, Settings.player_name)]
+			best = L.t("Dein Bestwert: %d Bomben  ·  Platz %d") % [int(mine["deliveries"]), Leaderboard.rank_of(i, Settings.player_name)]
 	tv.add_child(UiKit.label(best, 20, Color(1.0, 0.82, 0.3), true))
 	_ignore_mouse(v)
 	UiNav.badge(b, "A", true)

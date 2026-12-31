@@ -103,7 +103,7 @@ func _progress() -> Control:
 	var n := Progress.next_hat()
 	var all := Hats.LIST.size() - 1
 	h.add_child(UiKit.label("KOPFBEDECKUNG", 18, UiKit.PAPER))
-	h.add_child(UiKit.label("%d VON %d FREI" % [Progress.open_count(), all], 16, UiKit.accent().lightened(0.35)))
+	h.add_child(UiKit.label(L.t("%d VON %d FREI") % [Progress.open_count(), all], 16, UiKit.accent().lightened(0.35)))
 	var pb := ProgressBar.new()
 	pb.show_percentage = false
 	pb.custom_minimum_size = Vector2(0.0, 12.0)
@@ -112,7 +112,7 @@ func _progress() -> Control:
 	pb.add_theme_stylebox_override("background", UiKit.box(Color(1, 1, 1, 0.1), 6, 0, Color.TRANSPARENT, 0.0))
 	pb.add_theme_stylebox_override("fill", UiKit.box(UiKit.accent(), 6, 0, Color.TRANSPARENT, 0.0))
 	h.add_child(pb)
-	var t := "%d BOMBEN ABGELIEFERT" % Progress.delivered()
+	var t := L.t("%d BOMBEN ABGELIEFERT") % Progress.delivered()
 	if n == 0:
 		pb.value = 100.0
 	else:
@@ -120,7 +120,7 @@ func _progress() -> Control:
 		var from := int(Hats.LIST[n - 1]["need"])
 		pb.value = 100.0 * float(Progress.delivered() - from) / maxf(need - from, 1.0)
 		var miss := need - Progress.delivered()
-		t = "NOCH %d %s BIS ZUR NÄCHSTEN" % [miss, "BOMBE" if miss == 1 else "BOMBEN"]
+		t = L.t("NOCH %d %s BIS ZUR NÄCHSTEN") % [miss, L.t("BOMBE" if miss == 1 else "BOMBEN")]
 	h.add_child(UiKit.label(t, 16, UiKit.MUTED))
 	return h
 
@@ -148,7 +148,7 @@ func _tile(i: int) -> Button:
 			b.draw_arc(c, 30.0, 0.0, TAU, 48, UiKit.MUTED, 6.0, true)
 			b.draw_line(c + Vector2(-21.0, 21.0), c + Vector2(21.0, -21.0), UiKit.MUTED, 6.0, true))
 	if not open:
-		var l := UiKit.label("AB %d BOMBEN" % int(Hats.LIST[i]["need"]), 12, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER)
+		var l := UiKit.label(L.t("AB %d BOMBEN") % int(Hats.LIST[i]["need"]), 12, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER)
 		l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 		l.offset_top = -21.0
 		l.offset_bottom = -4.0
@@ -212,8 +212,8 @@ func _show(i: int) -> void:
 	else:
 		var miss := int(h["need"]) - Progress.delivered()
 		_name.text = "NOCH GESPERRT"
-		_text.text = "Liefere insgesamt %d Bomben ab, dann gehört sie dir." % int(h["need"])
-		_state.text = "NOCH %d" % miss
+		_text.text = L.t("Liefere insgesamt %d Bomben ab, dann gehört sie dir.") % int(h["need"])
+		_state.text = L.t("NOCH %d") % miss
 		shown.emit(Settings.hat)
 
 

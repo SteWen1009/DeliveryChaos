@@ -1270,6 +1270,57 @@ func _frametimes() -> void:
 	get_tree().quit(0)
 
 
+## Alle Menüs nacheinander zeigen (DC_LANG=en: auf Englisch) und Texte melden, die noch deutsch sind.
+func _tour() -> void:
+	await _wait(3.0)
+	var m := get_tree().current_scene
+	Settings.player_name = "Alex"
+	m._update_name()
+	await _shot("tour_menu")
+	_german(m)
+	m._open_maps()
+	await _wait(0.6)
+	await _shot("tour_karten")
+	_german(m)
+	m._close(m._maps, m._first_button)
+	await _wait(0.2)
+	m._open_figure()
+	await _wait(1.2)
+	await _shot("tour_charakter")
+	_german(m)
+	m._figure.close()
+	await _wait(0.6)
+	m._open_leaderboard()
+	await _wait(0.6)
+	await _shot("tour_liste")
+	_german(m)
+	m._close(m._board, m._first_button)
+	await _wait(0.2)
+	m._open_settings()
+	var scr: SettingsScreen = m._settings_overlay
+	for i in 4:
+		scr._show_tab(i)
+		await _wait(0.3)
+		await _shot("tour_einst_%d" % i)
+		_german(m)
+	m._close(scr, m._first_button)
+	await _wait(0.2)
+	m._open_name_dialog(true)
+	await _wait(0.4)
+	await _shot("tour_name")
+	_german(m)
+
+
+func _german(n: Node) -> void:
+	if (n is Label or n is Button or n is Label3D) and n.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED and not n is LineEdit:
+		var seen: String = n.atr(n.text)
+		var rx := RegEx.create_from_string("[ÄÖÜäöüß„]|\\b(der|die|das|und|ist|nicht|von|zu|mit|BOMBEN|PUNKTE|Bombe)\\b")
+		if L.english() and rx.search(seen) != null and seen.length() > 1:
+			print("[DEUTSCH] ", seen)
+	for c in n.get_children():
+		_german(c)
+
+
 ## Mehrspieler über tools/lobby_test.py. DC_LOBBY=host:<anzahl> erstellt eine Runde und startet, sobald alle da sind;
 ## DC_LOBBY=join tritt bei, DC_WAITINVITE=1 wartet dabei auf eine Einladung. DC_ACTS="12:boom,20:leave" löst zu einer Zeit in der Runde etwas aus. DC_SHOTS=1: Bilder.
 func _lobby() -> void:
@@ -1764,6 +1815,32 @@ func _run() -> void:
 		await get_tree().create_timer(1.3).timeout
 		print("[HUT] zu: ", not is_instance_valid(hm._figure), " Fokus: ", _focus_name())
 		await _shot("hut_4_zurueck")
+		get_tree().quit(0)
+		return
+	if OS.get_environment("DC_UPDATE") != "":  # Update der .exe-Fassung über einen eigenen Server (DC_UPDATE_URL)
+		var t := 0.0
+		print("[UPD] Version ", Updater.current(), " ", OS.get_executable_path().get_file())
+		while Updater.state != Updater.State.FOUND and t < 18.0:
+			await _wait(0.25)
+			t += 0.25
+		print("[UPD] ", Updater.State.keys()[Updater.state], " ", Updater.version, " ", Updater.megabytes(), " ", Updater._need.map(func(f: Dictionary) -> String: return f["path"]))
+		if Updater.state != Updater.State.FOUND:
+			await _wait(1.0)
+			await _shot("upd_neu")
+			get_tree().quit(0)
+			return
+		await _shot("upd_da")
+		Updater.go()
+		await _wait(0.1)
+		await _shot("upd_laden")
+		while Updater.state != Updater.State.FAILED:
+			await get_tree().process_frame
+		print("[UPD] Fehler: ", Updater.trouble)
+		await _shot("upd_fehler")
+		get_tree().quit(0)
+		return
+	if OS.get_environment("DC_TOUR") != "":
+		await _tour()
 		get_tree().quit(0)
 		return
 	if OS.get_environment("DC_MENU") != "":

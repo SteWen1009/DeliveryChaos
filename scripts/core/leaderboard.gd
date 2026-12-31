@@ -155,7 +155,7 @@ static func build_table(map: int, max_rows: int, highlight: String, font_size: i
 		v.add_child(UiKit.label("Noch keine Ergebnisse. Fahr eine Runde auf dieser Karte!", font_size, UiKit.MUTED, false,
 			HORIZONTAL_ALIGNMENT_CENTER))
 		return v
-	v.add_child(_row("PLATZ", "FAHRER", "BOMBEN", "PUNKTE", "ZEIT", "RUNDEN", UiKit.MUTED, font_size - 6, false))
+	v.add_child(_row("PLATZ", L.t("FAHRER"), "BOMBEN", "PUNKTE", "ZEIT", "RUNDEN", UiKit.MUTED, font_size - 6, false))
 	var shown := mini(max_rows, list.size())
 	var my_rank := rank_of(map, highlight)
 	for i in shown:
@@ -195,5 +195,7 @@ static func _row(a: String, b: String, c: String, d: String, e: String, f: Strin
 			HORIZONTAL_ALIGNMENT_LEFT if i < 2 else HORIZONTAL_ALIGNMENT_RIGHT)
 		l.custom_minimum_size = Vector2(widths[i], 0.0)
 		l.clip_text = true
+		if i == 1:
+			l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # ein Name wie "Hai" bleibt, wie er ist
 		h.add_child(l)
 	return panel

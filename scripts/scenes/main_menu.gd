@@ -21,6 +21,9 @@ var _first_button: Button
 var _board_button: Button
 var _settings_button: Button
 var _net_button: Button
+var _update_button: Button  ## nur zu sehen, wenn es eine neue Version gibt (Updater)
+var _update_bar: ProgressBar
+var _entries: Array = []
 var _lobby: Control
 var _board: Control
 var _settings_overlay: Control
@@ -163,6 +166,8 @@ func _add_showcase_light(pos: Vector3, color: Color, energy: float, light_range:
 
 func _process(delta: float) -> void:
 	_menu_time += delta
+	if Updater.state == Updater.State.LOADING:
+		_show_update()
 	if is_instance_valid(_rider):
 		_rider.update_pose(delta, 0.0, true, sin(_menu_time * 0.35) * 0.12)
 	for b in _bombs:
@@ -340,7 +345,7 @@ func _switch_to(map: int) -> void:
 	env.sdfgi_enabled = gi
 	for i in 24:
 		await get_tree().process_frame
-	_studio_label.text = "KAMPFMITTELRÄUMDIENST  •  %s" % Maps.map_name()
+	_studio_label.text = L.t("KAMPFMITTELRÄUMDIENST  •  %s") % Maps.map_name()
 	var tw := create_tween()
 	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, 1.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tw.finished
@@ -392,7 +397,7 @@ func _build_interface() -> void:
 	logo.position = Vector2(62.0, 34.0)
 	logo.add_theme_constant_override("separation", 0)
 	_ui.add_child(logo)
-	_studio_label = UiKit.label("KAMPFMITTELRÄUMDIENST  •  %s" % Maps.map_name(), 14, _accent)
+	_studio_label = UiKit.label(L.t("KAMPFMITTELRÄUMDIENST  •  %s") % Maps.map_name(), 14, _accent)
 	logo.add_child(_studio_label)
 	logo.add_child(UiKit.label("DELIVERY CHAOS", 64))
 	logo.add_child(UiKit.label("EIN KURIER, EIN WAGEN, DREI SCHARFE BOMBEN", 17, UiKit.MUTED))
@@ -420,6 +425,7 @@ func _build_interface() -> void:
 
 	var you := _panel(column)
 	_name_button = _menu_button("", "Name ändern", _open_name_dialog.bind(false))
+	(_name_button.get_meta("title") as Label).auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	you.add_child(_name_button)
 	var colors: Array[Color] = []
 	var names: Array[String] = []
@@ -440,7 +446,64 @@ func _build_interface() -> void:
 		b.custom_minimum_size.y = 46.0
 		more.add_child(b)
 	_update_name()
-	UiNav.ring([_first_button, _net_button, _cart_pick, _name_button, _color_row, _figure_button, _board_button, _settings_button, quit])
+	_entries = [_first_button, _net_button, _cart_pick, _name_button, _color_row, _figure_button, _board_button, _settings_button, quit]
+	var ver := UiKit.label("Version %s" % Updater.current(), 12, Color(UiKit.MUTED, 0.7), false)
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	ver.position = Vector2(64.0, -34.0)
+	_ui.add_child(ver)
+
+	_update_button = _menu_button("", " ", Updater.go)
+	_update_button.position = Vector2(62.0, 168.0)
+	_update_button.custom_minimum_size = Vector2(440.0, 92.0)
+	var about: Label = _update_button.get_meta("detail")
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.max_lines_visible = 2
+	about.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_ui.add_child(_update_button)
+	_update_bar = ProgressBar.new()
+	_update_bar.show_percentage = false
+	_update_bar.max_value = 1.0
+	_update_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_update_bar.add_theme_stylebox_override("background", UiKit.box(Color(1, 1, 1, 0.14), 2, 0, Color.TRANSPARENT, 0.0))
+	_update_bar.add_theme_stylebox_override("fill", UiKit.box(Color(0.45, 0.95, 0.6), 2, 0, Color.TRANSPARENT, 0.0))
+	_update_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_update_bar.offset_left = 6.0
+	_update_bar.offset_right = -6.0
+	_update_bar.offset_top = -9.0
+	_update_bar.offset_bottom = -4.0
+	_update_button.add_child(_update_bar)
+	Updater.changed.connect(_show_update)
+	_show_update()
+
+
+## Kasten unter dem Namen des Spiels: neue Version, Fortschritt beim Laden oder was schiefging.
+func _show_update() -> void:
+	var on := Updater.state != Updater.State.OFF
+	_update_button.visible = on
+	UiNav.ring([_update_button] + _entries if on else _entries)
+	if not on:
+		return
+	var title := ""
+	var detail := ""
+	match Updater.state:
+		Updater.State.FOUND:
+			title = L.t("VERSION %s IST DA") % Updater.version
+			detail = L.t("Jetzt aktualisieren (%s)") % Updater.megabytes()
+			if Updater.note() != "":
+				detail += "  ·  " + Updater.note()
+		Updater.State.LOADING:
+			title = L.t("UPDATE WIRD GELADEN …  %d %%") % int(Updater.progress * 100.0)
+			detail = L.t("Danach startet das Spiel von selbst neu.")
+		Updater.State.READY:
+			title = L.t("UPDATE IST BEREIT")
+			detail = L.t("Drücken, dann startet das Spiel mit Version %s neu.") % Updater.version
+		Updater.State.FAILED:
+			title = L.t("UPDATE HAT NICHT GEKLAPPT")
+			detail = L.t(Updater.trouble)
+	(_update_button.get_meta("title") as Label).text = title
+	(_update_button.get_meta("detail") as Label).text = detail
+	_update_bar.visible = Updater.state == Updater.State.LOADING
+	_update_bar.value = Updater.progress
 
 
 func _panel(parent: Control) -> VBoxContainer:
@@ -586,9 +649,10 @@ func _open_settings() -> void:
 	var screen := SettingsScreen.new()
 	_settings_overlay = screen
 	_open(screen)
+	var lang := Settings.language
 	screen.closed.connect(func(graphics_changed: bool) -> void:
 		_settings_overlay = null
-		if graphics_changed:
+		if graphics_changed or Settings.language != lang:
 			App.goto_menu()  # Kulisse neu aufbauen, damit Texturen, Licht und Nebel sofort zu sehen sind
 		else:
 			_close(screen, _settings_button))

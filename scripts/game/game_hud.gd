@@ -289,7 +289,7 @@ func _process(delta: float) -> void:
 		return
 	if _versus == null:
 		_time_label.text = Leaderboard.clock(game.run_time)
-	_level_label.text = "ZÜNDZEIT  ~%d s" % roundi(game.fuse_for(game.delivered) * 0.9)
+	_level_label.text = L.t("ZÜNDZEIT  ~%d s") % roundi(game.fuse_for(game.delivered) * 0.9)
 	_speed_label.text = "%d" % roundi(absf(cart.forward_speed) * 3.6)
 	_update_cards()
 	_cards.modulate = Color.WHITE * (1.25 + 0.35 * sin(Time.get_ticks_msec() * 0.008)) if spot_cards else Color.WHITE
@@ -307,9 +307,9 @@ func _process(delta: float) -> void:
 
 func _refresh() -> void:
 	_delivered_label.text = str(game.delivered)
-	_points_label.text = "PUNKTE %d" % game.points
+	_points_label.text = L.t("PUNKTE %d") % game.points
 	_streak_chip.visible = game.streak >= 2
-	_streak_label.text = "SERIE x%d" % game.streak
+	_streak_label.text = L.t("SERIE x%d") % game.streak
 	if game.delivered != _last_delivered:
 		_last_delivered = game.delivered
 		var tw := create_tween()
@@ -317,7 +317,7 @@ func _refresh() -> void:
 		tw.tween_property(_delivered_label, "scale", Vector2(1.25, 1.25), 0.08)
 		tw.tween_property(_delivered_label, "scale", Vector2.ONE, 0.25)
 	if game.carrying != null and is_instance_valid(game.carrying):
-		_carry_text.text = "Bring %s zu Station %d!" % [Bomb.NAMES_AKK[game.carrying.kind], game.carrying.number]
+		_carry_text.text = L.t("Bring %s zu Station %d!") % [L.t(Bomb.NAMES_AKK[game.carrying.kind]), game.carrying.number]
 	else:
 		_carry_text.text = "Hol die Bombe, die als nächste hochgeht!"
 
@@ -500,8 +500,8 @@ func _killer_text(result: Dictionary) -> String:
 	var k: Dictionary = result.get("killer", {})
 	if k.is_empty():
 		return "DIE LETZTE BOMBE IST HOCHGEGANGEN"
-	var txt := "%s FÜR STATION %d IST EXPLODIERT" % [Bomb.kind_name(int(k["kind"])).to_upper(), int(k["number"])]
-	return txt + ("  ·  DIREKT IM WAGEN!" if bool(k["carried"]) else "")
+	var txt := L.t("%s FÜR STATION %d IST EXPLODIERT") % [Bomb.kind_name(int(k["kind"])).to_upper(), int(k["number"])]
+	return txt + (L.t("  ·  DIREKT IM WAGEN!") if bool(k["carried"]) else "")
 
 
 func _show_result(result: Dictionary) -> void:
@@ -519,7 +519,7 @@ func _show_result(result: Dictionary) -> void:
 	var big := UiKit.label("%d" % int(result["delivered"]), 100, PlayerColors.color(Settings.color_index).lightened(0.2), true, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(big)
 	v.add_child(UiKit.label("BOMBE ENTSCHÄRFT" if int(result["delivered"]) == 1 else "BOMBEN ENTSCHÄRFT", 22, UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UiKit.label("Überlebt: %s     ·     Punkte: %d     ·     Beste Serie: %d" % [Leaderboard.clock(float(result.get("time", 0.0))), int(result["points"]), int(result["best_streak"])],
+	v.add_child(UiKit.label(L.t("Überlebt: %s     ·     Punkte: %d     ·     Beste Serie: %d") % [Leaderboard.clock(float(result.get("time", 0.0))), int(result["points"]), int(result["best_streak"])],
 		22, UiKit.PAPER, false, HORIZONTAL_ALIGNMENT_CENTER))
 	var driver := str(result.get("player_name", Settings.player_name))
 	var board: Dictionary = result.get("board", {})
@@ -551,11 +551,11 @@ func _fill_board(headline: Label, table: VBoxContainer, driver: String, board: D
 		headline.text = "Keine Bombe entschärft – kein Eintrag in der Bestenliste"
 		col = UiKit.MUTED
 	elif bool(board["first"]):
-		headline.text = "%s steht neu in der Bestenliste %s: Platz %d" % [driver, Maps.map_name(), rank]
+		headline.text = L.t("%s steht neu in der Bestenliste %s: Platz %d") % [driver, Maps.map_name(), rank]
 	elif bool(board["improved"]):
-		headline.text = "%s hat sich verbessert (vorher %d)! Platz %d" % [driver, int(board["previous"]), rank]
+		headline.text = L.t("%s hat sich verbessert (vorher %d)! Platz %d") % [driver, int(board["previous"]), rank]
 	else:
-		headline.text = "%s: Bestwert bleibt %d Bomben, Platz %d" % [driver, int(board["best"]), rank]
+		headline.text = L.t("%s: Bestwert bleibt %d Bomben, Platz %d") % [driver, int(board["best"]), rank]
 		col = UiKit.MUTED
 	headline.add_theme_color_override("font_color", col)
 	for c in table.get_children():

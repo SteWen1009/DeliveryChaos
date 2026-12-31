@@ -84,4 +84,4 @@ func _draw_tile(b: Button, w: bool) -> void:
 		b.draw_line(tip + Vector2(-10.0, 0.0), tip + Vector2(t * 0.5, 0.0), c, t, true)
 		b.draw_line(tip, tip + Vector2(0.0, 10.0), c, t, true)
 	var f := UiKit.font(true)
-	b.draw_string(f, m + Vector2(24.0, 8.0), "FRAU" if w else "MANN", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, c)
+	b.draw_string(f, m + Vector2(24.0, 8.0), L.t("FRAU" if w else "MANN"), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, c)

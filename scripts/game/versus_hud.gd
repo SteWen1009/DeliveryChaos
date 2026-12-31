@@ -70,7 +70,7 @@ func _banner(y: float) -> PanelContainer:
 func _process(_dt: float) -> void:
 	_wait.visible = game.state == DeliveryGame.State.INTRO
 	if _wait.visible:
-		_wait_text.text = "Warte auf die anderen …  %d von %d sind bereit" % [Net.loaded_count(), Net.players.size()]
+		_wait_text.text = L.t("Warte auf die anderen …  %d von %d sind bereit") % [Net.loaded_count(), Net.players.size()]
 	if hud.is_paused():
 		game.me.cart.input_locked = true
 	var left := Net.time_left() if Net.clock() > 0.0 else Net.round_sec
@@ -101,7 +101,7 @@ func _big(text: String) -> void:
 func _tell(id: int, what: String) -> void:
 	if Net.players.has(id) and Net.result.is_empty():
 		var p: Dictionary = Net.players[id]
-		hud._add_message("%s %s" % [p["name"], what], PlayerColors.color(p["color"]))
+		hud._add_message("%s %s" % [p["name"], L.t(what)], PlayerColors.color(p["color"]))
 
 
 ## Zwischenstand, Führender oben.
@@ -123,6 +123,7 @@ func _fill() -> void:
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(dot)
 		var n := UiKit.label(r["name"], 20, UiKit.PAPER, mine)
+		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		n.custom_minimum_size = Vector2(170.0, 0.0)
 		n.clip_text = true
 		h.add_child(n)
@@ -138,7 +139,7 @@ func _fill() -> void:
 func watch(player_name: String) -> void:
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
 	_watch.visible = player_name != "" and Net.result.is_empty()
-	_watch_text.text = "DU BIST RAUS  ·  Du schaust %s zu%s" % [player_name, "     ◀ ▶ wechseln" if hud._minimap.others.size() > 1 else ""]
+	_watch_text.text = L.t("DU BIST RAUS  ·  Du schaust %s zu%s") % [player_name, L.t("     ◀ ▶ wechseln") if hud._minimap.others.size() > 1 else ""]
 
 
 # --- Ergebnis -----------------------------------------------------------------------
@@ -161,17 +162,17 @@ func fill_result(over: Control, res: Dictionary) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 7)
 	p.add_child(v)
-	var title := "DU HAST GEWONNEN!" if won else "%s HAT GEWONNEN" % str(winners[0]["name"] if not winners.is_empty() else "NIEMAND").to_upper()
+	var title := "DU HAST GEWONNEN!" if won else L.t("%s HAT GEWONNEN") % str(winners[0]["name"] if not winners.is_empty() else L.t("NIEMAND")).to_upper()
 	if winners.size() > 1:
 		title = "UNENTSCHIEDEN!"
 	v.add_child(UiKit.label(title, 56, GOLD if won else UiKit.PAPER, true, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(UiKit.label(_reason(res, winners), 21, UiKit.MUTED, true, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(_row("", Color.TRANSPARENT, "FAHRER", "BOMBEN", "PUNKTE", "", UiKit.MUTED, 16, false))
+	v.add_child(_row("", Color.TRANSPARENT, L.t("FAHRER"), "BOMBEN", "PUNKTE", "", UiKit.MUTED, 16, false))
 	for i in rows.size():
 		var r: Dictionary = rows[i]
 		var state := "durchgehalten"
 		if r["life"] == Net.Life.OUT:
-			state = "geplatzt nach %s" % Leaderboard.clock(r["time"])
+			state = L.t("geplatzt nach %s") % Leaderboard.clock(r["time"])
 		elif r["life"] == Net.Life.LEFT:
 			state = "ausgestiegen"
 		var place := 1 if r["won"] else i + 1
@@ -203,13 +204,13 @@ func _refresh_again() -> void:
 	_again.visible = Net.is_owner()
 	_again.disabled = Net.link.members().size() < Net.MIN_PLAYERS
 	var boss := Net.people().filter(func(p: Dictionary) -> bool: return p["owner"])
-	_note.text = "Sonst ist niemand mehr in der Lobby." if _again.disabled else ("" if Net.is_owner() or boss.is_empty() else "%s kann gleich die nächste Runde starten." % boss[0]["name"])
+	_note.text = "Sonst ist niemand mehr in der Lobby." if _again.disabled else ("" if Net.is_owner() or boss.is_empty() else L.t("%s kann gleich die nächste Runde starten.") % boss[0]["name"])
 	_note.visible = _note.text != ""
 
 
 func _reason(res: Dictionary, winners: Array) -> String:
 	if res["why"] == "time":
-		return "Die Zeit ist um. " + ("Gleich viele Bomben, gleich viele Punkte." if winners.size() > 1 else "Niemand hat mehr Bomben entschärft.")
+		return L.t("Die Zeit ist um. ") + L.t("Gleich viele Bomben, gleich viele Punkte." if winners.size() > 1 else "Niemand hat mehr Bomben entschärft.")
 	if not winners.is_empty() and winners[0]["life"] == Net.Life.OUT:
 		return "Alle sind geplatzt, hier hat es am längsten gedauert."
 	return "Alle anderen sind raus."
@@ -232,5 +233,7 @@ func _row(a: String, c: Color, who: String, bombs: String, pts: String, state: S
 		var l := UiKit.label(texts[i][0], fs if i < 4 else mini(fs, 18), col if i < 4 else UiKit.MUTED, true, texts[i][2])
 		l.custom_minimum_size = Vector2(texts[i][1], 0.0)
 		l.clip_text = true
+		if i == 1:
+			l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		h.add_child(l)
 	return panel

@@ -14,6 +14,7 @@ const CONTROLS: Array = [
 	["Springen", ["Leertaste"], ["A"]],
 	["Bombe abstellen", ["E", "Q"], ["B"]],
 	["Wagen aufstellen", ["R"], ["X"]],
+	["Gemeinheit einsetzen", ["F"], ["RB"]],
 	["Kamera wechseln", ["C"], ["Y"]],
 	["Umschauen", ["Maus ziehen"], ["RS"]],
 	["Minikarte umschalten", ["N"], ["VIEW"]],
@@ -170,6 +171,11 @@ func _build_graphics() -> VBoxContainer:
 
 func _build_display() -> VBoxContainer:
 	var v := _page_box()
+	v.add_child(_section("SPRACHE / LANGUAGE"))
+	_switch(v, "Sprache", ["Deutsch", "English"], Settings.language == "en", "Alle Texte im Spiel, auf Deutsch oder Englisch.",
+		func(on: bool) -> void:
+			Settings.language = "en" if on else "de"
+			L.use(Settings.language))
 	v.add_child(_section("BILDSCHIRM"))
 	_switch(v, "Anzeigemodus", ["Fenster", "Vollbild"], Settings.fullscreen,
 		"Vollbild füllt den ganzen Bildschirm. Im Fenster kannst du nebenbei andere Programme sehen.",
@@ -188,6 +194,9 @@ func _build_display() -> VBoxContainer:
 	_switch(v, "Minikarte", ["Norden oben (ganze Karte)", "Drehend (Pfeil oben)"], Settings.map_rotate,
 		"Norden oben zeigt die ganze Karte. Drehend hält deinen Pfeil in der Mitte, die Karte dreht sich mit.",
 		func(on: bool) -> void: Settings.map_rotate = on)
+	_switch(v, "Einführung in der nächsten Runde", ["Aus", "An"], not Settings.intro_done,
+		"Zeigt im Einzelspieler noch einmal Schritt für Schritt, wie das Spiel geht.",
+		func(on: bool) -> void: Settings.intro_done = not on)
 	return v
 
 

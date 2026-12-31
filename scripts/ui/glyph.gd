@@ -25,7 +25,7 @@ static func pad(name_text: String, height: float = 28.0, show_when: When = When.
 
 static func key(name_text: String, height: float = 28.0, show_when: When = When.ALWAYS) -> Glyph:
 	var g := Glyph.new()
-	g.kind = name_text
+	g.kind = L.t(name_text)  # "Leer", "Leertaste", "Maus ziehen"
 	g.is_key = true
 	g._setup(height, show_when)
 	return g

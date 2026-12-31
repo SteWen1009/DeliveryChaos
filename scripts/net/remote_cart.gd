@@ -45,6 +45,7 @@ func _ready() -> void:
 func set_tag(text: String, c: Color) -> void:
 	tag = Label3D.new()
 	tag.text = text
+	tag.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	tag.font = UiKit.font(true)
 	tag.font_size = 72
 	tag.pixel_size = 0.0025

@@ -41,7 +41,7 @@ func _build(current: String) -> void:
 	frame.add_child(page)
 
 	page.add_child(UiKit.label("WILLKOMMEN BEI DELIVERY CHAOS!" if mandatory else "NAME ÄNDERN", 36, UiKit.PAPER, true))
-	_hint = UiKit.label("Wie heißt du? Mit diesem Namen stehst du für alle sichtbar in der Online-Bestenliste (höchstens %d Zeichen)." % MAX_LEN, 18, UiKit.MUTED, false)
+	_hint = UiKit.label(L.t("Wie heißt du? Mit diesem Namen stehst du für alle sichtbar in der Online-Bestenliste (höchstens %d Zeichen).") % MAX_LEN, 18, UiKit.MUTED, false)
 	page.add_child(_hint)
 
 	_edit = LineEdit.new()
@@ -154,7 +154,7 @@ func _update_ok() -> void:
 
 ## Dein bisheriger Name ist online schon vergeben: gleich dazuschreiben, warum gefragt wird.
 func explain_taken(old_name: String) -> void:
-	_hint.text = "„%s“ gehört online schon jemand anderem. Such dir einen anderen Namen aus, deine Ergebnisse bleiben." % old_name
+	_hint.text = L.t("„%s“ gehört online schon jemand anderem. Such dir einen anderen Namen aus, deine Ergebnisse bleiben.") % old_name
 
 
 func _confirm() -> void:
@@ -173,7 +173,7 @@ func _confirm() -> void:
 		if is_queued_for_deletion():
 			return
 		if c == Online.Claim.TAKEN:
-			_hint.text = "„%s“ ist schon vergeben. Bitte nimm einen anderen Namen." % n
+			_hint.text = L.t("„%s“ ist schon vergeben. Bitte nimm einen anderen Namen.") % n
 			_hint.add_theme_color_override("font_color", Color(1.0, 0.6, 0.35))
 			return
 	confirmed.emit(n)

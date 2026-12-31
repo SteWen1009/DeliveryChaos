@@ -26,7 +26,7 @@ static var solids: Array = []
 
 
 static func map_name(i: int = -1) -> String:
-	return str(LIST[current if i < 0 else i]["name"])
+	return L.t(str(LIST[current if i < 0 else i]["name"]))
 
 
 ## Baut die gewählte Karte. Liefert: stations, spots (freie Plätze für Bomben), pads, spawn, root.

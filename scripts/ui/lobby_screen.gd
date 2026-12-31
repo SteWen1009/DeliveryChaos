@@ -220,7 +220,7 @@ func _refresh() -> void:
 		return
 	var people := Net.people()
 	var own := Net.is_owner()
-	_count.text = "FAHRER  %d / %d" % [people.size(), Net.MAX_PLAYERS]
+	_count.text = L.t("FAHRER  %d / %d") % [people.size(), Net.MAX_PLAYERS]
 	for c in _slots.get_children():
 		_slots.remove_child(c)
 		c.queue_free()
@@ -266,7 +266,8 @@ func _slot(p: Dictionary) -> Control:
 	bar.color = PlayerColors.color(p["color"])
 	bar.custom_minimum_size = Vector2(10.0, 0.0)
 	h.add_child(bar)
-	var n := UiKit.label(p["name"] if p["known"] else "Kommt gerade dazu …", 24)
+	var n := UiKit.label(p["name"] if p["known"] else L.t("Kommt gerade dazu …"), 24)
+	n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n.clip_text = true
 	h.add_child(n)
@@ -277,7 +278,7 @@ func _slot(p: Dictionary) -> Control:
 		ht.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ht.texture = CharacterScreen.thumb(p["hat"])
 		h.add_child(ht)
-	h.add_child(UiKit.label(str(Carts.LIST[p["cart"]]["name"]) + ("   ·   Gastgeber" if p["owner"] else ""), 17, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
+	h.add_child(UiKit.label(L.t(str(Carts.LIST[p["cart"]]["name"])) + (L.t("   ·   Gastgeber") if p["owner"] else ""), 17, UiKit.MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
 	return panel
 
 
@@ -379,6 +380,7 @@ func _friend_row(w: Array) -> Button:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(v)
 	var n := UiKit.label("", 21)
+	n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	n.clip_text = true
 	var info := UiKit.label("", 14, UiKit.MUTED, false)
 	v.add_child(n)

@@ -67,9 +67,11 @@ const MENU_MIN := {"tex": 2, "detail": 2, "shadow": 2, "ao": 2, "bloom": 1, "aa"
 
 const VERSION := 2  ## Stand der Einstellungsdatei
 
+var language: String = "de"  ## "de" oder "en"; beim ersten Start richtet es sich nach Windows
 var player_name: String = "Fahrer"
 ## false = erster Start: der Fahrername wird abgefragt (steht nie im Repo, nur in der lokalen Einstellungsdatei)
 var name_set: bool = false
+var last_version: String = ""  ## mit dieser Version wurde zuletzt gespielt
 var intro_done: bool = false  ## Einführung (Coach) gesehen oder übersprungen
 var color_index: int = 0
 var woman: bool = false  ## Figur: Mann oder Frau
@@ -100,7 +102,11 @@ var best_points: int = 0
 
 func _ready() -> void:
 	_setup_input()
+	language = "de" if OS.get_locale_language() == "de" else "en"
 	load_settings()
+	if OS.get_environment("DC_LANG") != "":
+		language = OS.get_environment("DC_LANG")  # nur Test
+	L.use(language)
 	Pads.test_nintendo = App.test_mode and OS.get_environment("DC_NINTENDO") != ""
 	Pads.update()
 	if App.quality_override >= 0:
@@ -128,8 +134,10 @@ func load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(FILE) != OK:
 		return
+	language = "en" if str(cf.get_value("player", "language", language)) == "en" else "de"
 	player_name = str(cf.get_value("player", "name", player_name)).substr(0, 14)
 	name_set = bool(cf.get_value("player", "name_set", false))
+	last_version = str(cf.get_value("meta", "played", ""))
 	intro_done = bool(cf.get_value("player", "intro_done", Progress.delivered() > 0 or int(cf.get_value("record", "deliveries", 0)) > 0))  # wer schon gespielt hat, braucht sie nicht
 	color_index = clampi(int(cf.get_value("player", "color", color_index)), 0, PlayerColors.COUNT - 1)
 	woman = bool(cf.get_value("player", "woman", woman))
@@ -168,6 +176,8 @@ func save_settings() -> void:
 		return
 	var cf := ConfigFile.new()
 	cf.set_value("meta", "version", VERSION)
+	cf.set_value("meta", "played", last_version)
+	cf.set_value("player", "language", language)
 	cf.set_value("player", "name", player_name)
 	cf.set_value("player", "name_set", name_set)
 	cf.set_value("player", "intro_done", intro_done)
