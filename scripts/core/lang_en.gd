@@ -419,6 +419,7 @@ const T := {
 	"Du hast jemanden in der Runde blockiert.": "You have blocked someone in the round.",
 	"Du bist nicht mehr mit Steam verbunden.": "You're no longer connected to Steam.",
 	"Auf diesem Computer gibt es den Mehrspieler nicht: Die Steam-Erweiterung läuft nur unter Windows.": "Multiplayer isn't available on this computer: the Steam extension only runs on Windows.",
+	"Steam wird verbunden …": "Connecting to Steam …",
 	"Steam ist nicht offen. Starte Steam, melde dich an und versuch es noch einmal.": "Steam isn't running. Start Steam, sign in and try again.",
 	"Steam ist offline. Geh in Steam online und versuch es noch einmal.": "Steam is offline. Go online in Steam and try again.",
 	"Steam lässt sich nicht verbinden. Starte Steam neu und versuch es noch einmal.": "Can't connect to Steam. Restart Steam and try again.",

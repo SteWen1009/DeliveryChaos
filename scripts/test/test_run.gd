@@ -1519,6 +1519,8 @@ func _lobby_round(r: int, pics: bool) -> void:
 func _steam() -> void:
 	await _wait(3.0)
 	var menu := get_tree().current_scene
+	Net.friends()
+	await _wait(1.5)
 	print("[STEAM] problem='%s' freunde online=%d" % [Net.link.problem(), Net.friends().size()])
 	menu.open_lobby()
 	await _wait(1.0)

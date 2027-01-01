@@ -66,9 +66,13 @@ Steam-Freunde ein. Die anderen nehmen die Einladung in Steam an oder gehen im Sp
 
 **Spacewar:** Das Spiel hat keine eigene Steam-Seite und benutzt deshalb Steams Testzugang (App-ID 480). Steam zeigt darum „Spacewar“ als laufendes Spiel an, und wer
 eingeladen wird, muss Delivery Chaos **schon offen haben**. Mit einer eigenen App-ID (Steam Direct, einmalig rund 100 US-Dollar) fiele beides weg, geändert würde nur
-`APP_ID` in `scripts/net/steam_link.gd`.
+`APP_ID` in `scripts/net/steam_host.gd`.
 
-Technik: `scripts/net/net.gd` (Lobby, Runde, Ergebnis), `steam_link.gd` (GodotSteam), `remote_cart.gd` (fremde Wagen), `scripts/game/versus_game.gd`, `versus_hud.gd`, `scripts/ui/lobby_screen.gd`.
+**Steam-Helfer:** Mit Steam spricht nicht das Spiel selbst, sondern ein zweiter, unsichtbarer Prozess desselben Programms (`--steam-helper`). Unter der Nummer 480 leitet
+Steam nämlich jeden Controller über Steam Input um, sobald das Fenster des angemeldeten Programms vorne ist, und im Spiel kommt nichts mehr an. Der Helfer hat kein Fenster,
+also bleibt der Controller beim Spiel. Er endet von selbst mit dem Spiel; sein Protokoll liegt in `logs/steam.log` im Spielstand-Ordner.
+
+Technik: `scripts/net/net.gd` (Lobby, Runde, Ergebnis), `steam_link.gd` (startet den Helfer), `steam_host.gd` (GodotSteam), `pipe.gd` (Leitung dazwischen), `remote_cart.gd` (fremde Wagen), `scripts/game/versus_game.gd`, `versus_hud.gd`, `scripts/ui/lobby_screen.gd`.
 Jeder rechnet seinen Wagen und seine Bomben selbst und meldet Bewegung und Spielstand. Nur Windows; ohne Steam läuft alles andere normal.
 
 ## Karten

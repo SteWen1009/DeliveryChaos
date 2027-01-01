@@ -29,6 +29,7 @@ var _start: Button
 var _sent: Dictionary = {}  ## schon eingeladen
 var _pics: Dictionary = {}
 var _t: float = 0.0
+var _why: String = ""  ## zuletzt gezeigtes Steam-Problem
 var _dirty: bool = false
 
 
@@ -39,7 +40,7 @@ func _ready() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	Net.lobby_opened.connect(_rebuild)
-	Net.lobby_closed.connect(func(_why: String) -> void: _rebuild())
+	Net.lobby_closed.connect(func(_reason: String) -> void: _rebuild())
 	Net.lobby_changed.connect(func() -> void: _dirty = true)
 	Net.friends_changed.connect(func() -> void: _t = minf(_t, 0.3))
 	Net.invited.connect(func(_l: int, _n: String) -> void: _t = 0.0)
@@ -147,12 +148,18 @@ func _build_start(v: VBoxContainer) -> void:
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(gap)
 	v.add_child(_text("Steam zeigt währenddessen „Spacewar“ als laufendes Spiel an. Das ist normal: So heißt der kostenlose Testzugang von Steam.\nMehrspieler-Runden zählen nicht für die Bestenliste.", 16, UiKit.MUTED))
-	_say(Net.last_trouble if Net.last_trouble != "" else Net.link.problem())
+	_why = Net.link.problem()
+	_say(Net.last_trouble if Net.last_trouble != "" else _why)
 	_update_start()
 
 
 func _update_start() -> void:
-	var bad := Net.link.problem() != ""
+	var why := Net.link.problem()
+	var bad := why != ""
+	if why != _why:  # Steam braucht beim Start einen Moment: den Hinweis austauschen, sobald es so weit ist
+		_why = why
+		if bad or Net.last_trouble == "":
+			_say(why)
 	_host.visible = not bad
 	_retry.visible = bad
 	_wire()
